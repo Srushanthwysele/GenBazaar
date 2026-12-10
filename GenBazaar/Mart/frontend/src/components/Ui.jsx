@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function Button({ children, variant = "primary", className = "", type = "button", ...props }) {
   return <button className={`button ${variant} ${className}`.trim()} type={type} {...props}>{children}</button>;
@@ -54,14 +54,39 @@ function useDialog(open, onClose, ref) {
   }, [open, ref]);
 }
 
+function useDialogPresence(open, duration = 220) {
+  const [present, setPresent] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setPresent(true);
+      setClosing(false);
+      return undefined;
+    }
+    if (!present) return undefined;
+
+    setClosing(true);
+    const closeDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration;
+    const timer = window.setTimeout(() => {
+      setPresent(false);
+      setClosing(false);
+    }, closeDelay);
+    return () => window.clearTimeout(timer);
+  }, [open, present, duration]);
+
+  return { present, closing };
+}
+
 export function Modal({ open, onClose, title, children }) {
   const ref = useRef(null);
-  useDialog(open, onClose, ref);
-  if (!open) return null;
+  const { present, closing } = useDialogPresence(open);
+  useDialog(present, onClose, ref);
+  if (!present) return null;
   return (
     <dialog
       ref={ref}
-      className="ui-modal"
+      className={`ui-modal ${closing ? "is-closing" : ""}`}
       aria-labelledby="ui-modal-title"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
@@ -75,12 +100,13 @@ export function Modal({ open, onClose, title, children }) {
 
 export function Drawer({ open, onClose, title, children }) {
   const ref = useRef(null);
-  useDialog(open, onClose, ref);
-  if (!open) return null;
+  const { present, closing } = useDialogPresence(open, 240);
+  useDialog(present, onClose, ref);
+  if (!present) return null;
   return (
     <dialog
       ref={ref}
-      className="ui-drawer"
+      className={`ui-drawer ${closing ? "is-closing" : ""}`}
       aria-labelledby="ui-drawer-title"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >

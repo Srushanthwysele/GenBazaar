@@ -5,31 +5,318 @@ import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, registerDemoUser, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
+import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles } from "./modules/customer/components/FeaturedProducts";
+import Footer from "./components/navigation/Footer";
 
 const MarketplaceDemoContext = createContext(null);
+const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
+
+function isValidDeliveryLocation(location) {
+  return Boolean(
+    location
+    && typeof location.city === "string"
+    && location.city.trim().length >= 2
+    && typeof location.pinCode === "string"
+    && /^[1-9]\d{5}$/.test(location.pinCode)
+  );
+}
+
+function readDeliveryLocation() {
+  try {
+    const storedLocation = localStorage.getItem(DELIVERY_LOCATION_STORAGE_KEY);
+    if (!storedLocation) return { location: null, error: "" };
+
+    const location = JSON.parse(storedLocation);
+    if (!isValidDeliveryLocation(location)) {
+      return { location: null, error: "Your saved delivery location is invalid. Please enter it again." };
+    }
+
+    return {
+      location: { city: location.city.trim(), pinCode: location.pinCode },
+      error: "",
+    };
+  } catch (error) {
+    return {
+      location: null,
+      error: `Could not restore your saved delivery location: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+function validateDeliveryEntry(city, pinCode) {
+  if (city.trim().length < 2) return "Enter a city name with at least 2 characters.";
+  if (!/^[1-9]\d{5}$/.test(pinCode)) return "Enter a valid 6-digit Indian PIN code.";
+  return "";
+}
 
 const categories = [
-  { id: "handmade", name: "Handmade", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=900&q=85", requiresFssai: false },
-  { id: "food-home", name: "Food & Home", image: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=85", requiresFssai: true },
-  { id: "fashion", name: "Fashion", image: "https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=900&q=85", requiresFssai: false },
-  { id: "beauty", name: "Beauty", image: "https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=900&q=85", requiresFssai: false },
-  { id: "home-living", name: "Home Living", image: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=900&q=85", requiresFssai: false },
+  { id: "mobiles", name: "Mobiles", image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "electronics", name: "Electronics", image: "https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-men", name: "Fashion – Men", image: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-women", name: "Fashion – Women", image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "kids-baby", name: "Kids & Baby", image: "https://images.unsplash.com/photo-1503919005314-30d93d07d823?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "home-furniture", name: "Home & Furniture", image: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "kitchen", name: "Kitchen", image: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "beauty-personal-care", name: "Beauty & Personal Care", image: "https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "grocery-essentials", name: "Grocery & Essentials", image: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=700&q=85", requiresFssai: true },
+  { id: "footwear", name: "Footwear", image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "sports-fitness", name: "Sports & Fitness", image: "https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "books-stationery", name: "Books & Stationery", image: "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "toys-games", name: "Toys & Games", image: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "automotive", name: "Automotive", image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "jewellery-accessories", name: "Jewellery & Accessories", image: "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "local-handmade-products", name: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
 ];
 
 const products = [
-  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Earth & Form", category: "Home Living", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
-  { id: 2, name: "Woven market tote", price: 1250, seller: "The Woven Room", category: "Fashion", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
-  { id: 3, name: "Small-batch granola", price: 640, seller: "Sunday Pantry", category: "Food & Home", image: "https://images.unsplash.com/photo-1517093157656-b9eccef91cb1?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=85" },
-  { id: 4, name: "Botanical soy candle", price: 980, seller: "Quiet Leaf", category: "Handmade", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
+  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Sri Venkateswara Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
+  { id: 2, name: "Woven market tote", price: 1250, seller: "Sri Venkateswara Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
+  { id: 3, name: "Small-batch granola", price: 640, seller: "Lakshmi Enterprises", category: "Grocery & Essentials", image: null, hoverImage: null },
+  { id: 4, name: "Botanical soy candle", price: 980, seller: "Sri Venkateswara Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
 ];
 
 const businesses = [
-  { name: "Earth & Form", location: "Local ceramics studio", category: "Handmade", image: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=900&q=85", verified: true },
-  { name: "Sunday Pantry", location: "Fresh, small-batch food", category: "Food & Home", image: "https://images.unsplash.com/photo-1556740749-887f6717d7e4?auto=format&fit=crop&w=900&q=85", verified: true },
-  { name: "The Woven Room", location: "Independent textile label", category: "Fashion", image: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?auto=format&fit=crop&w=900&q=85", verified: false },
+  { name: "Sri Sai Mobiles", seller: "Sai", location: "Smartphones and everyday mobile accessories", category: "Mobiles", image: "/images/business-categories/mobiles.jpg", verified: false },
+  { name: "Krishna Electronics", seller: "Krishna", location: "Electronics, appliances and useful gadgets", category: "Electronics", image: "/images/business-categories/electronics.jpg", verified: false },
+  { name: "Raghava Menswear", seller: "Raghava", location: "Everyday menswear and occasion styles", category: "Fashion – Men", image: "/images/business-categories/fashion-men.jpg", verified: false },
+  { name: "Bhanu Fashion Stores", seller: "Bhanu", location: "Sarees, ethnic wear and local styles", category: "Fashion – Women", image: "/images/business-categories/fashion-women.jpg", verified: false },
+  { name: "Chinni Kids Corner", seller: "Chinni", location: "Clothing, toys and essentials for children", category: "Kids & Baby", image: "/images/business-categories/kids-baby.jpg", verified: false },
+  { name: "Anu Home Furnishings", seller: "Anu", location: "Furniture, decor and home accents", category: "Home & Furniture", image: "/images/business-categories/home-furniture.jpg", verified: false },
+  { name: "Annapurna Kitchenware", seller: "Annapurna", location: "Cookware, utensils and kitchen essentials", category: "Kitchen", image: "/images/business-categories/kitchen.jpg", verified: false },
+  { name: "Siri Beauty Store", seller: "Siri", location: "Beauty, skincare and personal care", category: "Beauty & Personal Care", image: "/images/business-categories/beauty-personal-care.jpg", verified: false },
+  { name: "Lakshmi Enterprises", seller: "Lakshmi", location: "Groceries, pantry staples and everyday essentials", category: "Grocery & Essentials", image: "/images/business-categories/grocery-essentials.jpg", verified: false },
+  { name: "Padmavathi Footwear", seller: "Padmavathi", location: "Traditional styles and everyday footwear", category: "Footwear", image: "/images/business-categories/footwear.jpg", verified: false },
+  { name: "Arjun Sports House", seller: "Arjun", location: "Sports equipment and fitness essentials", category: "Sports & Fitness", image: "/images/business-categories/sports-fitness.jpg", verified: false },
+  { name: "Vani Books and Stationery", seller: "Vani", location: "Books, notebooks and school supplies", category: "Books & Stationery", image: "/images/business-categories/books-stationery.jpg", verified: false },
+  { name: "Bala Toys Corner", seller: "Bala", location: "Games, toys and creative play", category: "Toys & Games", image: "/images/business-categories/toys-games.jpg", verified: false },
+  { name: "Surya Auto Accessories", seller: "Surya", location: "Vehicle accessories and motoring essentials", category: "Automotive", image: "/images/business-categories/automotive.jpg", verified: false },
+  { name: "Kanaka Durga Jewellers", seller: "Durga", location: "Traditional jewellery and local accessories", category: "Jewellery & Accessories", image: "/images/business-categories/jewellery-accessories.jpg", verified: false },
+  { name: "Sri Venkateswara Handicrafts", seller: "Srinivas", location: "Handmade crafts, pottery and home accents", category: "Local & Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", verified: false },
 ];
 
-function Icon({ name, size = 20 }) {
+const demoFeaturedSellers = createDemoSellerProfiles(categories);
+const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
+const allProducts = [...products, ...demoFeaturedProducts];
+
+const homeCampaigns = [
+  {
+    eyebrow: "Made for everyday",
+    title: "Everyday essentials, closer to home.",
+    description: "Find the useful things you need from stores in your community.",
+    image: "/images/business-categories/grocery-essentials.jpg",
+    alt: "An Indian shopkeeper among shelves of grocery goods.",
+    category: "Grocery & Essentials",
+    action: "Shop essentials",
+  },
+  {
+    eyebrow: "Style with a story",
+    title: "Discover independent local style.",
+    description: "Explore clothing and thoughtful finds from neighbourhood sellers.",
+    image: "/images/business-categories/fashion-women.jpg",
+    alt: "Colorful clothing displayed at an Indian market.",
+    category: "Fashion – Women",
+    action: "Explore fashion",
+  },
+  {
+    eyebrow: "Made by hand",
+    title: "Meet the makers behind your finds.",
+    description: "Discover craft, care and character from independent creators.",
+    image: "/images/business-categories/local-handmade-products.jpg",
+    alt: "An Indian potter shaping a traditional clay vessel.",
+    category: "Local & Handmade Products",
+    action: "Shop handmade",
+  },
+  {
+    eyebrow: "Neighbourhood finds",
+    title: "Your next favourite is closer than you think.",
+    description: "Browse useful products from stores and sellers around you.",
+    image: "/images/business-categories/electronics.jpg",
+    alt: "Vintage electronics and radios displayed in an Indian shop.",
+    category: "Electronics",
+    action: "Browse electronics",
+  },
+];
+
+function HomepageCategoryCard({ category, duplicate = false }) {
+  return (
+    <Link
+      className="category-marquee-card"
+      to={`/shop?category=${encodeURIComponent(category.name)}`}
+      aria-label={`Explore ${category.name}`}
+      tabIndex={duplicate ? -1 : undefined}
+      draggable={false}
+    >
+      <img src={category.image} alt="" loading="eager" decoding="async" draggable={false} />
+      <span>{category.name}</span>
+    </Link>
+  );
+}
+
+function HomepageCategoryLane({ categories: laneCategories, direction, label }) {
+  function renderCards(duplicate) {
+    return laneCategories.map((category) => (
+      <HomepageCategoryCard category={category} duplicate={duplicate} key={`${category.id}-${duplicate ? "copy" : "main"}`} />
+    ));
+  }
+
+  return (
+    <div className={`category-lane ${direction}`} role="region" aria-label={label}>
+      <div className="category-track">
+        <div className="category-group">{renderCards(false)}</div>
+        <div className="category-group" aria-hidden="true">{renderCards(true)}</div>
+      </div>
+    </div>
+  );
+}
+
+function HomepageCategoryMarquee() {
+  const firstRow = categories.slice(0, 8);
+  const secondRow = categories.slice(8);
+
+  return (
+    <div className="category-marquee" aria-label="Browse product categories">
+      <HomepageCategoryLane categories={firstRow} direction="category-lane-rtl" label="Categories scrolling right to left" />
+      <HomepageCategoryLane categories={secondRow} direction="category-lane-ltr" label="Categories scrolling left to right" />
+    </div>
+  );
+}
+
+function ServiceHighlights() {
+  const services = [
+    { icon: "store", title: "Local store discovery", description: "Explore businesses and categories.", to: "/businesses" },
+    { icon: "search", title: "Easy product discovery", description: "Search the marketplace or browse categories.", to: "/categories" },
+    { icon: "cart", title: "Simple checkout", description: "Review your basket before placing an order.", to: "/cart" },
+    { icon: "package", title: "Order access", description: "View order information from your account.", to: "/orders" },
+    { icon: "user", title: "Seller onboarding", description: "Create a seller profile to get started.", to: "/register/seller" },
+  ];
+
+  return (
+    <section className="service-highlights" aria-label="Marketplace services">
+      {services.map((service) => (
+        <Link className="service-highlight" to={service.to} key={service.title}>
+          <span className="service-highlight-icon"><Icon name={service.icon} size={20} /></span>
+          <span><strong>{service.title}</strong><small>{service.description}</small></span>
+        </Link>
+      ))}
+    </section>
+  );
+}
+
+function PromoCarousel() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartRef = useRef(null);
+  const campaign = homeCampaigns[activeIndex];
+
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % homeCampaigns.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  function showCampaign(direction) {
+    setActiveIndex((current) => (current + direction + homeCampaigns.length) % homeCampaigns.length);
+  }
+
+  function handleTouchEnd(event) {
+    if (touchStartRef.current !== null) {
+      const distance = event.changedTouches[0].clientX - touchStartRef.current;
+      if (Math.abs(distance) > 45) showCampaign(distance < 0 ? 1 : -1);
+    }
+    touchStartRef.current = null;
+    setPaused(false);
+  }
+
+  return (
+    <section
+      className="promo-carousel"
+      aria-label="Discover local businesses"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
+      }}
+      onTouchStart={(event) => {
+        touchStartRef.current = event.touches[0].clientX;
+        setPaused(true);
+      }}
+      onTouchEnd={handleTouchEnd}
+    > 
+      <div className="promo-carousel-copy" key={`campaign-${activeIndex}`}>
+        <span className="eyebrow">{campaign.eyebrow}</span>
+        <h2>{campaign.title}</h2>
+        <p>{campaign.description}</p>
+        <Link className="button primary" to={`/shop?category=${encodeURIComponent(campaign.category)}`}>
+          {campaign.action}<Icon name="arrow" size={18} />
+        </Link>
+      </div>
+      <div className="promo-carousel-image" key={`image-${activeIndex}`}>
+        <img src={campaign.image} alt={campaign.alt} loading="lazy" decoding="async" />
+      </div>
+      <div className="promo-carousel-controls">
+        <div className="promo-carousel-pagination" aria-label="Choose a campaign">
+          {homeCampaigns.map((item, index) => (
+            <button
+              type="button"
+              className={index === activeIndex ? "is-active" : ""}
+              aria-label={`Show ${item.eyebrow}`}
+              aria-current={index === activeIndex ? "true" : undefined}
+              key={item.eyebrow}
+              onClick={() => setActiveIndex(index)}
+            />
+          ))}
+        </div>
+        <div className="promo-carousel-arrows">
+          <button type="button" aria-label="Previous campaign" onClick={() => showCampaign(-1)}><Icon name="arrow" size={18} className="arrow-back" /></button>
+          <button type="button" aria-label="Next campaign" onClick={() => showCampaign(1)}><Icon name="arrow" size={18} /></button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FeaturedSellers() {
+  function renderSellerCards(duplicate) {
+    return businesses.map((business) => (
+      <Link
+        className="seller-spotlight-card"
+        key={`${business.name}-${duplicate ? "copy" : "main"}`}
+        to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}
+        tabIndex={duplicate ? -1 : undefined}
+        draggable={false}
+      >
+        <img src={business.image} alt="" loading="eager" decoding="async" draggable={false} />
+        <span className="seller-spotlight-copy">
+          <small>{business.category}</small>
+          <strong>{business.name}</strong>
+          <span className="seller-spotlight-owner">Seller: {business.seller}</span>
+          <span className="seller-spotlight-description">{business.location}</span>
+          <span className="seller-spotlight-link">Visit shop <Icon name="arrow" size={16} /></span>
+        </span>
+      </Link>
+    ));
+  }
+
+  return (
+    <section className="section seller-spotlight-section">
+      <div className="section-head">
+        <div><span className="eyebrow">People behind the products</span><h2>Featured local sellers</h2></div>
+        <Link to="/businesses" className="text-link">Meet the sellers <Icon name="arrow" size={17} /></Link>
+      </div>
+      <div className="category-lane category-lane-rtl seller-spotlight-lane" role="region" aria-label="Featured local sellers scrolling right to left">
+        <div className="category-track seller-spotlight-track">
+          <div className="category-group">{renderSellerCards(false)}</div>
+          <div className="category-group" aria-hidden="true">{renderSellerCards(true)}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Icon({ name, size = 20, className = "" }) {
   const paths = {
     search: <><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></>,
     cart: <><path d="M3 3h2l2.2 10h9.9l2-7H6"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></>,
@@ -37,8 +324,19 @@ function Icon({ name, size = 20 }) {
     menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
+    pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+    package: <><path d="m3 7 9-4 9 4v10l-9 4-9-4Z"/><path d="m3 7 9 4 9-4M12 11v10M7.5 5l9 4"/></>,
+    store: <><path d="M3 10h18l-1.6-6H4.6L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></>,
+    shirt: <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></>,
+    device: <><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>,
+    home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></>,
+    handmade: <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/></>,
+    lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
+    headset: <><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></>,
+    chevron: <path d="m7 10 5 5 5-5"/>,
+    check: <path d="m5 12 4 4L19 6"/>,
   };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+  return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
 function AnimatedMark() {
@@ -131,36 +429,300 @@ function Reveal({ children, className = "", style }) {
 
 function Navbar({ cartCount, wishlistCount, onMenu, user }) {
   const [query, setQuery] = useState("");
-  const [announcementVisible, setAnnouncementVisible] = useState(true);
+  const { deliveryLocation, deliveryLocationError, persistDeliveryLocation } = useContext(MarketplaceDemoContext);
+  const [city, setCity] = useState(deliveryLocation?.city ?? "");
+  const [pinCode, setPinCode] = useState(deliveryLocation?.pinCode ?? "");
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [deliveryError, setDeliveryError] = useState(deliveryLocationError);
+  const [deliveryInfo, setDeliveryInfo] = useState("");
+  const [searchedLocation, setSearchedLocation] = useState(null);
+  const [detectingLocation, setDetectingLocation] = useState(false);
+  const [deliveryNotice, setDeliveryNotice] = useState("");
+  const deliveryRef = useRef(null);
+  const deliveryTriggerRef = useRef(null);
+  const deliveryCityInputRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!deliveryOpen) return undefined;
+    function handlePointerDown(event) {
+      if (!deliveryRef.current?.contains(event.target)) setDeliveryOpen(false);
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setDeliveryOpen(false);
+        deliveryTriggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [deliveryOpen]);
+
+  useEffect(() => {
+    if (!deliveryOpen) return undefined;
+    const frame = window.requestAnimationFrame(() => deliveryCityInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [deliveryOpen]);
+
+  useEffect(() => {
+    if (!deliveryNotice) return undefined;
+    const timer = window.setTimeout(() => setDeliveryNotice(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [deliveryNotice]);
+
   function submit(e) {
     e.preventDefault();
     navigate(`/shop${query ? `?q=${encodeURIComponent(query)}` : ""}`);
   }
+
+  function toggleDeliveryPicker() {
+    const shouldOpen = !deliveryOpen;
+    setDeliveryOpen(shouldOpen);
+    if (shouldOpen) {
+      setCity(deliveryLocation?.city ?? "");
+      setPinCode(deliveryLocation?.pinCode ?? "");
+      setDeliveryError(deliveryLocationError);
+      setDeliveryInfo("");
+      setSearchedLocation(null);
+      setDeliveryNotice("");
+    }
+  }
+
+  function updateCity(event) {
+    setCity(event.target.value);
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+  }
+
+  function updatePinCode(event) {
+    setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+  }
+
+  function searchLocation() {
+    const error = validateDeliveryEntry(city, pinCode);
+    if (error) {
+      setDeliveryError(error);
+      setSearchedLocation(null);
+      return;
+    }
+    const location = { city: city.trim(), pinCode };
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(location);
+  }
+
+  function detectMyLocation() {
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+    if (!navigator.geolocation) {
+      setDeliveryInfo("Location detection is unavailable. Enter your city and PIN code manually.");
+      return;
+    }
+
+    setDetectingLocation(true);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        () => {
+          setDetectingLocation(false);
+          setDeliveryInfo("GPS location was detected, but this site cannot convert it to a city or PIN code yet. Enter them manually.");
+        },
+        (error) => {
+          setDetectingLocation(false);
+          setDeliveryInfo(error.code === 1
+            ? "Location permission was denied. You can still enter your city and PIN code manually."
+            : "We could not detect your location. Enter your city and PIN code manually.");
+        },
+        { timeout: 10000, maximumAge: 60000 }
+      );
+    } catch (error) {
+      setDetectingLocation(false);
+      setDeliveryInfo(`Could not detect your location: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  function saveLocation(event) {
+    event.preventDefault();
+    const error = validateDeliveryEntry(city, pinCode);
+    if (error) {
+      setDeliveryError(error);
+      return;
+    }
+    const location = { city: city.trim(), pinCode };
+    const saveError = persistDeliveryLocation(location);
+    if (saveError) {
+      setDeliveryError(saveError);
+      return;
+    }
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+    setDeliveryOpen(false);
+    setDeliveryNotice(`Delivery location saved: ${location.city} - ${location.pinCode}`);
+    deliveryTriggerRef.current?.focus();
+  }
+
+  const selectedCategory = new URLSearchParams(location.search).get("category");
+
   return (
     <>
-      {announcementVisible && <div className="announcement">Discover local favourites, thoughtfully made by nearby businesses <button aria-label="Dismiss announcement" onClick={() => setAnnouncementVisible(false)}>×</button></div>}
-      <header className="navbar">
-        <div className="nav-inner">
-          <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
-          <Logo />
-          <nav className="desktop-nav" aria-label="Primary navigation">
-            <NavLink to="/" end>Home</NavLink>
-            <NavLink to="/shop">Shop</NavLink>
-            <NavLink to="/categories">Categories</NavLink>
-            <NavLink to="/businesses">Local businesses</NavLink>
-          </nav>
-          <form className="nav-search" onSubmit={submit}>
-            <Icon name="search" size={18} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the marketplace" aria-label="Search marketplace" />
+    <div className="announcement">
+      <p>Discover Amazing Deals <span aria-hidden="true">|</span> Supporting India's Local Businesses</p>
+      <nav aria-label="Quick links">
+        <Link to="/register/seller">Become a Seller</Link>
+        <Link to="/orders">Track Order</Link>
+        <a href="#contact">Customer Support</a>
+        <label className="announcement-language">
+          <span className="visually-hidden">Language</span>
+          <select aria-label="Language">
+            <option value="en">EN</option>
+            <option value="hi" disabled>हिन्दी (coming soon)</option>
+          </select>
+          <Icon name="chevron" size={12} />
+        </label>
+      </nav>
+    </div>
+    <header className={`navbar ${location.pathname === "/" ? "is-home" : ""}`}>
+      <div className="nav-inner">
+        <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
+        <Logo />
+        <form className="nav-search" onSubmit={submit}>
+          <Icon name="search" size={18} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for products, brands and local stores..." aria-label="Search products, brands and local stores" />
+          <button className="search-submit" type="submit" aria-label="Search"><Icon name="arrow" size={18} /></button>
+        </form>
+        <div className="delivery-location" ref={deliveryRef}>
+          <button
+            ref={deliveryTriggerRef}
+            className={`delivery-location-trigger ${deliveryLocation ? "has-location" : ""}`}
+            type="button"
+            onClick={toggleDeliveryPicker}
+            aria-expanded={deliveryOpen}
+            aria-controls="delivery-location-form"
+            aria-haspopup="dialog"
+            aria-label={deliveryLocation ? `Deliver to ${deliveryLocation.city}, ${deliveryLocation.pinCode}` : "Choose your delivery location"}
+          >
+            <Icon name="pin" size={18} />
+            <span>
+              <small>Deliver to</small>
+              <strong>{deliveryLocation ? `${deliveryLocation.city} - ${deliveryLocation.pinCode}` : "Choose your location"}</strong>
+            </span>
+            {deliveryLocation && <small className="delivery-change-label">Change</small>}
+            <Icon name="chevron" size={14} />
+          </button>
+          <form
+            className={`delivery-popover ${deliveryOpen ? "is-open" : ""}`}
+            id="delivery-location-form"
+            role="dialog"
+            aria-hidden={!deliveryOpen}
+            aria-labelledby="delivery-location-title"
+            inert={!deliveryOpen}
+            noValidate
+            onSubmit={saveLocation}
+          >
+            <div className="delivery-popover-heading">
+              <span className="delivery-popover-icon"><Icon name="pin" size={18} /></span>
+              <span>
+                <strong id="delivery-location-title">Choose your delivery location</strong>
+                <small>Enter your location to see products and offers available near you.</small>
+              </span>
+            </div>
+            <div className="delivery-fields">
+              <div>
+                <label htmlFor="delivery-city-input">District / City</label>
+                <input
+                  ref={deliveryCityInputRef}
+                  autoComplete="address-level2"
+                  id="delivery-city-input"
+                  onChange={updateCity}
+                  placeholder="Enter district or city"
+                  value={city}
+                  aria-invalid={Boolean(deliveryError)}
+                  aria-describedby={deliveryError ? "delivery-location-error" : undefined}
+                />
+              </div>
+              <div>
+                <label htmlFor="delivery-pin-input">PIN code</label>
+                <input
+                  autoComplete="postal-code"
+                  id="delivery-pin-input"
+                  inputMode="numeric"
+                  maxLength={6}
+                  onChange={updatePinCode}
+                  pattern="[1-9][0-9]{5}"
+                  placeholder="6-digit PIN"
+                  value={pinCode}
+                  aria-invalid={Boolean(deliveryError)}
+                  aria-describedby={deliveryError ? "delivery-location-error" : undefined}
+                />
+              </div>
+            </div>
+            <p className="delivery-manual-note">Automatic location suggestions are not configured. Enter your city and PIN code manually.</p>
+            <div className="delivery-popover-actions">
+              <button className="delivery-tool-button" type="button" onClick={detectMyLocation} disabled={detectingLocation}>
+                <Icon name="pin" size={16} />{detectingLocation ? "Detecting..." : "Detect My Location"}
+              </button>
+              <button className="delivery-tool-button" type="button" onClick={searchLocation}>
+                <Icon name="search" size={16} />Search location
+              </button>
+            </div>
+            {searchedLocation && (
+              <div className="delivery-search-result" role="status">
+                <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
+                <span><strong>{searchedLocation.city} - {searchedLocation.pinCode}</strong><small>Entered manually</small></span>
+                <Icon name="check" size={17} />
+              </div>
+            )}
+            {deliveryInfo && <p className="delivery-info" role="status">{deliveryInfo}</p>}
+            {deliveryError && <p className="delivery-error" id="delivery-location-error" role="alert">{deliveryError}</p>}
+            <button className="button primary delivery-save-button" type="submit">Save Location</button>
           </form>
-          <div className="nav-actions">
-            <Link className="icon-btn" to={user ? `/${user.role === "customer" ? "account" : user.role}` : "/login/customer"} aria-label={user ? `${user.name}'s account` : "Sign in"}><Icon name="user" /></Link>
-            <Link className="icon-btn wishlist-btn" to="/wishlist" aria-label={`Wishlist with ${wishlistCount} items`}><Icon name="heart" /><span key={`wishlist-${wishlistCount}`}>{wishlistCount}</span></Link>
-            <Link className="icon-btn cart-btn" to="/cart" aria-label={`Cart with ${cartCount} items`}><span className="cart-icon-bounce" key={`icon-${cartCount}`}><Icon name="cart" /></span><span key={`count-${cartCount}`}>{cartCount}</span></Link>
-          </div>
+          {deliveryNotice && <div className="delivery-success" role="status"><Icon name="check" size={16} />{deliveryNotice}</div>}
         </div>
-      </header>
+        <nav className="nav-actions" aria-label="Your account and shopping">
+          <Link className="nav-action" to={user ? `/${user.role === "customer" ? "account" : user.role}` : "/login/customer"} aria-label={user ? `${user.name}'s account` : "Account"}>
+            <Icon name="user" /><span>Account</span>
+          </Link>
+          <Link className="nav-action" to="/wishlist" aria-label={`Wishlist with ${wishlistCount} items`}>
+            <span className="nav-action-icon"><Icon name="heart" /><i key={`wishlist-${wishlistCount}`}>{wishlistCount}</i></span><span>Wishlist</span>
+          </Link>
+          <Link className="nav-action" to="/orders" aria-label="Orders">
+            <Icon name="package" /><span>Orders</span>
+          </Link>
+          <Link className="nav-action" to="/cart" aria-label={`Cart with ${cartCount} items`}>
+            <span className="nav-action-icon cart-icon-bounce" key={`icon-${cartCount}`}><Icon name="cart" /><i key={`count-${cartCount}`}>{cartCount}</i></span><span>Cart</span>
+          </Link>
+        </nav>
+      </div>
+    </header>
+    <nav className="category-navigation" aria-label="Shop categories">
+      <div className="category-navigation-inner">
+        <Link className={`category-navigation-link ${location.pathname === "/categories" ? "is-active" : ""}`} to="/categories">All Categories</Link>
+        {categories.map((category) => {
+          const isActive = location.pathname === "/shop" && selectedCategory === category.name;
+          const label = category.id === "jewellery-accessories" ? "Jewellery" : category.name;
+          return (
+            <Link
+              className={`category-navigation-link ${isActive ? "is-active" : ""}`}
+              to={`/shop?category=${encodeURIComponent(category.name)}`}
+              key={category.id}
+              aria-current={isActive ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
     </>
   );
 }
@@ -184,23 +746,9 @@ function Drawer({ open, onClose }) {
   );
 }
 
-function Footer() {
-  return (
-    <footer className="footer">
-      <div className="footer-main">
-        <div className="footer-brand"><Logo reversed /><p>Discover local. Shop trusted. Support the people and businesses in your community.</p></div>
-        <div><h3>Marketplace</h3><Link to="/shop">Shop products</Link><Link to="/categories">Categories</Link><Link to="/businesses">Local businesses</Link></div>
-        <div><h3>Workspaces</h3><Link to="/seller">Preview seller portal</Link><Link to="/admin">Preview admin portal</Link><Link to="/login/seller">Seller sign in</Link></div>
-        <div><h3>Support</h3><Link to="/login/customer">Your account</Link><Link to="/cart">Your cart</Link><a href="#contact">Contact</a></div>
-      </div>
-      <div className="footer-bottom"><span>© 2026 GenBazaar</span><span>Local commerce, thoughtfully connected.</span></div>
-    </footer>
-  );
-}
-
 function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0 }) {
   const [added, setAdded] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(!product.image);
   const addTimer = useRef(null);
   const cardRef = useRef(null);
 
@@ -230,11 +778,15 @@ function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0
   return (
     <Reveal className="product-reveal" style={{ "--reveal-delay": `${(index % 4) * 70}ms` }}>
       <article ref={cardRef} className="product-card" onPointerMove={tiltCard} onPointerLeave={resetTilt}>
-        <div className={`product-image ${imageLoaded ? "is-loaded" : "is-loading"}`}>
-          <Link className="product-photo" to={`/product/${product.id}`} viewTransition style={{ viewTransitionName: `product-image-${product.id}` }} aria-label={`View ${product.name}`}>
-            <img className="product-image-primary" src={product.image} alt={product.name} loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />
-            <img className="product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" />
-          </Link>
+        <div className={`product-image ${imageLoaded ? "is-loaded" : "is-loading"} ${product.hoverImage ? "has-hover-image" : ""}`}>
+          {product.image ? (
+            <Link className="product-photo" to={`/product/${product.id}`} viewTransition style={{ viewTransitionName: `product-image-${product.id}` }} aria-label={`View ${product.name}`}>
+              <img className="product-image-primary" src={product.image} alt={product.name} loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />
+              {product.hoverImage && <img className="product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" />}
+            </Link>
+          ) : (
+            <div className="product-photo product-photo-placeholder">Product photo unavailable</div>
+          )}
           <button type="button" className={`wish ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={() => onToggleWishlist(product.id)}>
             <Icon name="heart" size={18} />
           </button>
@@ -249,101 +801,88 @@ function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0
   );
 }
 
+function CategoryCard({ category }) {
+  return (
+    <Link className="category-card" to={`/shop?category=${encodeURIComponent(category.name)}`}>
+      <span className="category-photo-wrap"><img src={category.image} alt="" loading="lazy" /></span>
+      <h3>{category.name}</h3>
+    </Link>
+  );
+}
+
 function Home({ onAdd, wishlist, onToggleWishlist }) {
-  const heroRef = useRef(null);
-
-  useEffect(() => {
-    const hero = heroRef.current;
-    if (!hero || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-
-    let frame = 0;
-    function updateParallax() {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const { top } = hero.getBoundingClientRect();
-        const shift = Math.max(-28, Math.min(28, -top * 0.055));
-        hero.querySelectorAll("[data-parallax]").forEach((element) => {
-          element.style.setProperty("--parallax-y", `${shift * Number(element.dataset.parallax)}px`);
-        });
-      });
-    }
-
-    updateParallax();
-    window.addEventListener("scroll", updateParallax, { passive: true });
-    window.addEventListener("resize", updateParallax);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", updateParallax);
-      window.removeEventListener("resize", updateParallax);
-    };
-  }, []);
-
   return (
     <main>
-      <section className="hero" ref={heroRef}>
-        <div className="hero-copy">
-          <span className="eyebrow">The local marketplace</span>
-          <h1>Discover local.<br /><em>Shop trusted.</em></h1>
-          <p>Explore distinctive products from independent sellers and neighbourhood businesses.</p>
-          <div className="hero-actions"><Link className="button primary" to="/shop">Explore products <Icon name="arrow" /></Link><Link className="button secondary" to="/businesses">Discover local businesses</Link></div>
-          <div className="hero-proof"><span><b>01</b> Independent makers</span><span><b>02</b> Thoughtful finds</span><span><b>03</b> Community first</span></div>
+      <section className="hero">
+        <div className="hero-art">
+          <img className="hero-lifestyle-image" src="/images/business-categories/grocery-essentials.jpg" alt="An Indian shopkeeper serving customers from a local grocery store." fetchPriority="high" />
+          <span className="hero-caption">Local finds, a little closer to home.</span>
+          <span className="hero-photo-tag"><Icon name="store" size={15} /> Local stores, thoughtfully connected</span>
         </div>
-        <div className="hero-art" aria-label="A curated collection of local products">
-          <div className="hero-image main" data-parallax="1"><img src="https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=1100&q=90" alt="A local maker's homewares collection" /></div>
-          <div className="hero-image small one" data-parallax="-0.7"><img src="https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=600&q=85" alt="Handmade goods from an independent maker" /></div>
-          <div className="hero-image small two" data-parallax="0.55"><img src="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=600&q=85" alt="Thoughtfully designed homewares" /></div>
-          <span className="hero-seal" data-parallax="-0.5">Local<br />made</span>
-          <div className="hero-note" data-parallax="1.25"><span className="hero-note-mark"><AnimatedMark /></span><span><b>Good things, close to home</b><small>Meet the people behind every find.</small></span></div>
+        <div className="hero-copy">
+          <div className="hero-brand-lockup"><Logo /></div>
+          <span className="eyebrow">Your community, all in one place</span>
+          <h1>Your Neighbourhood.<br /><em>Your Marketplace.</em></h1>
+          <h2 className="hero-supporting-heading">Discover Local. Shop Smart.</h2>
+          <p>Explore trusted local stores, discover amazing products and support the small businesses around you. Everything you need, closer to home.</p>
+          <nav className="hero-category-shortcuts" aria-label="Popular categories">
+            <Link to={`/shop?category=${encodeURIComponent("Grocery & Essentials")}`}><Icon name="store" size={18} /><span>Grocery</span></Link>
+            <Link to={`/shop?category=${encodeURIComponent("Fashion – Women")}`}><Icon name="shirt" size={18} /><span>Fashion</span></Link>
+            <Link to={`/shop?category=${encodeURIComponent("Electronics")}`}><Icon name="device" size={18} /><span>Electronics</span></Link>
+            <Link to={`/shop?category=${encodeURIComponent("Home & Furniture")}`}><Icon name="home" size={18} /><span>Home essentials</span></Link>
+            <Link to={`/shop?category=${encodeURIComponent("Local & Handmade Products")}`}><Icon name="handmade" size={18} /><span>Local products</span></Link>
+          </nav>
+          <p className="hero-brand-statement">Empowering Local Businesses <span aria-hidden="true">|</span> Connecting Communities <span aria-hidden="true">|</span> Delivering Happiness</p>
+          <div className="hero-actions">
+            <Link className="button primary" to="/shop">Start Shopping <Icon name="arrow" /></Link>
+            <Link className="button secondary" to="/categories">Explore Categories</Link>
+          </div>
         </div>
       </section>
+
+      <ServiceHighlights />
 
       <Reveal><section className="section categories-section">
-        <div className="section-head"><div><span className="eyebrow">Browse the bazaar</span><h2>Shop by category</h2></div><Link to="/categories" className="text-link">View all <Icon name="arrow" size={17} /></Link></div>
-        <div className="category-grid">
-          {categories.map((category) => <Link className="category-card" key={category.name} to={`/shop?category=${encodeURIComponent(category.name)}`}><img src={category.image} alt="" /><div><h3>{category.name}</h3><span>Explore <Icon name="arrow" size={16} /></span></div></Link>)}
+        <div className="section-head">
+          <div><span className="eyebrow">Find your next favourite</span><h2>Shop by category</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+          <Link to="/categories" className="text-link">All categories <Icon name="arrow" size={17} /></Link>
         </div>
+        <HomepageCategoryMarquee />
       </section></Reveal>
 
-      <Reveal><section className="section business-section">
-        <div className="section-head"><div><span className="eyebrow">People behind the products</span><h2>Discover local businesses</h2></div><Link to="/businesses" className="text-link">Meet the sellers <Icon name="arrow" size={17} /></Link></div>
-        <div className="business-grid">
-          {businesses.map((business) => <Link className="business-card" key={business.name} to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}><div className="business-cover"><img src={business.image} alt="" /></div><div className="business-info"><span className="business-mark">{business.name[0]}</span><h3>{business.name} {business.verified && <i title="Verified business">✓</i>}</h3><p>{business.location}</p><span className="business-category">{business.category}</span></div></Link>)}
-        </div>
-      </section></Reveal>
+      <Reveal><FeaturedSellers /></Reveal>
 
-      <Reveal><section className="section">
-        <div className="section-head"><div><span className="eyebrow">Curated finds</span><h2>Featured products</h2></div><Link to="/shop" className="text-link">Shop all <Icon name="arrow" size={17} /></Link></div>
-        <div className="product-grid">{products.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
-      </section></Reveal>
+      <Reveal><FeaturedProducts categories={categories} products={products} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
 
-      <Reveal><section className="promo">
-        <div className="promo-copy"><span className="eyebrow">Support small</span><h2>Every purchase tells a local story.</h2><p>Find thoughtful goods, meet the makers and keep your community’s creativity thriving.</p><Link className="button peach" to="/businesses">Find a local favourite</Link></div>
-        <img src="https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=1000&q=85" alt="A neighbourhood market" />
-      </section></Reveal>
-
-      <Reveal><section className="trust">
-        <div><strong>01</strong><h3>Discover independent sellers</h3><p>Find unique businesses and distinctive products near you.</p></div>
-        <div><strong>02</strong><h3>Shop with confidence</h3><p>Explore clear business profiles and verification information.</p></div>
-        <div><strong>03</strong><h3>Support local</h3><p>Every order helps a person or small business grow.</p></div>
-      </section></Reveal>
-
-      <section className="portal-preview">
-        <div><span className="eyebrow">Take a look behind the marketplace</span><h2>Explore the workspaces.</h2><p>Preview the seller and admin interfaces without signing in. These previews use sample UI and are not connected to live accounts or data.</p></div>
-        <div className="portal-preview-actions"><Link className="button secondary" to="/seller">Preview seller workspace <Icon name="arrow" /></Link><Link className="button peach" to="/admin">Preview admin workspace <Icon name="arrow" /></Link></div>
-      </section>
     </main>
   );
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist }) {
-  const [category, setCategory] = useState("All");
-  const visible = category === "All" ? products : products.filter((item) => item.category === category);
+  const { search } = useLocation();
+  const searchParams = new URLSearchParams(search);
+  const [category, setCategory] = useState(() => {
+    const requestedCategory = searchParams.get("category");
+    return categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All";
+  });
+  const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
+
+  useEffect(() => {
+    const requestedCategory = searchParams.get("category");
+    setCategory(categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
+  }, [search]);
+
+  const visible = products.filter((product) => {
+    const matchesCategory = category === "All" || product.category === category;
+    const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category}`.toLocaleLowerCase().includes(searchTerm);
+    return matchesCategory && matchesSearch;
+  });
   return (
     <main className="inner-page">
       <div className="page-heading"><div><span className="eyebrow">Marketplace</span><h1>Shop local</h1></div><span>{visible.length} products</span></div>
       <div className="shop-layout">
         <aside className="filters"><h2>Categories</h2>{["All", ...categories.map((item) => item.name)].map((item) => <button className={category === item ? "active" : ""} key={item} onClick={() => setCategory(item)}>{item}</button>)}</aside>
-        <section><div className="sort-bar"><span>{visible.length} results</span><select aria-label="Sort products"><option>Recommended</option><option>Price: low to high</option><option>Price: high to low</option></select></div><div className="product-grid listing">{visible.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div></section>
+        <section><div className="sort-bar"><span>{visible.length} results</span><select aria-label="Sort products"><option>Recommended</option><option>Price: low to high</option><option>Price: high to low</option></select></div>{visible.length > 0 ? <div className="product-grid listing">{visible.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}</section>
       </div>
     </main>
   );
@@ -351,7 +890,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
 
 function Categories() {
   return (
-    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Explore</span><h1>Product categories</h1></div></div><div className="category-grid page-categories">{categories.map((category) => <Link className="category-card" key={category.name} to={`/shop?category=${encodeURIComponent(category.name)}`}><img src={category.image} alt="" /><div><h3>{category.name}</h3><span>Explore <Icon name="arrow" size={16} /></span></div></Link>)}</div></main>
+    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div><div className="category-grid page-categories">{categories.map((category) => <CategoryCard category={category} key={category.id} />)}</div></main>
   );
 }
 
@@ -363,7 +902,8 @@ function Businesses() {
 
 function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   const { id } = useParams();
-  const product = products.find((item) => item.id === Number(id)) || products[0];
+  const product = allProducts.find((item) => item.id === Number(id)) || products[0];
+  const sellerProfile = businesses.find((business) => business.name === product.seller);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const addTimer = useRef(null);
@@ -381,19 +921,19 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   return (
     <main className="inner-page product-detail">
       <div ref={galleryRef} className="detail-gallery" style={{ viewTransitionName: `product-image-${product.id}` }}>
-        <img src={product.image} alt={product.name} />
+        {product.image ? <img src={product.image} alt={product.name} /> : <div className="detail-image-placeholder">Product photo unavailable</div>}
         <button type="button" className={`wish ${wishlist.includes(product.id) ? "is-active" : ""}`} aria-label={`${wishlist.includes(product.id) ? "Remove" : "Add"} ${product.name} ${wishlist.includes(product.id) ? "from" : "to"} wishlist`} aria-pressed={wishlist.includes(product.id)} onClick={() => onToggleWishlist(product.id)}><Icon name="heart" size={18} /></button>
       </div>
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
         <h1>{product.name}</h1>
-        <p className="detail-seller">{product.seller} <i>✓</i></p>
+        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
         <strong className="detail-price">₹{product.price.toLocaleString("en-IN")}</strong>
         <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: ₹{(product.price * quantity).toLocaleString("en-IN")}</span>
         <p className="detail-description">Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller.</p>
         <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
         <button className={`button primary wide ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added to cart ✓" : "Add to cart"}</button>
-        <Link className="store-link" to={`/business/${product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
+        <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
     </main>
   );
@@ -403,12 +943,12 @@ function Cart({ cart, setCart }) {
   const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   function change(id, delta) { setCart((items) => items.map((item) => item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item)); }
   return (
-    <main className="inner-page cart-page"><div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div></div>{cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title"><div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark">✦</span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div><span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2><p>Discover thoughtful products from independent makers and nearby businesses.</p><Link className="button primary" to="/shop">Start shopping <Icon name="arrow" /></Link></section> : <div className="cart-layout"><div className="cart-items">{cart.map((item) => <article className="cart-item" key={item.id}><img src={item.image} alt={item.name} /><div><span>{item.seller}</span><h2>{item.name}</h2><div className="quantity-row compact"><button onClick={() => change(item.id, -1)}>−</button><b>{item.quantity}</b><button onClick={() => change(item.id, 1)}>+</button></div></div><strong className="cart-item-price" key={item.price * item.quantity}>₹{(item.price * item.quantity).toLocaleString("en-IN")}</strong><button className="remove" onClick={() => setCart((items) => items.filter((entry) => entry.id !== item.id))}>Remove</button></article>)}</div><aside className="order-summary"><h2>Order summary</h2><div><span>Subtotal</span><strong key={total} className="cart-item-price">₹{total.toLocaleString("en-IN")}</strong></div><div><span>Delivery</span><span>Calculated at checkout</span></div><Link className="button primary wide" to="/checkout">Proceed to checkout</Link></aside></div>}</main>
+    <main className="inner-page cart-page"><div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div></div>{cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title"><div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark">✦</span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div><span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2><p>Discover thoughtful products from independent makers and nearby businesses.</p><Link className="button primary" to="/shop">Start shopping <Icon name="arrow" /></Link></section> : <div className="cart-layout"><div className="cart-items">{cart.map((item) => <article className="cart-item" key={item.id}>{item.image ? <img src={item.image} alt={item.name} /> : <div className="cart-item-image-placeholder" role="img" aria-label={`Product photo not available for ${item.name}`}>Photo coming soon</div>}<div><span>{item.seller}</span><h2>{item.name}</h2><div className="quantity-row compact"><button onClick={() => change(item.id, -1)}>−</button><b>{item.quantity}</b><button onClick={() => change(item.id, 1)}>+</button></div></div><strong className="cart-item-price" key={item.price * item.quantity}>₹{(item.price * item.quantity).toLocaleString("en-IN")}</strong><button className="remove" onClick={() => setCart((items) => items.filter((entry) => entry.id !== item.id))}>Remove</button></article>)}</div><aside className="order-summary"><h2>Order summary</h2><div><span>Subtotal</span><strong key={total} className="cart-item-price">₹{total.toLocaleString("en-IN")}</strong></div><div><span>Delivery</span><span>Calculated at checkout</span></div><Link className="button primary wide" to="/checkout">Proceed to checkout</Link></aside></div>}</main>
   );
 }
 
 function Wishlist({ wishlist, onAdd, onToggleWishlist }) {
-  const savedProducts = products.filter((product) => wishlist.includes(product.id));
+  const savedProducts = allProducts.filter((product) => wishlist.includes(product.id));
 
   return (
     <main className="inner-page wishlist-page">
@@ -447,11 +987,15 @@ function Checkout({ cart }) {
 
 function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
   const { slug } = useParams();
-  const business = businesses.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug) || businesses[0];
+  const demoBusiness = demoFeaturedSellers.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug);
+  const business = businesses.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug) || demoBusiness || businesses[0];
+  const storeProducts = demoBusiness
+    ? demoFeaturedProducts.filter((product) => product.seller === demoBusiness.name)
+    : products;
   return (
     <main>
-      <section className="store-hero"><img src={business.image} alt="" /><div className="store-overlay"><span className="business-mark">{business.name[0]}</span><h1>{business.name} {business.verified && <i>✓</i>}</h1><p>{business.location} · {business.category}</p></div></section>
-      <div className="inner-page store-page"><div className="store-about"><div><span className="eyebrow">About the business</span><h2>A local maker with a distinct point of view</h2><p>Explore available products and learn more about this independent business. Business descriptions and contact details can be supplied by the verified seller profile.</p></div><aside><h3>Store details</h3><p><b>Location</b><br />{business.location}</p><p><b>Verification</b><br />{business.verified ? "Verified business" : "Verification pending"}</p></aside></div><div className="section-head"><div><span className="eyebrow">Collection</span><h2>Available products</h2></div></div><div className="product-grid">{products.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div></div>
+      <section className="store-hero"><img src={business.image} alt="" /><div className="store-overlay"><span className="business-mark">{business.name[0]}</span><h1>{business.name} {business.verified && <i>✓</i>}</h1><p>{business.location} · {business.category}</p>{demoBusiness && <small className="demo-store-label">Demo seller profile · sample location</small>}</div></section>
+      <div className="inner-page store-page"><div className="store-about"><div><span className="eyebrow">About the business</span><h2>A local maker with a distinct point of view</h2><p>Explore available products and learn more about this independent local business.</p></div><aside><h3>Store details</h3><p><b>Location</b><br />{business.location}</p><p><b>Verification</b><br />{business.verified ? "Verified business" : "Verification pending"}</p></aside></div><div className="section-head"><div><span className="eyebrow">Collection</span><h2>Available products</h2></div></div><div className="product-grid">{storeProducts.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div></div>
     </main>
   );
 }
@@ -1027,8 +1571,11 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const [wishlist, setWishlist] = useState([]);
+  const [actionToast, setActionToast] = useState("");
+  const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
   const [managedCategories, setManagedCategories] = useState(categories);
   const [sellerProducts, setSellerProducts] = useState([]);
+  const actionToastTimer = useRef(null);
   const [authState, setAuthState] = useState(() => {
     try {
       return { user: getDemoSession(), error: "" };
@@ -1038,6 +1585,25 @@ export default function App() {
   });
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
+
+  function showActionToast(message) {
+    window.clearTimeout(actionToastTimer.current);
+    setActionToast(message);
+    actionToastTimer.current = window.setTimeout(() => setActionToast(""), 2600);
+  }
+
+  function persistDeliveryLocation(deliveryLocation) {
+    const savedLocation = { city: deliveryLocation.city.trim(), pinCode: deliveryLocation.pinCode };
+    try {
+      localStorage.setItem(DELIVERY_LOCATION_STORAGE_KEY, JSON.stringify(savedLocation));
+    } catch (error) {
+      return `Could not save your delivery location: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    setDeliveryState({ location: savedLocation, error: "" });
+    return "";
+  }
 
   useEffect(() => {
     function magnetButtons(event) {
@@ -1087,6 +1653,7 @@ export default function App() {
         ? items.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item)
         : [...items, { ...product, quantity }];
     });
+    showActionToast(`${product.name} added to cart.`);
 
     const cartButton = document.querySelector(".cart-btn");
     if (!sourceElement || !cartButton || typeof sourceElement.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1121,20 +1688,32 @@ export default function App() {
   }
 
   function toggleWishlist(productId) {
+    const isAdding = !wishlist.includes(productId);
     setWishlist((items) => items.includes(productId)
       ? items.filter((id) => id !== productId)
       : [...items, productId]);
+    showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
   }
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlist.length;
+  const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
   return (
-    <MarketplaceDemoContext.Provider value={{ categories: managedCategories, setCategories: setManagedCategories, sellerProducts, setSellerProducts }}>
+    <MarketplaceDemoContext.Provider value={{
+      categories: managedCategories,
+      setCategories: setManagedCategories,
+      sellerProducts,
+      setSellerProducts,
+      deliveryLocation: deliveryState.location,
+      deliveryLocationError: deliveryState.error,
+      persistDeliveryLocation,
+    }}>
     <>
       {authState.error && <div className="session-error" role="alert">{authState.error}</div>}
       <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} />
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />
       <IntroSplash />
+      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
       <div key={location.pathname} className="route-transition">
         <Routes location={location}>
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
@@ -1160,7 +1739,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
-      <Footer />
+      {isMarketplacePortal && <Footer />}
     </>
     </MarketplaceDemoContext.Provider>
   );
