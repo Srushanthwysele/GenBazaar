@@ -15,6 +15,24 @@ export function Input({ id, label, hint, error, className = "", ...props }) {
   );
 }
 
+export function PasswordVisibilityToggle({ visible, onToggle }) {
+  return (
+    <button
+      type="button"
+      className="auth-password-toggle"
+      aria-label={visible ? "Hide password" : "Show password"}
+      aria-pressed={visible}
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2.5 12s3.2-7 9.5-7 9.5 7 9.5 7-3.2 7-9.5 7-9.5-7-9.5-7Z" />
+        <circle cx="12" cy="12" r="3" />
+        {!visible && <path d="m4 4 16 16" />}
+      </svg>
+    </button>
+  );
+}
+
 export function Select({ id, label, options, hint, error, className = "", ...props }) {
   return (
     <div className={`ui-field ${className}`.trim()}>

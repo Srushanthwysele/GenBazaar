@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
 import { sellerService } from "../../services/sellerService";
-import { PRODUCT_TYPES, requiredDocs, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
+import { GST_CONDITION_IDS, PRODUCT_TYPES, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
@@ -19,7 +19,25 @@ function fileError(files) {
   return "";
 }
 
-function DocumentUpload({ document, files, error, approved, required, onChange, onRemove }) {
+function getInitialConditionalIds(initialSubmission, initialDraft) {
+  const ids = Array.isArray(initialSubmission?.conditionalIds)
+    ? initialSubmission.conditionalIds
+    : Array.isArray(initialDraft?.conditionalIds)
+      ? initialDraft.conditionalIds
+      : [];
+  return GST_CONDITION_IDS.every((id) => ids.includes(id))
+    ? ids.filter((id) => id !== "gst_enrolment")
+    : ids;
+}
+
+function DocumentUpload({ document, files, error, existing, approved, required, onChange, onRemove }) {
+  const statusLabels = {
+    not_uploaded: "Not uploaded",
+    pending: "Pending review",
+    approved: "Approved (demo)",
+    changes_requested: "Changes requested",
+    rejected: "Rejected",
+  };
   return (
     <div className="seller-upload-item">
       <div className="seller-upload-heading">
@@ -28,6 +46,10 @@ function DocumentUpload({ document, files, error, approved, required, onChange, 
         {approved && <Badge tone="approved">Approved (demo)</Badge>}
       </div>
       {approved && <p className="seller-approved-note">Already approved in this demo; it will be kept during resubmission. You may attach a replacement.</p>}
+      {existing?.status && !approved && <p className="seller-form-hint">Status: {statusLabels[existing.status] || existing.status}</p>}
+      {existing?.requestReason && <p className="seller-form-error">Additional document requested: {existing.requestReason}</p>}
+      {existing?.files?.length > 0 && <p className="seller-form-hint">Previously submitted: {existing.fileName || existing.files.map((file) => file.name).join(", ")} · {existing.uploadedAt ? new Date(existing.uploadedAt).toLocaleString() : "upload date unavailable"}</p>}
+      {existing?.adminRemarks && existing.status !== "approved" && !existing.additional && <p className="seller-form-error">Admin remarks: {existing.adminRemarks}</p>}
       <Input
         id={`seller-document-${document.id}`}
         type="file"
@@ -66,7 +88,7 @@ export default function SellerVerificationForm({
 }) {
   const [sellerType, setSellerType] = useState(initialSubmission?.sellerType || initialDraft?.sellerType || "");
   const [selectedProductTypes, setSelectedProductTypes] = useState(initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []);
-  const [conditionalIds, setConditionalIds] = useState(initialSubmission?.conditionalIds || initialDraft?.conditionalIds || []);
+  const [conditionalIds, setConditionalIds] = useState(() => getInitialConditionalIds(initialSubmission, initialDraft));
   const [email, setEmail] = useState(initialSubmission?.email || initialDraft?.account?.email || "");
   const [verifiedEmail, setVerifiedEmail] = useState(
     initialSubmission?.emailVerified ? initialSubmission.email.trim().toLowerCase() : ""
@@ -94,26 +116,46 @@ export default function SellerVerificationForm({
   const [agreementAcceptance, setAgreementAcceptance] = useState(
     validAgreementAcceptance
   );
-  const [sellerChecklistAcknowledged, setSellerChecklistAcknowledged] = useState(Boolean(initialDraft?.sellerChecklistAcknowledged));
-  const [sellerDeclarationAccepted, setSellerDeclarationAccepted] = useState(Boolean(initialDraft?.sellerDeclarationAccepted));
+  const [sellerChecklistAcknowledged, setSellerChecklistAcknowledged] = useState(Boolean(initialSubmission?.sellerChecklistAcknowledged || initialDraft?.sellerChecklistAcknowledged));
+  const [sellerDeclarationAccepted, setSellerDeclarationAccepted] = useState(Boolean(initialSubmission?.sellerDeclarationAccepted || initialDraft?.sellerDeclarationAccepted));
   const [accountDetailsComplete, setAccountDetailsComplete] = useState(() => !children);
 
   const profile = SELLER_TYPES[sellerType];
-  const required = useMemo(
-    () => requiredDocs(sellerType, conditionalIds, selectedProductTypes),
+  const configuredDocuments = useMemo(
+    () => sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes),
     [sellerType, conditionalIds, selectedProductTypes]
   );
-  const optional = profile?.optional || [];
   const previousDocuments = initialSubmission?.documents || [];
   const approvedIds = new Set(previousDocuments.filter((document) => document.status === "approved").map((document) => document.id));
+  const additionalDocuments = previousDocuments.filter((document) => document.additional);
+  const required = [
+    ...configuredDocuments.filter((document) => document.required),
+    ...additionalDocuments.map((document) => ({
+      id: document.id,
+      label: document.documentName || document.label,
+      required: true,
+      additional: true,
+      multiple: true,
+    })),
+  ];
+  const optional = configuredDocuments.filter((document) => !document.required);
   const requiredIds = new Set(required.map((document) => document.id));
+  function hasSubmittedDocument(document) {
+    const existing = previousDocuments.find((item) => item.id === document.id);
+    const mustReplace = ["changes_requested", "rejected"].includes(existing?.status);
+    return Boolean(
+      uploadedFiles[document.id]?.length
+      || approvedIds.has(document.id)
+      || (existing?.files?.length && !mustReplace)
+    );
+  }
   const activeUploads = useMemo(() => {
     const activeIds = new Set([...required.map((document) => document.id), ...optional.map((document) => document.id)]);
     return Object.fromEntries(Object.entries(uploadedFiles).filter(([id, files]) => activeIds.has(id) && files.length > 0));
   }, [optional, required, uploadedFiles]);
   const renderedDocumentIds = new Set();
   const documentsComplete = required.every((document) => (
-    !fileErrors[document.id] && ((uploadedFiles[document.id]?.length || 0) > 0 || approvedIds.has(document.id))
+    !fileErrors[document.id] && hasSubmittedDocument(document)
   ));
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
@@ -149,10 +191,13 @@ export default function SellerVerificationForm({
       setOtpError("");
     }
     const password = String(formData.get("password") || "");
+    const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
     setAccountDetailsComplete(Boolean(
       String(formData.get("name") || "").trim()
       && nextEmail.trim()
       && password.length >= 8
+      && String(formData.get("businessName") || "").trim()
+      && /^[6-9]\d{9}$/.test(phoneDigits)
     ));
   }
 
@@ -201,8 +246,9 @@ export default function SellerVerificationForm({
         document={document}
         files={files}
         error={fileErrors[document.id]}
+        existing={previousDocuments.find((item) => item.id === document.id)}
         approved={approvedIds.has(document.id) && files.length === 0}
-        required={isRequired && requiredIds.has(document.id)}
+        required={isRequired && requiredIds.has(document.id) && !hasSubmittedDocument(document)}
         onChange={(event) => {
           const nextFiles = Array.from(event.currentTarget.files || []);
           const error = fileError(nextFiles);
@@ -232,9 +278,17 @@ export default function SellerVerificationForm({
 
   function toggleConditional(id) {
     setDraftMessage("");
-    setConditionalIds((current) => current.includes(id)
-      ? current.filter((value) => value !== id)
-      : [...current, id]);
+    const condition = [
+      ...(profile?.conditional || []),
+      ...Object.values(PRODUCT_TYPES).flatMap((product) => product.conditional || []),
+    ].find((item) => item.id === id);
+    setConditionalIds((current) => {
+      if (current.includes(id)) return current.filter((value) => value !== id);
+      if (condition?.group === "gst") {
+        return [...current.filter((value) => !GST_CONDITION_IDS.includes(value)), id];
+      }
+      return [...current, id];
+    });
   }
 
   async function handleSubmit(event) {
@@ -256,6 +310,15 @@ export default function SellerVerificationForm({
       setFormError("Select at least one product type.");
       return;
     }
+    const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
+    if (children && !/^[6-9]\d{9}$/.test(phoneDigits)) {
+      setFormError("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    if (children && !String(formData.get("businessName") || "").trim()) {
+      setFormError("Enter your business or shop name.");
+      return;
+    }
     if (!agreementAcceptance) {
       setFormError("Accept the Seller Agreement / Marketplace Terms before submitting.");
       return;
@@ -268,7 +331,7 @@ export default function SellerVerificationForm({
       return;
     }
     const missing = required.filter((document) => (
-      !(uploadedFiles[document.id]?.length) && !approvedIds.has(document.id)
+      !hasSubmittedDocument(document)
     ));
     if (missing.length > 0) {
       setFormError(`Upload each required document: ${missing.map((document) => document.label).join(", ")}.`);
@@ -292,6 +355,8 @@ export default function SellerVerificationForm({
           name: String(formData.get("name") || ""),
           email: submittedEmail,
           password: String(formData.get("password") || ""),
+          businessName: String(formData.get("businessName") || ""),
+          phoneNumber: children ? `+91${phoneDigits}` : initialSubmission?.phoneNumber || "",
         },
       });
       setSuccessMessage(result?.message || "Your demo verification form was submitted.");
@@ -318,6 +383,8 @@ export default function SellerVerificationForm({
         account: {
           name: String(formData.get("name") || ""),
           email: String(formData.get("email") || email),
+          businessName: String(formData.get("businessName") || ""),
+          phoneNumber: String(formData.get("phoneNumber") || ""),
         },
       });
       setDraftMessage("Draft saved in this browser. Passwords and document files are not saved; reselect documents when you continue.");
@@ -394,7 +461,7 @@ export default function SellerVerificationForm({
           >
             {requestingOtp ? "Requesting…" : otpSentTo && otpSentTo === normalizedEmail ? "Resend demo OTP" : "Send email OTP"}
           </Button>
-          {demoOtp && otpSentTo === normalizedEmail && (
+          {import.meta.env.DEV && demoOtp && otpSentTo === normalizedEmail && (
             <p className="seller-form-success" role="status">Demo OTP for local testing: <strong>{demoOtp}</strong>. It was not emailed.</p>
           )}
           <div className="seller-email-otp-row">
@@ -429,11 +496,7 @@ export default function SellerVerificationForm({
             <section className="seller-upload-section" aria-labelledby="required-documents-heading">
               <h3 id="required-documents-heading">Upload required documents</h3>
               <div className="seller-upload-grid">
-                {profile.required.map((document) => renderDocument(document))}
-                {Object.entries(PRODUCT_TYPES)
-                  .filter(([id]) => selectedProductTypes.includes(id))
-                  .flatMap(([, item]) => item.docs)
-                  .map((document) => renderDocument(document))}
+                {required.map((document) => renderDocument(document))}
               </div>
             </section>
             {optional.length > 0 && (
@@ -456,11 +519,29 @@ export default function SellerVerificationForm({
                         <span>{condition.when}</span>
                       </label>
                       {condition.hint && <p className="seller-form-hint">{condition.hint}</p>}
-                      {checked && <div className="seller-upload-grid">{condition.docs.map((document) => renderDocument(document))}</div>}
                     </fieldset>
                   );
                 })}
               </div>
+              {Object.entries(PRODUCT_TYPES)
+                .filter(([id]) => selectedProductTypes.includes(id))
+                .flatMap(([, productType]) => productType.conditional || [])
+                .length > 0 && (
+                <div className="seller-condition-list">
+                  {Object.entries(PRODUCT_TYPES)
+                    .filter(([id]) => selectedProductTypes.includes(id))
+                    .flatMap(([, productType]) => productType.conditional || [])
+                    .map((condition) => (
+                      <fieldset key={condition.id} className="seller-condition">
+                        <label className="seller-choice">
+                          <input type="checkbox" checked={conditionalIds.includes(condition.id)} onChange={() => toggleConditional(condition.id)} />
+                          <span>{condition.when}</span>
+                        </label>
+                        {conditionalIds.includes(condition.id) && <p className="seller-form-hint">The applicable document will appear in the required upload list above.</p>}
+                      </fieldset>
+                    ))}
+                </div>
+              )}
             </section>
           </>
         )}

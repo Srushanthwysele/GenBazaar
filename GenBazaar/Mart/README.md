@@ -455,6 +455,24 @@ Use environment variables for configuration instead of hardcoding backend URLs.
 
 Never store secret keys, database credentials or private API credentials in frontend environment variables.
 
+### Customer email verification
+
+The customer OTP adapter is for local UI testing only. During Vite development it displays a clearly labelled test code; it does not send email. Production email verification remains unavailable until the FastAPI backend provides OTP request and verification operations plus customer registration that enforces verified email and mobile number. No API paths are assumed by the frontend. The browser-only demo account store is not production authentication.
+
+### Seller document verification
+
+Seller requirements are centralized in `src/modules/seller/verificationConfig.js`. Seller registration, seller status, and Admin verification use the same in-memory submission records for each running browser session. The development adapter retains document names and metadata only; it does not upload or persist document contents, provide previews, or notify sellers. GST enrolment remains pending until eligibility is reviewed, and food-product publishing checks for an approved FSSAI record.
+
+Production use requires backend-owned requirement validation, authenticated seller/Admin access, private document storage and retrieval, durable review history, seller notifications, GST enrolment eligibility checks, and product-publishing enforcement. No backend endpoint paths are assumed or invented.
+
+### Admin portal and backend requirements
+
+Public Admin registration is disabled. Admin accounts can only be created from a Super Admin invitation; the initial Super Admin must be provisioned through a trusted backend process. The Admin portal uses sample customer, product, order, complaint and review records; seller verification reads the shared seller submission adapter described above. Invitation links expire after 24 hours and are single-use, but are retained only in the current browser session. In Vite development, invite acceptance can use the clearly labelled email OTP UI test adapter; no invitation or OTP email is sent. Mock records, invitation state and audit entries are not persistent.
+
+For local development only, a temporary mock Super Admin login is available on localhost. It is not production authentication, and its credential module is dynamically loaded only in the local development build.
+
+The UI filters Admin navigation and actions by `super_admin`, `verification_admin` and `operations_admin`. These checks are only for user experience. Before production, the FastAPI backend must enforce authentication and role permissions, provision the initial Super Admin, deliver and verify invitation/email OTP messages, persist Admin accounts and audit logs, protect seller documents, and provide authorized APIs for each management action. The frontend does not assume or invent endpoint paths.
+
 # 17. Installation and Execution
 
 ### Step 1: Install dependencies
