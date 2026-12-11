@@ -422,7 +422,7 @@ function IntroSplash() {
     } catch {
       // The intro still works when browser storage is unavailable.
     }
-    const timer = window.setTimeout(() => setVisible(false), 6100);
+    const timer = window.setTimeout(() => setVisible(false), 4500);
     return () => window.clearTimeout(timer);
   }, [visible]);
 

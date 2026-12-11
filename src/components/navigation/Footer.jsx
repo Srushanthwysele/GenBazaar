@@ -228,7 +228,7 @@ export default function Footer() {
         <FooterLocale />
         <div className="footer-legal-bar">
           <p>Privacy, terms, shipping, returns, seller and cookie policies are not configured in this demo.</p>
-          <p>© {new Date().getFullYear()} GenBazaar. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Wyse Bazaar. All rights reserved.</p>
           <strong>Made for India. Built for Local Businesses.</strong>
         </div>
       </footer>

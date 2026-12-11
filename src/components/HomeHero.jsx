@@ -23,7 +23,6 @@ function CategoryIcon({ name }) {
 export default function HomeHero() {
   return (
     <section className="gb-home-hero" aria-labelledby="gb-home-hero-title">
-      <div className="gb-home-hero-art" aria-hidden="true" />
       <div className="gb-home-hero-glow" aria-hidden="true" />
       <div className="gb-home-hero-content">
         <img className="gb-home-hero-logo" src="/logo.svg" alt="GenBazaar" fetchPriority="high" />
