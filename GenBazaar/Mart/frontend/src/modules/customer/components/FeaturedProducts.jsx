@@ -1,0 +1,248 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+
+const demoCatalog = [
+  ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
+  ["Electronics", [["Wireless headphones", 799, 1499], ["Bluetooth speaker", 1299, 1999], ["Smartwatch", 1799, 2499], ["Wireless earbuds", 999, 1499]]],
+  ["Fashion – Men", [["Men's cotton shirt", 699, 999], ["Men's jeans", 1199, 1799], ["Men's T-shirt", 399, 699], ["Men's kurta", 899, 1299]]],
+  ["Fashion – Women", [["Silk saree", 2499, 3499], ["Women's kurti", 799, 1199], ["Women's salwar suit", 1599, 2299], ["Women's dress", 1299, 1899]]],
+  ["Kids & Baby", [["Baby clothing set", 699, 999], ["Kids school bag", 799, 1199], ["Baby care kit", 599, 899], ["Kidswear set", 999, 1499]]],
+  ["Home & Furniture", [["Wooden chair", 3499, 4499], ["Table lamp", 1299, 1799], ["Cushion set", 899, 1299], ["Wall clock", 999, 1499]]],
+  ["Kitchen", [["Pressure cooker", 1799, 2499], ["Cookware set", 2499, 3499], ["Mixer grinder", 3299, 4499], ["Stainless steel utensils", 999, 1499]]],
+  ["Beauty & Personal Care", [["Gentle face wash", 299, 449], ["Skincare kit", 999, 1499], ["Herbal shampoo", 349, 499], ["Makeup kit", 1199, 1799]]],
+  ["Grocery & Essentials", [["Organic rice", 899, 1199], ["Indian spice selection", 499, 699], ["Organic honey", 399, 599], ["Assorted dry fruits", 799, 1099]]],
+  ["Footwear", [["Sports shoes", 1799, 2499], ["Women's sandals", 999, 1499], ["Casual slippers", 399, 599], ["Casual shoes", 1499, 1999]]],
+  ["Sports & Fitness", [["Cricket bat", 1999, 2799], ["Dumbbell set", 1499, 1999], ["Yoga mat", 799, 1199], ["Badminton racket", 1299, 1899]]],
+  ["Books & Stationery", [["Notebook set", 299, 449], ["Pen set", 199, 299], ["Hardcover diary", 349, 499], ["Educational book", 499, 749]]],
+  ["Toys & Games", [["Toy car", 699, 999], ["Plush teddy bear", 799, 1199], ["Building blocks set", 999, 1499], ["Family board game", 699, 999]]],
+  ["Automotive", [["Motorcycle helmet", 1799, 2499], ["Bike cover", 799, 1199], ["Car cleaning kit", 699, 999], ["Car phone holder", 399, 599]]],
+  ["Jewellery & Accessories", [["Traditional earrings", 599, 899], ["Traditional bangles", 699, 999], ["Necklace set", 1499, 2199], ["Fashion bracelet", 399, 599]]],
+  ["Local & Handmade Products", [["Handmade clay pot", 899, 1299], ["Handmade basket", 499, 749], ["Wooden crafts", 1299, 1799], ["Handloom products", 1599, 2299]]],
+];
+
+const demoSellerDetails = {
+  mobiles: ["Sree Sai Mobile Hub", "Visakhapatnam", "530022"],
+  electronics: ["Krishna Gadget House", "Vijayawada", "520001"],
+  "fashion-men": ["Coastal Threads Menswear", "Guntur", "522002"],
+  "fashion-women": ["Swarna Loom Boutique", "Hyderabad", "500001"],
+  "kids-baby": ["Little Buds Kids Store", "Tirupati", "517501"],
+  "home-furniture": ["Anu Home Living", "Visakhapatnam", "530022"],
+  kitchen: ["Annapurna Kitchen Mart", "Vijayawada", "520001"],
+  "beauty-personal-care": ["Siri Naturals Beauty", "Guntur", "522002"],
+  "grocery-essentials": ["Srinivasa Daily Needs", "Hyderabad", "500001"],
+  footwear: ["Urban Step Footwear", "Tirupati", "517501"],
+  "sports-fitness": ["Victory Sports House", "Visakhapatnam", "530022"],
+  "books-stationery": ["Vani Books and Stationery", "Vijayawada", "520001"],
+  "toys-games": ["Happy Cub Toys", "Guntur", "522002"],
+  automotive: ["RoadMate Auto Care", "Hyderabad", "500001"],
+  "jewellery-accessories": ["Varnam Jewellery Studio", "Tirupati", "517501"],
+  "local-handmade-products": ["Mitti and Loom Crafts", "Visakhapatnam", "530022"],
+};
+
+function toSellerSlug(name) {
+  return name.toLowerCase().replaceAll(" ", "-");
+}
+
+export function createDemoSellerProfiles(categories) {
+  return categories.map((category) => {
+    const [name, district, pinCode] = demoSellerDetails[category.id];
+    return {
+      name,
+      category: category.name,
+      district,
+      pinCode,
+      location: `${district} – ${pinCode}`,
+      image: `/images/business-categories/${category.id}.jpg`,
+      verified: false,
+      isDemoSeller: true,
+    };
+  });
+}
+
+export function createDemoFeaturedProducts(categories, sellers) {
+  return demoCatalog.flatMap(([category, items], categoryIndex) => {
+    const seller = sellers.find((business) => business.category === category);
+    return items.map(([name, price, originalPrice], productIndex) => ({
+      id: 101 + categoryIndex * 4 + productIndex,
+      name,
+      price,
+      originalPrice,
+      seller: seller.name,
+      sellerSlug: toSellerSlug(seller.name),
+      category,
+      image: null,
+      hoverImage: null,
+      district: seller.district,
+      pinCode: seller.pinCode,
+      isDemoListing: true,
+    }));
+  });
+}
+
+function ProductPrice({ product }) {
+  const discount = product.originalPrice > product.price
+    ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+    : 0;
+  const formatPrice = (price) => price.toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  });
+
+  return (
+    <div className="featured-product-prices">
+      <strong>{formatPrice(product.price)}</strong>
+      {discount > 0 && <><del>{formatPrice(product.originalPrice)}</del><span>{discount}% OFF</span></>}
+    </div>
+  );
+}
+
+function FeaturedIcon({ name, size = 16 }) {
+  const paths = {
+    heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z" />,
+    pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
+    store: <><path d="M3 10h18l-1.6-6H4.6L3 10Z" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>,
+    chevronLeft: <path d="m15 18-6-6 6-6" />,
+    chevronRight: <path d="m9 18 6-6-6-6" />,
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function SellerInfo({ product, sellerProfile }) {
+  const sellerSlug = product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-");
+  const location = product.district && product.pinCode
+    ? `${product.district} – ${product.pinCode}`
+    : "Seller location unavailable";
+
+  return (
+    <div className="featured-seller-info">
+      <Link to={`/business/${sellerSlug}`} className="featured-seller-name" onClick={(event) => event.stopPropagation()}>
+        <FeaturedIcon name="store" />
+        <span>{product.seller}</span>
+        {sellerProfile?.verified && <span className="featured-verified" aria-label="Verified seller">✓</span>}
+      </Link>
+      <span className="featured-seller-location"><FeaturedIcon name="pin" /><span>{location}</span></span>
+    </div>
+  );
+}
+
+function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
+  const navigate = useNavigate();
+  const [added, setAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const addTimer = useRef(null);
+  const sellerProfile = businesses.find((business) => business.name === product.seller)
+    || { verified: false };
+
+  useEffect(() => () => window.clearTimeout(addTimer.current), []);
+
+  function openProduct(event) {
+    if (event.target.closest("button, a")) return;
+    navigate(`/product/${product.id}`);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" && event.target === event.currentTarget) {
+      event.preventDefault();
+      navigate(`/product/${product.id}`);
+    }
+  }
+
+  function handleAdd(event) {
+    event.stopPropagation();
+    onAdd(product);
+    setAdded(true);
+    window.clearTimeout(addTimer.current);
+    addTimer.current = window.setTimeout(() => setAdded(false), 1100);
+  }
+
+  function handleWishlist(event) {
+    event.stopPropagation();
+    onToggleWishlist(product.id);
+  }
+
+  return (
+    <article className="featured-product-card" tabIndex={0} role="link" aria-label={`View ${product.name}`} onClick={openProduct} onKeyDown={handleKeyDown}>
+      <div className="featured-product-image">
+        {product.image && !imageFailed ? (
+          <img src={product.image} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} />
+        ) : (
+          <div className="featured-image-missing">Product photo unavailable</div>
+        )}
+        {product.isDemoListing && <span className="featured-demo-badge">DEMO</span>}
+        <button type="button" className={`featured-wishlist ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={handleWishlist}>
+          <FeaturedIcon name="heart" size={18} />
+        </button>
+      </div>
+      <div className="featured-product-info">
+        {product.brand && <span className="featured-product-brand">{product.brand}</span>}
+        <h3>{product.name}</h3>
+        <ProductPrice product={product} />
+        <SellerInfo product={product} sellerProfile={sellerProfile} />
+        <button type="button" className={`featured-add-button ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added to cart ✓" : "Add to cart"}</button>
+      </div>
+    </article>
+  );
+}
+
+export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist }) {
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [visibleCount, setVisibleCount] = useState(12);
+  const filterTrack = useRef(null);
+  const catalog = useMemo(() => {
+    const categoryGroups = categories.map((category) => [
+      ...products.filter((product) => product.category === category.name && product.image && product.district && product.pinCode),
+      ...demoProducts.filter((product) => product.category === category.name),
+    ]);
+    const maxProductsInCategory = Math.max(0, ...categoryGroups.map((group) => group.length));
+    return Array.from({ length: maxProductsInCategory }, (_, productIndex) =>
+      categoryGroups.flatMap((group) => group[productIndex] ? [group[productIndex]] : [])
+    ).flat();
+  }, [categories, products, demoProducts]);
+  const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.category === activeCategory);
+  const visibleProducts = activeCategory === "all" ? filteredProducts.slice(0, visibleCount) : filteredProducts;
+
+  function selectCategory(category) {
+    setActiveCategory(category);
+    setVisibleCount(12);
+  }
+
+  function scrollCategories(direction) {
+    filterTrack.current?.scrollBy({ left: direction * 280, behavior: "smooth" });
+  }
+
+  return (
+    <section className="section featured-products-section" aria-labelledby="featured-products-heading">
+      <div className="section-head">
+        <div><span className="eyebrow">Curated finds</span><h2 id="featured-products-heading">Featured products</h2></div>
+        <Link to="/shop" className="text-link">Shop all</Link>
+      </div>
+      <p className="featured-demo-note">Demo products, sellers, prices and locations are sample data—not live listings.</p>
+      <div className="featured-category-filter">
+        <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories left" onClick={() => scrollCategories(-1)}><FeaturedIcon name="chevronLeft" /></button>
+        <div className="featured-filter-track" ref={filterTrack} aria-label="Filter featured products by category">
+          <button type="button" className={activeCategory === "all" ? "is-active" : ""} aria-pressed={activeCategory === "all"} onClick={() => selectCategory("all")}>All Products</button>
+          {categories.map((category) => (
+            <button type="button" key={category.id} className={activeCategory === category.name ? "is-active" : ""} aria-pressed={activeCategory === category.name} onClick={() => selectCategory(category.name)}>{category.name}</button>
+          ))}
+        </div>
+        <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories right" onClick={() => scrollCategories(1)}><FeaturedIcon name="chevronRight" /></button>
+      </div>
+      <div className="featured-products-grid" key={activeCategory}>
+        {visibleProducts.map((product) => (
+          <FeaturedProductCard
+            key={product.id}
+            product={product}
+            businesses={businesses}
+            onAdd={onAdd}
+            isWishlisted={wishlist.includes(product.id)}
+            onToggleWishlist={onToggleWishlist}
+          />
+        ))}
+      </div>
+      {activeCategory === "all" && visibleCount < filteredProducts.length && (
+        <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 8)}>View more products</button>
+      )}
+    </section>
+  );
+}
