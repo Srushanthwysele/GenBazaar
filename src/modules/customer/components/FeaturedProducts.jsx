@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
 
 const demoCatalog = [
   ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
@@ -20,40 +21,28 @@ const demoCatalog = [
   ["Local & Handmade Products", [["Handmade clay pot", 899, 1299], ["Handmade basket", 499, 749], ["Wooden crafts", 1299, 1799], ["Handloom products", 1599, 2299]]],
 ];
 
-const demoSellerDetails = {
-  mobiles: ["Sree Sai Mobile Hub", "Visakhapatnam", "530022"],
-  electronics: ["Krishna Gadget House", "Vijayawada", "520001"],
-  "fashion-men": ["Coastal Threads Menswear", "Guntur", "522002"],
-  "fashion-women": ["Swarna Loom Boutique", "Hyderabad", "500001"],
-  "kids-baby": ["Little Buds Kids Store", "Tirupati", "517501"],
-  "home-furniture": ["Anu Home Living", "Visakhapatnam", "530022"],
-  kitchen: ["Annapurna Kitchen Mart", "Vijayawada", "520001"],
-  "beauty-personal-care": ["Siri Naturals Beauty", "Guntur", "522002"],
-  "grocery-essentials": ["Srinivasa Daily Needs", "Hyderabad", "500001"],
-  footwear: ["Urban Step Footwear", "Tirupati", "517501"],
-  "sports-fitness": ["Victory Sports House", "Visakhapatnam", "530022"],
-  "books-stationery": ["Vani Books and Stationery", "Vijayawada", "520001"],
-  "toys-games": ["Happy Cub Toys", "Guntur", "522002"],
-  automotive: ["RoadMate Auto Care", "Hyderabad", "500001"],
-  "jewellery-accessories": ["Varnam Jewellery Studio", "Tirupati", "517501"],
-  "local-handmade-products": ["Mitti and Loom Crafts", "Visakhapatnam", "530022"],
-};
-
 function toSellerSlug(name) {
   return name.toLowerCase().replaceAll(" ", "-");
 }
 
-export function createDemoSellerProfiles(categories) {
+export function createDemoSellerProfiles(categories, businesses) {
   return categories.map((category) => {
-    const [name, district, pinCode] = demoSellerDetails[category.id];
+    const featuredSeller = FEATURED_SELLER_DETAILS.find((item) => item.categoryId === category.id);
+    if (!featuredSeller) throw new Error(`Missing featured seller for category: ${category.id}`);
+    const business = businesses.find((item) => item.categoryId === category.id && item.name === featuredSeller.name);
+    if (!business) throw new Error(`Missing featured demo business "${featuredSeller.name}" for category: ${category.id}`);
     return {
-      name,
+      id: business.id,
+      name: business.name,
+      slug: business.slug,
       category: category.name,
-      district,
-      pinCode,
-      location: `${district} – ${pinCode}`,
-      image: `/images/business-categories/${category.id}.jpg`,
-      verified: false,
+      district: business.district,
+      pinCode: business.pincode,
+      location: `${business.district} – ${business.pincode}`,
+      image: featuredSeller.image,
+      fallbackImage: business.image,
+      ownerName: business.ownerName,
+      verified: business.isVerified,
       isDemoSeller: true,
     };
   });
@@ -68,7 +57,7 @@ export function createDemoFeaturedProducts(categories, sellers) {
       price,
       originalPrice,
       seller: seller.name,
-      sellerSlug: toSellerSlug(seller.name),
+      sellerSlug: seller.slug || toSellerSlug(seller.name),
       category,
       image: `/images/products/${name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.jpg`,
       hoverImage: null,

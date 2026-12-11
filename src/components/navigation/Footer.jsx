@@ -214,7 +214,7 @@ export default function Footer() {
           <section className="footer-brand" aria-label="About GenBazaar">
             <Link to="/" className="footer-brand-logo" aria-label="GenBazaar home"><span className="footer-brand-gen">Gen</span><span className="footer-brand-bazaar">Bazaar</span></Link>
             <p className="footer-tagline">Shop Local. Shop Trusted.</p>
-            <p>GenBazaar connects local Indian businesses with customers across India. Discover quality products, support independent sellers and experience convenient shopping.</p>
+            <p>GenBazaar connects local businesses across Hyderabad and Greater Hyderabad with nearby customers. Discover quality products and support independent neighbourhood stores.</p>
             {socialLinks.length > 0 && (
               <nav className="footer-socials" aria-label="GenBazaar social media">
                 {socialLinks.map(({ label, href, icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}><FooterIcon name={icon} /></a>)}
