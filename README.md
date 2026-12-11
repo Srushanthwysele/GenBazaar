@@ -1,1 +1,1 @@
-# GenBazaar
+# Wyse Bazaar
