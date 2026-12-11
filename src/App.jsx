@@ -1,0 +1,2985 @@
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
+import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
+import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
+import AdminPortal, { AdminInviteAcceptance, AdminLogin } from "./modules/admin/AdminPortal";
+import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES } from "./modules/seller/verificationConfig";
+import { sellerService } from "./services/sellerService";
+import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, signInDemoUser, updateDemoCustomerProfile, updateDemoSellerVerificationStatus } from "./services/demoAuth";
+import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
+import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
+import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
+import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles } from "./modules/customer/components/FeaturedProducts";
+import Footer from "./components/navigation/Footer";
+import HomeHero from "./components/HomeHero";
+
+const MarketplaceDemoContext = createContext(null);
+const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
+
+function isValidDeliveryLocation(location) {
+  return Boolean(
+    location
+    && typeof location.city === "string"
+    && location.city.trim().length >= 2
+    && typeof location.pinCode === "string"
+    && /^[1-9]\d{5}$/.test(location.pinCode)
+  );
+}
+
+function readDeliveryLocation() {
+  try {
+    const storedLocation = localStorage.getItem(DELIVERY_LOCATION_STORAGE_KEY);
+    if (!storedLocation) return { location: null, error: "" };
+
+    const location = JSON.parse(storedLocation);
+    if (!isValidDeliveryLocation(location)) {
+      return { location: null, error: "Your saved delivery location is invalid. Please enter it again." };
+    }
+
+    return {
+      location: { city: location.city.trim(), pinCode: location.pinCode },
+      error: "",
+    };
+  } catch (error) {
+    return {
+      location: null,
+      error: `Could not restore your saved delivery location: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+function validateDeliveryEntry(city, pinCode) {
+  if (city.trim().length < 2) return "Enter a city name with at least 2 characters.";
+  if (!/^[1-9]\d{5}$/.test(pinCode)) return "Enter a valid 6-digit Indian PIN code.";
+  return "";
+}
+
+const categories = [
+  { id: "mobiles", name: "Mobiles", image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "electronics", name: "Electronics", image: "https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-men", name: "Fashion – Men", image: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-women", name: "Fashion – Women", image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "kids-baby", name: "Kids & Baby", image: "https://images.unsplash.com/photo-1503919005314-30d93d07d823?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "home-furniture", name: "Home & Furniture", image: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "kitchen", name: "Kitchen", image: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "beauty-personal-care", name: "Beauty & Personal Care", image: "https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "grocery-essentials", name: "Grocery & Essentials", image: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=700&q=85", requiresFssai: true },
+  { id: "footwear", name: "Footwear", image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "sports-fitness", name: "Sports & Fitness", image: "https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "books-stationery", name: "Books & Stationery", image: "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "toys-games", name: "Toys & Games", image: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "automotive", name: "Automotive", image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "jewellery-accessories", name: "Jewellery & Accessories", image: "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "local-handmade-products", name: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+];
+
+const products = [
+  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Sri Venkateswara Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
+  { id: 2, name: "Woven market tote", price: 1250, seller: "Sri Venkateswara Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
+  { id: 3, name: "Small-batch granola", price: 640, seller: "Lakshmi Enterprises", category: "Grocery & Essentials", image: null, hoverImage: null },
+  { id: 4, name: "Botanical soy candle", price: 980, seller: "Sri Venkateswara Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
+];
+
+const businesses = [
+  { name: "Sri Sai Mobiles", seller: "Sai", location: "Smartphones and everyday mobile accessories", category: "Mobiles", image: "/images/business-categories/mobiles.jpg", verified: false },
+  { name: "Krishna Electronics", seller: "Krishna", location: "Electronics, appliances and useful gadgets", category: "Electronics", image: "/images/business-categories/electronics.jpg", verified: false },
+  { name: "Raghava Menswear", seller: "Raghava", location: "Everyday menswear and occasion styles", category: "Fashion – Men", image: "/images/business-categories/fashion-men.jpg", verified: false },
+  { name: "Bhanu Fashion Stores", seller: "Bhanu", location: "Sarees, ethnic wear and local styles", category: "Fashion – Women", image: "/images/business-categories/fashion-women.jpg", verified: false },
+  { name: "Chinni Kids Corner", seller: "Chinni", location: "Clothing, toys and essentials for children", category: "Kids & Baby", image: "/images/business-categories/kids-baby.jpg", verified: false },
+  { name: "Anu Home Furnishings", seller: "Anu", location: "Furniture, decor and home accents", category: "Home & Furniture", image: "/images/business-categories/home-furniture.jpg", verified: false },
+  { name: "Annapurna Kitchenware", seller: "Annapurna", location: "Cookware, utensils and kitchen essentials", category: "Kitchen", image: "/images/business-categories/kitchen.jpg", verified: false },
+  { name: "Siri Beauty Store", seller: "Siri", location: "Beauty, skincare and personal care", category: "Beauty & Personal Care", image: "/images/business-categories/beauty-personal-care.jpg", verified: false },
+  { name: "Lakshmi Enterprises", seller: "Lakshmi", location: "Groceries, pantry staples and everyday essentials", category: "Grocery & Essentials", image: "/images/business-categories/grocery-essentials.jpg", verified: false },
+  { name: "Padmavathi Footwear", seller: "Padmavathi", location: "Traditional styles and everyday footwear", category: "Footwear", image: "/images/business-categories/footwear.jpg", verified: false },
+  { name: "Arjun Sports House", seller: "Arjun", location: "Sports equipment and fitness essentials", category: "Sports & Fitness", image: "/images/business-categories/sports-fitness.jpg", verified: false },
+  { name: "Vani Books and Stationery", seller: "Vani", location: "Books, notebooks and school supplies", category: "Books & Stationery", image: "/images/business-categories/books-stationery.jpg", verified: false },
+  { name: "Bala Toys Corner", seller: "Bala", location: "Games, toys and creative play", category: "Toys & Games", image: "/images/business-categories/toys-games.jpg", verified: false },
+  { name: "Surya Auto Accessories", seller: "Surya", location: "Vehicle accessories and motoring essentials", category: "Automotive", image: "/images/business-categories/automotive.jpg", verified: false },
+  { name: "Kanaka Durga Jewellers", seller: "Durga", location: "Traditional jewellery and local accessories", category: "Jewellery & Accessories", image: "/images/business-categories/jewellery-accessories.jpg", verified: false },
+  { name: "Sri Venkateswara Handicrafts", seller: "Srinivas", location: "Handmade crafts, pottery and home accents", category: "Local & Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", verified: false },
+];
+
+const demoFeaturedSellers = createDemoSellerProfiles(categories);
+const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
+const allProducts = [...products, ...demoFeaturedProducts];
+
+const homeCampaigns = [
+  {
+    eyebrow: "Made for everyday",
+    title: "Everyday essentials, closer to home.",
+    description: "Find the useful things you need from stores in your community.",
+    image: "/images/business-categories/grocery-essentials.jpg",
+    alt: "An Indian shopkeeper among shelves of grocery goods.",
+    category: "Grocery & Essentials",
+    action: "Shop essentials",
+  },
+  {
+    eyebrow: "Style with a story",
+    title: "Discover independent local style.",
+    description: "Explore clothing and thoughtful finds from neighbourhood sellers.",
+    image: "/images/business-categories/fashion-women.jpg",
+    alt: "Colorful clothing displayed at an Indian market.",
+    category: "Fashion – Women",
+    action: "Explore fashion",
+  },
+  {
+    eyebrow: "Made by hand",
+    title: "Meet the makers behind your finds.",
+    description: "Discover craft, care and character from independent creators.",
+    image: "/images/business-categories/local-handmade-products.jpg",
+    alt: "An Indian potter shaping a traditional clay vessel.",
+    category: "Local & Handmade Products",
+    action: "Shop handmade",
+  },
+  {
+    eyebrow: "Neighbourhood finds",
+    title: "Your next favourite is closer than you think.",
+    description: "Browse useful products from stores and sellers around you.",
+    image: "/images/business-categories/electronics.jpg",
+    alt: "Vintage electronics and radios displayed in an Indian shop.",
+    category: "Electronics",
+    action: "Browse electronics",
+  },
+];
+
+function HomepageCategoryCard({ category, duplicate = false }) {
+  return (
+    <Link
+      className="category-marquee-card"
+      to={`/shop?category=${encodeURIComponent(category.name)}`}
+      aria-label={`Explore ${category.name}`}
+      tabIndex={duplicate ? -1 : undefined}
+      draggable={false}
+    >
+      <img src={category.image} alt="" loading="eager" decoding="async" draggable={false} />
+      <span>{category.name}</span>
+    </Link>
+  );
+}
+
+function HomepageCategoryLane({ categories: laneCategories, direction, label }) {
+  function renderCards(duplicate) {
+    return laneCategories.map((category) => (
+      <HomepageCategoryCard category={category} duplicate={duplicate} key={`${category.id}-${duplicate ? "copy" : "main"}`} />
+    ));
+  }
+
+  return (
+    <div className={`category-lane ${direction}`} role="region" aria-label={label}>
+      <div className="category-track">
+        <div className="category-group">{renderCards(false)}</div>
+        <div className="category-group" aria-hidden="true">{renderCards(true)}</div>
+      </div>
+    </div>
+  );
+}
+
+function HomepageCategoryMarquee() {
+  const firstRow = categories.slice(0, 8);
+  const secondRow = categories.slice(8);
+
+  return (
+    <div className="category-marquee" aria-label="Browse product categories">
+      <HomepageCategoryLane categories={firstRow} direction="category-lane-rtl" label="Categories scrolling right to left" />
+      <HomepageCategoryLane categories={secondRow} direction="category-lane-ltr" label="Categories scrolling left to right" />
+    </div>
+  );
+}
+
+function ServiceHighlights() {
+  const services = [
+    { icon: "store", title: "Local store discovery", description: "Explore businesses and categories.", to: "/businesses" },
+    { icon: "search", title: "Easy product discovery", description: "Search the marketplace or browse categories.", to: "/categories" },
+    { icon: "cart", title: "Simple checkout", description: "Review your basket before placing an order.", to: "/cart" },
+    { icon: "package", title: "Order access", description: "View order information from your account.", to: "/orders" },
+    { icon: "user", title: "Seller onboarding", description: "Create a seller profile to get started.", to: "/register/seller" },
+  ];
+
+  return (
+    <section className="service-highlights" aria-label="Marketplace services">
+      {services.map((service) => (
+        <Link className="service-highlight" to={service.to} key={service.title}>
+          <span className="service-highlight-icon"><Icon name={service.icon} size={20} /></span>
+          <span><strong>{service.title}</strong><small>{service.description}</small></span>
+        </Link>
+      ))}
+    </section>
+  );
+}
+
+function PromoCarousel() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartRef = useRef(null);
+  const campaign = homeCampaigns[activeIndex];
+
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % homeCampaigns.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  function showCampaign(direction) {
+    setActiveIndex((current) => (current + direction + homeCampaigns.length) % homeCampaigns.length);
+  }
+
+  function handleTouchEnd(event) {
+    if (touchStartRef.current !== null) {
+      const distance = event.changedTouches[0].clientX - touchStartRef.current;
+      if (Math.abs(distance) > 45) showCampaign(distance < 0 ? 1 : -1);
+    }
+    touchStartRef.current = null;
+    setPaused(false);
+  }
+
+  return (
+    <section
+      className="promo-carousel"
+      aria-label="Discover local businesses"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
+      }}
+      onTouchStart={(event) => {
+        touchStartRef.current = event.touches[0].clientX;
+        setPaused(true);
+      }}
+      onTouchEnd={handleTouchEnd}
+    > 
+      <div className="promo-carousel-copy" key={`campaign-${activeIndex}`}>
+        <span className="eyebrow">{campaign.eyebrow}</span>
+        <h2>{campaign.title}</h2>
+        <p>{campaign.description}</p>
+        <Link className="button primary" to={`/shop?category=${encodeURIComponent(campaign.category)}`}>
+          {campaign.action}<Icon name="arrow" size={18} />
+        </Link>
+      </div>
+      <div className="promo-carousel-image" key={`image-${activeIndex}`}>
+        <img src={campaign.image} alt={campaign.alt} loading="lazy" decoding="async" />
+      </div>
+      <div className="promo-carousel-controls">
+        <div className="promo-carousel-pagination" aria-label="Choose a campaign">
+          {homeCampaigns.map((item, index) => (
+            <button
+              type="button"
+              className={index === activeIndex ? "is-active" : ""}
+              aria-label={`Show ${item.eyebrow}`}
+              aria-current={index === activeIndex ? "true" : undefined}
+              key={item.eyebrow}
+              onClick={() => setActiveIndex(index)}
+            />
+          ))}
+        </div>
+        <div className="promo-carousel-arrows">
+          <button type="button" aria-label="Previous campaign" onClick={() => showCampaign(-1)}><Icon name="arrow" size={18} className="arrow-back" /></button>
+          <button type="button" aria-label="Next campaign" onClick={() => showCampaign(1)}><Icon name="arrow" size={18} /></button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FeaturedSellers() {
+  function renderSellerCards(duplicate) {
+    return businesses.map((business) => (
+      <Link
+        className="seller-spotlight-card"
+        key={`${business.name}-${duplicate ? "copy" : "main"}`}
+        to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}
+        tabIndex={duplicate ? -1 : undefined}
+        draggable={false}
+      >
+        <img src={business.image} alt="" loading="eager" decoding="async" draggable={false} />
+        <span className="seller-spotlight-copy">
+          <small>{business.category}</small>
+          <strong>{business.name}</strong>
+          <span className="seller-spotlight-owner">Seller: {business.seller}</span>
+          <span className="seller-spotlight-description">{business.location}</span>
+          <span className="seller-spotlight-link">Visit shop <Icon name="arrow" size={16} /></span>
+        </span>
+      </Link>
+    ));
+  }
+
+  return (
+    <section className="section seller-spotlight-section">
+      <div className="section-head">
+        <div><span className="eyebrow">People behind the products</span><h2>Featured local sellers</h2></div>
+        <Link to="/businesses" className="text-link">Meet the sellers <Icon name="arrow" size={17} /></Link>
+      </div>
+      <div className="category-lane category-lane-rtl seller-spotlight-lane" role="region" aria-label="Featured local sellers scrolling right to left">
+        <div className="category-track seller-spotlight-track">
+          <div className="category-group">{renderSellerCards(false)}</div>
+          <div className="category-group" aria-hidden="true">{renderSellerCards(true)}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Icon({ name, size = 20, className = "" }) {
+  const paths = {
+    search: <><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></>,
+    cart: <><path d="M3 3h2l2.2 10h9.9l2-7H6"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></>,
+    user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7"/></>,
+    menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
+    arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
+    heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
+    pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+    package: <><path d="m3 7 9-4 9 4v10l-9 4-9-4Z"/><path d="m3 7 9 4 9-4M12 11v10M7.5 5l9 4"/></>,
+    store: <><path d="M3 10h18l-1.6-6H4.6L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></>,
+    shirt: <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></>,
+    device: <><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>,
+    home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></>,
+    handmade: <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/></>,
+    lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
+    headset: <><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></>,
+    chevron: <path d="m7 10 5 5 5-5"/>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    share: <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.2"/></>,
+    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
+  };
+  return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function createWishlistEntry(product) {
+  return {
+    id: product.id,
+    savedAt: new Date().toISOString(),
+    savedPrice: WISHLIST_PRODUCT_DETAILS[product.id]?.priceWhenSaved ?? product.price,
+  };
+}
+
+function WishlistButton({ product, isWishlisted, onToggleWishlist }) {
+  const [popCycle, setPopCycle] = useState(0);
+
+  function toggle() {
+    if (!isWishlisted) setPopCycle((cycle) => cycle + 1);
+    onToggleWishlist(product.id);
+  }
+
+  return (
+    <button type="button" className={`wish ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={toggle}>
+      <Icon name="heart" size={18} />
+      {popCycle > 0 && <span key={popCycle} className="wish-pop-burst" aria-hidden="true">
+        {Array.from({ length: 9 }, (_, index) => <span key={index} className={`wish-pop-particle wish-pop-particle-${index + 1}`}><Icon name="heart" size={index === 4 ? 17 : 14} /></span>)}
+      </span>}
+    </button>
+  );
+}
+
+function AnimatedMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 120 120" aria-hidden="true">
+      <g className="mark-awning">
+        <path className="awning-left" d="M26 10H48.67L44.67 32A15.33 15.33 0 0 1 14 32Z" />
+        <path className="awning-middle" d="M48.67 10H71.33L75.33 32A15.33 15.33 0 0 1 44.67 32Z" />
+        <path className="awning-right" d="M71.33 10H94L106 32A15.33 15.33 0 0 1 75.33 32Z" />
+      </g>
+      <g className="mark-cart">
+        <path d="M22 54H33L42 90H86" />
+        <path d="M37 64H100L91 84H43Z" />
+        <circle cx="50" cy="102" r="6" />
+        <circle cx="78" cy="102" r="6" />
+      </g>
+      <g className="cart-smoke">
+        <circle cx="39" cy="98" r="2.5" />
+        <circle cx="35" cy="94" r="1.8" />
+        <circle cx="41" cy="90" r="1.3" />
+      </g>
+      <path className="mark-spark" d="m68 67 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" />
+    </svg>
+  );
+}
+
+function Logo({ reversed = false, splash = false }) {
+  return (
+    <Link className={`brand ${reversed ? "brand-reversed" : ""} ${splash ? "brand-splash" : ""}`} to="/" aria-label="GenBazaar home">
+      <AnimatedMark />
+      <span className="brand-word"><b>Gen</b><span>Bazaar</span></span>
+    </Link>
+  );
+}
+
+function IntroSplash() {
+  const [visible, setVisible] = useState(() => {
+    try {
+      return !sessionStorage.getItem("genbazaar-intro-seen");
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    try {
+      sessionStorage.setItem("genbazaar-intro-seen", "true");
+    } catch {
+      // The intro still works when browser storage is unavailable.
+    }
+    const timer = window.setTimeout(() => setVisible(false), 6100);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+
+  if (!visible) return null;
+  return (
+    <div className="intro-splash" aria-label="GenBazaar loading" role="status">
+      <div className="intro-logo-art">
+        <div className="intro-logo-lockup">
+          <svg className="intro-logo-mark" viewBox="0 0 120 120" role="img" aria-label="GenBazaar mark">
+            <path className="intro-panel-one" d="M26 10H48.67L44.67 32A15.33 15.33 0 0 1 14 32Z" fill="#F4F5F0" />
+            <path className="intro-panel-two" d="M48.67 10H71.33L75.33 32A15.33 15.33 0 0 1 44.67 32Z" fill="#C98D67" />
+            <path className="intro-panel-three" d="M71.33 10H94L106 32A15.33 15.33 0 0 1 75.33 32Z" fill="#F4F5F0" />
+            <g className="intro-cart">
+              <path d="M22 54H33L42 90H86" fill="none" stroke="#F4F5F0" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M37 64H100L91 84H43Z" fill="#F4F5F0" stroke="#F4F5F0" strokeWidth="4" strokeLinejoin="round" />
+              <circle cx="50" cy="102" r="6" fill="#F4F5F0" />
+              <circle cx="78" cy="102" r="6" fill="#F4F5F0" />
+            </g>
+            <path className="intro-spark" d="M68 67l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#121212" />
+          </svg>
+          <div className="intro-wordmark">
+            <span className="intro-word-one">Gen</span>
+            <span className="intro-word-two">Bazaar</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Reveal({ children, className = "", style }) {
+  const [revealed, setRevealed] = useState(false);
+  const revealRef = useRef(null);
+
+  useEffect(() => {
+    const element = revealRef.current;
+    if (!element || !("IntersectionObserver" in window)) {
+      setRevealed(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setRevealed(true);
+        observer.disconnect();
+      }
+    }, { threshold: 0.14 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return <div ref={revealRef} className={`reveal ${revealed ? "is-visible" : ""} ${className}`} style={style}>{children}</div>;
+}
+
+function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false }) {
+  const [query, setQuery] = useState("");
+  const { deliveryLocation, deliveryLocationError, persistDeliveryLocation } = useContext(MarketplaceDemoContext);
+  const [city, setCity] = useState(deliveryLocation?.city ?? "");
+  const [pinCode, setPinCode] = useState(deliveryLocation?.pinCode ?? "");
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [deliveryError, setDeliveryError] = useState(deliveryLocationError);
+  const [deliveryInfo, setDeliveryInfo] = useState("");
+  const [searchedLocation, setSearchedLocation] = useState(null);
+  const [detectingLocation, setDetectingLocation] = useState(false);
+  const [deliveryNotice, setDeliveryNotice] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const deliveryRef = useRef(null);
+  const deliveryTriggerRef = useRef(null);
+  const deliveryCityInputRef = useRef(null);
+  const profileRef = useRef(null);
+  const profileTriggerRef = useRef(null);
+  const profileDropdownRef = useRef(null);
+  const profileCloseTimerRef = useRef(null);
+  const profileOpenedAtRef = useRef(0);
+  const profilePointerTypeRef = useRef("");
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => () => window.clearTimeout(profileCloseTimerRef.current), []);
+
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    function handlePointerDown(event) {
+      if (!profileRef.current?.contains(event.target)) setProfileOpen(false);
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+        profileTriggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [profileOpen]);
+
+  function openProfileMenu({ byHover = false } = {}) {
+    window.clearTimeout(profileCloseTimerRef.current);
+    setProfileOpen((wasOpen) => {
+      if (!wasOpen && byHover) profileOpenedAtRef.current = Date.now();
+      return true;
+    });
+  }
+
+  function scheduleCloseProfileMenu() {
+    window.clearTimeout(profileCloseTimerRef.current);
+    profileCloseTimerRef.current = window.setTimeout(() => {
+      setProfileOpen(false);
+    }, 150);
+  }
+
+  function closeProfileMenu() {
+    window.clearTimeout(profileCloseTimerRef.current);
+    setProfileOpen(false);
+  }
+
+  function getProfileMenuItems() {
+    return Array.from(profileDropdownRef.current?.querySelectorAll('[role="menuitem"]') || []);
+  }
+
+  function handleProfileTriggerClick(event) {
+    window.clearTimeout(profileCloseTimerRef.current);
+    const isTouchOrKeyboard = event.detail === 0 || profilePointerTypeRef.current === "touch";
+    if (isTouchOrKeyboard) {
+      setProfileOpen((open) => !open);
+      return;
+    }
+    if (profileOpen && Date.now() - profileOpenedAtRef.current > 250) {
+      setProfileOpen(false);
+    } else {
+      setProfileOpen(true);
+    }
+  }
+
+  function handleProfileTriggerKeyDown(event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      openProfileMenu();
+      window.requestAnimationFrame(() => {
+        const items = getProfileMenuItems();
+        if (!items.length) return;
+        const target = event.key === "ArrowDown" ? items[0] : items[items.length - 1];
+        target.focus();
+      });
+    }
+  }
+
+  function handleProfileDropdownKeyDown(event) {
+    const items = getProfileMenuItems();
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
+  }
+
+  useEffect(() => {
+    if (!deliveryOpen) return undefined;
+    function handlePointerDown(event) {
+      if (!deliveryRef.current?.contains(event.target)) setDeliveryOpen(false);
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setDeliveryOpen(false);
+        deliveryTriggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [deliveryOpen]);
+
+  useEffect(() => {
+    if (!deliveryOpen) return undefined;
+    const frame = window.requestAnimationFrame(() => deliveryCityInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [deliveryOpen]);
+
+  useEffect(() => {
+    if (!deliveryNotice) return undefined;
+    const timer = window.setTimeout(() => setDeliveryNotice(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [deliveryNotice]);
+
+  function submit(e) {
+    e.preventDefault();
+    navigate(`/shop${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+  }
+
+  function openDeliveryPicker() {
+    setCity(deliveryLocation?.city ?? "");
+    setPinCode(deliveryLocation?.pinCode ?? "");
+    setDeliveryError(deliveryLocationError);
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+    setDeliveryNotice("");
+    setDeliveryOpen(true);
+  }
+
+  function toggleDeliveryPicker() {
+    if (deliveryOpen) setDeliveryOpen(false);
+    else openDeliveryPicker();
+  }
+
+  useEffect(() => {
+    if (deliveryPickerRequest > 0) openDeliveryPicker();
+  }, [deliveryPickerRequest]);
+
+  function updateCity(event) {
+    setCity(event.target.value);
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+  }
+
+  function updatePinCode(event) {
+    setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+  }
+
+  function searchLocation() {
+    const error = validateDeliveryEntry(city, pinCode);
+    if (error) {
+      setDeliveryError(error);
+      setSearchedLocation(null);
+      return;
+    }
+    const location = { city: city.trim(), pinCode };
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(location);
+  }
+
+  function detectMyLocation() {
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+    if (!navigator.geolocation) {
+      setDeliveryInfo("Location detection is unavailable. Enter your city and PIN code manually.");
+      return;
+    }
+
+    setDetectingLocation(true);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        () => {
+          setDetectingLocation(false);
+          setDeliveryInfo("GPS location was detected, but this site cannot convert it to a city or PIN code yet. Enter them manually.");
+        },
+        (error) => {
+          setDetectingLocation(false);
+          setDeliveryInfo(error.code === 1
+            ? "Location permission was denied. You can still enter your city and PIN code manually."
+            : "We could not detect your location. Enter your city and PIN code manually.");
+        },
+        { timeout: 10000, maximumAge: 60000 }
+      );
+    } catch (error) {
+      setDetectingLocation(false);
+      setDeliveryInfo(`Could not detect your location: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  function saveLocation(event) {
+    event.preventDefault();
+    const error = validateDeliveryEntry(city, pinCode);
+    if (error) {
+      setDeliveryError(error);
+      return;
+    }
+    const location = { city: city.trim(), pinCode };
+    const saveError = persistDeliveryLocation(location);
+    if (saveError) {
+      setDeliveryError(saveError);
+      return;
+    }
+    setDeliveryError("");
+    setDeliveryInfo("");
+    setSearchedLocation(null);
+    setDeliveryOpen(false);
+    setDeliveryNotice(`Delivery location saved: ${location.city} - ${location.pinCode}`);
+    deliveryTriggerRef.current?.focus();
+  }
+
+  const isProfileRoute = ["/account", "/orders", "/coupons", "/addresses", "/contact", "/login/customer", "/login/seller", "/register/customer", "/register/seller"].includes(location.pathname);
+
+  return (
+    <>
+    <div className={`announcement${pickerOnly ? " delivery-picker-announcement" : ""}`}>
+      <p>Discover Amazing Deals <span aria-hidden="true">|</span> Supporting India's Local Businesses</p>
+      <nav aria-label="Quick links">
+        <Link to="/register/seller">Become a Seller</Link>
+        <Link to="/orders">Track Order</Link>
+        <Link to="/contact">Customer Support</Link>
+        <label className="announcement-language">
+          <span className="visually-hidden">Language</span>
+          <select aria-label="Language">
+            <option value="en">EN</option>
+            <option value="hi" disabled>हिन्दी (coming soon)</option>
+          </select>
+          <Icon name="chevron" size={12} />
+        </label>
+      </nav>
+    </div>
+    <header className={`navbar ${location.pathname === "/" ? "is-home" : ""}${pickerOnly ? " delivery-picker-host" : ""}`}>
+      <div className="nav-inner">
+        <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
+        <Logo />
+        <form className="nav-search" onSubmit={submit}>
+          <Icon name="search" size={18} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for products, brands and local stores..." aria-label="Search products, brands and local stores" />
+          <button className="search-submit" type="submit" aria-label="Search"><Icon name="arrow" size={18} /></button>
+        </form>
+        <div className="delivery-location" ref={deliveryRef}>
+          <button
+            ref={deliveryTriggerRef}
+            className={`delivery-location-trigger ${deliveryLocation ? "has-location" : ""}`}
+            type="button"
+            onClick={toggleDeliveryPicker}
+            aria-expanded={deliveryOpen}
+            aria-controls="delivery-location-form"
+            aria-haspopup="dialog"
+            aria-label={deliveryLocation ? `Deliver to ${deliveryLocation.city}, ${deliveryLocation.pinCode}` : "Choose your delivery location"}
+          >
+            <Icon name="pin" size={18} />
+            <span>
+              <small>Deliver to</small>
+              <strong>{deliveryLocation ? `${deliveryLocation.city} - ${deliveryLocation.pinCode}` : "Choose your location"}</strong>
+            </span>
+            {deliveryLocation && <small className="delivery-change-label">Change</small>}
+            <Icon name="chevron" size={14} />
+          </button>
+          <form
+            className={`delivery-popover ${deliveryOpen ? "is-open" : ""}`}
+            id="delivery-location-form"
+            role="dialog"
+            aria-hidden={!deliveryOpen}
+            aria-labelledby="delivery-location-title"
+            inert={!deliveryOpen}
+            noValidate
+            onSubmit={saveLocation}
+          >
+            <div className="delivery-popover-heading">
+              <span className="delivery-popover-icon"><Icon name="pin" size={18} /></span>
+              <span>
+                <strong id="delivery-location-title">Choose your delivery location</strong>
+                <small>Enter your location to see products and offers available near you.</small>
+              </span>
+            </div>
+            <div className="delivery-fields">
+              <div>
+                <label htmlFor="delivery-city-input">District / City</label>
+                <input
+                  ref={deliveryCityInputRef}
+                  autoComplete="address-level2"
+                  id="delivery-city-input"
+                  onChange={updateCity}
+                  placeholder="Enter district or city"
+                  value={city}
+                  aria-invalid={Boolean(deliveryError)}
+                  aria-describedby={deliveryError ? "delivery-location-error" : undefined}
+                />
+              </div>
+              <div>
+                <label htmlFor="delivery-pin-input">PIN code</label>
+                <input
+                  autoComplete="postal-code"
+                  id="delivery-pin-input"
+                  inputMode="numeric"
+                  maxLength={6}
+                  onChange={updatePinCode}
+                  pattern="[1-9][0-9]{5}"
+                  placeholder="6-digit PIN"
+                  value={pinCode}
+                  aria-invalid={Boolean(deliveryError)}
+                  aria-describedby={deliveryError ? "delivery-location-error" : undefined}
+                />
+              </div>
+            </div>
+            <p className="delivery-manual-note">Automatic location suggestions are not configured. Enter your city and PIN code manually.</p>
+            <div className="delivery-popover-actions">
+              <button className="delivery-tool-button" type="button" onClick={detectMyLocation} disabled={detectingLocation}>
+                <Icon name="pin" size={16} />{detectingLocation ? "Detecting..." : "Detect My Location"}
+              </button>
+              <button className="delivery-tool-button" type="button" onClick={searchLocation}>
+                <Icon name="search" size={16} />Search location
+              </button>
+            </div>
+            {searchedLocation && (
+              <div className="delivery-search-result" role="status">
+                <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
+                <span><strong>{searchedLocation.city} - {searchedLocation.pinCode}</strong><small>Entered manually</small></span>
+                <Icon name="check" size={17} />
+              </div>
+            )}
+            {deliveryInfo && <p className="delivery-info" role="status">{deliveryInfo}</p>}
+            {deliveryError && <p className="delivery-error" id="delivery-location-error" role="alert">{deliveryError}</p>}
+            <button className="button primary delivery-save-button" type="submit">Save Location</button>
+          </form>
+          {deliveryNotice && <div className="delivery-success" role="status"><Icon name="check" size={16} />{deliveryNotice}</div>}
+        </div>
+        <nav className="nav-actions" aria-label="Your account and shopping">
+          <div
+            className="profile-menu"
+            ref={profileRef}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== "touch") openProfileMenu({ byHover: true });
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "touch") scheduleCloseProfileMenu();
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) closeProfileMenu();
+            }}
+          >
+            <button
+              ref={profileTriggerRef}
+              type="button"
+              className={`nav-action profile-menu-trigger${profileOpen ? " is-open" : ""}${isProfileRoute ? " is-active" : ""}`}
+              aria-expanded={profileOpen}
+              aria-haspopup="menu"
+              aria-controls="profile-menu-dropdown"
+              aria-label={user ? `${user.name}'s profile` : "Profile"}
+              onPointerDown={(event) => {
+                profilePointerTypeRef.current = event.pointerType;
+              }}
+              onClick={handleProfileTriggerClick}
+              onKeyDown={handleProfileTriggerKeyDown}
+            >
+              <Icon name="user" /><span>Profile</span>
+            </button>
+            <div
+              ref={profileDropdownRef}
+              id="profile-menu-dropdown"
+              className={`profile-dropdown${profileOpen ? " is-open" : ""}`}
+              role="menu"
+              aria-label="Profile menu"
+              aria-hidden={!profileOpen}
+              inert={!profileOpen}
+              onKeyDown={handleProfileDropdownKeyDown}
+            >
+              {!user ? (
+                <>
+                  <div className="profile-dropdown-header">
+                    <strong>Welcome</strong>
+                    <p>To access account and manage orders</p>
+                  </div>
+                  <Link className="button primary profile-login-cta" to="/login/customer" role="menuitem" onClick={closeProfileMenu}>
+                    LOGIN / SIGNUP
+                  </Link>
+                  <Link className="profile-seller-link" to="/login/seller" role="menuitem" onClick={closeProfileMenu}>
+                    <span>Sell on GenBazaar</span>
+                    <Icon name="arrow" size={15} />
+                  </Link>
+                  <hr className="profile-dropdown-divider" />
+                  <div className="profile-dropdown-links">
+                    <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Orders</Link>
+                    <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
+                    <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
+                    <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
+                    <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Contact Us</Link>
+                  </div>
+                </>
+              ) : user.role === "seller" ? (
+                <>
+                  <div className="profile-dropdown-header">
+                    <strong>Hello, {user.name}</strong>
+                    {user.email && <p>{user.email}</p>}
+                  </div>
+                  <hr className="profile-dropdown-divider" />
+                  <div className="profile-dropdown-links">
+                    <Link className="profile-dropdown-item" to="/seller" role="menuitem" onClick={closeProfileMenu}>Seller dashboard</Link>
+                    <button
+                      type="button"
+                      className="profile-dropdown-item profile-dropdown-signout"
+                      role="menuitem"
+                      onClick={() => {
+                        closeProfileMenu();
+                        onSignOut();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                </>
+              ) : user.role === "customer" ? (
+                <>
+                  <div className="profile-dropdown-header">
+                    <strong>Hello, {user.name}</strong>
+                    {user.email && <p>{user.email}</p>}
+                  </div>
+                  <hr className="profile-dropdown-divider" />
+                  <div className="profile-dropdown-links">
+                    <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Orders</Link>
+                    <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
+                    <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
+                    <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
+                    <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Contact Us</Link>
+                  </div>
+                  <hr className="profile-dropdown-divider" />
+                  <button
+                    type="button"
+                    className="profile-dropdown-item profile-dropdown-signout"
+                    role="menuitem"
+                    onClick={() => {
+                      closeProfileMenu();
+                      onSignOut();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="profile-dropdown-header">
+                    <strong>Hello, {user.name}</strong>
+                    {user.email && <p>{user.email}</p>}
+                  </div>
+                  <hr className="profile-dropdown-divider" />
+                  <button
+                    type="button"
+                    className="profile-dropdown-item profile-dropdown-signout"
+                    role="menuitem"
+                    onClick={() => {
+                      closeProfileMenu();
+                      onSignOut();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <NavLink className={({ isActive }) => `nav-action${isActive ? " is-active" : ""}`} to="/wishlist" aria-label={`Wishlist with ${wishlistCount} items`}>
+            <span className="nav-action-icon"><Icon name="heart" /><i key={`wishlist-${wishlistCount}`}>{wishlistCount}</i></span><span>Wishlist</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `nav-action cart-btn${isActive ? " is-active" : ""}`} to="/cart" aria-label={`Cart with ${cartCount} items`}>
+            <span className="nav-action-icon cart-icon-bounce" key={`icon-${cartCount}`}><Icon name="cart" /><i key={`count-${cartCount}`}>{cartCount}</i></span><span>Cart</span>
+          </NavLink>
+        </nav>
+      </div>
+    </header>
+    </>
+  );
+}
+
+function CheckoutHeader({ activeStep }) {
+  const steps = ["Bag", "Address", "Payment"];
+  const activeIndex = steps.indexOf(activeStep);
+  return <header className="checkout-header">
+    <div className="checkout-header-inner">
+      <Logo />
+      <nav aria-label="Checkout progress"><ol>
+        {steps.map((step, index) => <li key={step} className={index === activeIndex ? "is-current" : index < activeIndex ? "is-complete" : ""} aria-current={index === activeIndex ? "step" : undefined}>{step}</li>)}
+      </ol></nav>
+      <span className="checkout-secure"><span aria-hidden="true">✓</span>Secure checkout</span>
+    </div>
+  </header>;
+}
+
+function Drawer({ open, onClose }) {
+  if (!open) return null;
+  return (
+    <div className="drawer-backdrop" onClick={onClose}>
+      <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Mobile navigation">
+        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">×</button></div>
+        <nav>
+          <NavLink to="/" onClick={onClose}>Home</NavLink>
+          <NavLink to="/shop" onClick={onClose}>Shop</NavLink>
+          <NavLink to="/categories" onClick={onClose}>Categories</NavLink>
+          <NavLink to="/businesses" onClick={onClose}>Local businesses</NavLink>
+          <NavLink to="/seller" onClick={onClose}>Preview seller workspace</NavLink>
+        </nav>
+      </aside>
+    </div>
+  );
+}
+
+function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0 }) {
+  const [added, setAdded] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(!product.image);
+  const addTimer = useRef(null);
+  const cardRef = useRef(null);
+
+  useEffect(() => () => window.clearTimeout(addTimer.current), []);
+
+  function handleAdd() {
+    onAdd(product, 1, cardRef.current?.querySelector(".product-image-primary"));
+    setAdded(true);
+    window.clearTimeout(addTimer.current);
+    addTimer.current = window.setTimeout(() => setAdded(false), 1100);
+  }
+
+  function tiltCard(event) {
+    if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    event.currentTarget.style.setProperty("--tilt-x", `${-y * 9}deg`);
+    event.currentTarget.style.setProperty("--tilt-y", `${x * 11}deg`);
+  }
+
+  function resetTilt(event) {
+    event.currentTarget.style.setProperty("--tilt-x", "0deg");
+    event.currentTarget.style.setProperty("--tilt-y", "0deg");
+  }
+
+  return (
+    <Reveal className="product-reveal" style={{ "--reveal-delay": `${(index % 4) * 70}ms` }}>
+      <article ref={cardRef} className="product-card" onPointerMove={tiltCard} onPointerLeave={resetTilt}>
+        <div className={`product-image ${imageLoaded ? "is-loaded" : "is-loading"} ${product.hoverImage ? "has-hover-image" : ""}`}>
+          {product.image ? (
+            <Link className="product-photo" to={`/product/${product.id}`} viewTransition style={{ viewTransitionName: `product-image-${product.id}` }} aria-label={`View ${product.name}`}>
+              <img className="product-image-primary" src={product.image} alt={product.name} loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />
+              {product.hoverImage && <img className="product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" />}
+            </Link>
+          ) : (
+            <div className="product-photo product-photo-placeholder">Product photo unavailable</div>
+          )}
+          <WishlistButton product={product} isWishlisted={isWishlisted} onToggleWishlist={onToggleWishlist} />
+        </div>
+        <div className="product-info">
+          <span className="seller-name">{product.seller}</span>
+          <Link to={`/product/${product.id}`} viewTransition><h3>{product.name}</h3></Link>
+          <div className="product-row"><strong>₹{product.price.toLocaleString("en-IN")}</strong><button className={`add-to-cart ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added ✓" : "Add to cart"}</button></div>
+        </div>
+      </article>
+    </Reveal>
+  );
+}
+
+function CategoryCard({ category }) {
+  return (
+    <Link className="category-card" to={`/shop?category=${encodeURIComponent(category.name)}`}>
+      <span className="category-photo-wrap"><img src={category.image} alt="" loading="lazy" /></span>
+      <h3>{category.name}</h3>
+    </Link>
+  );
+}
+
+function Home({ onAdd, wishlist, onToggleWishlist }) {
+  return (
+    <main>
+      <HomeHero />
+
+      <ServiceHighlights />
+
+      <Reveal><section className="section categories-section">
+        <div className="section-head">
+          <div><span className="eyebrow">Find your next favourite</span><h2>Shop by category</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+          <Link to="/categories" className="text-link">All categories <Icon name="arrow" size={17} /></Link>
+        </div>
+        <HomepageCategoryMarquee />
+      </section></Reveal>
+
+      <Reveal><FeaturedSellers /></Reveal>
+
+      <Reveal><FeaturedProducts categories={categories} products={products} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+
+    </main>
+  );
+}
+
+function Shop({ onAdd, wishlist, onToggleWishlist }) {
+  const { search } = useLocation();
+  const searchParams = new URLSearchParams(search);
+  const [category, setCategory] = useState(() => {
+    const requestedCategory = searchParams.get("category");
+    return categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All";
+  });
+  const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
+
+  useEffect(() => {
+    const requestedCategory = searchParams.get("category");
+    setCategory(categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
+  }, [search]);
+
+  const visible = products.filter((product) => {
+    const matchesCategory = category === "All" || product.category === category;
+    const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category}`.toLocaleLowerCase().includes(searchTerm);
+    return matchesCategory && matchesSearch;
+  });
+  return (
+    <main className="inner-page">
+      <div className="page-heading"><div><span className="eyebrow">Marketplace</span><h1>Shop local</h1></div><span>{visible.length} products</span></div>
+      <div className="shop-layout">
+        <aside className="filters"><h2>Categories</h2>{["All", ...categories.map((item) => item.name)].map((item) => <button className={category === item ? "active" : ""} key={item} onClick={() => setCategory(item)}>{item}</button>)}</aside>
+        <section><div className="sort-bar"><span>{visible.length} results</span><select aria-label="Sort products"><option>Recommended</option><option>Price: low to high</option><option>Price: high to low</option></select></div>{visible.length > 0 ? <div className="product-grid listing">{visible.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}</section>
+      </div>
+    </main>
+  );
+}
+
+function Categories() {
+  return (
+    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div><div className="category-grid page-categories">{categories.map((category) => <CategoryCard category={category} key={category.id} />)}</div></main>
+  );
+}
+
+function Businesses() {
+  return (
+    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Community</span><h1>Local businesses</h1></div><span>{businesses.length} businesses</span></div><div className="business-grid">{businesses.map((business) => <Link className="business-card" key={business.name} to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}><div className="business-cover"><img src={business.image} alt="" /></div><div className="business-info"><span className="business-mark">{business.name[0]}</span><h3>{business.name} {business.verified && <i>✓</i>}</h3><p>{business.location}</p><span className="business-category">{business.category}</span></div></Link>)}</div></main>
+  );
+}
+
+function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
+  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
+  const { id } = useParams();
+  const product = allProducts.find((item) => item.id === Number(id)) || products[0];
+  const sellerProfile = businesses.find((business) => business.name === product.seller);
+  const [quantity, setQuantity] = useState(1);
+  const [added, setAdded] = useState(false);
+  const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
+  const addTimer = useRef(null);
+  const galleryRef = useRef(null);
+
+  useEffect(() => () => window.clearTimeout(addTimer.current), []);
+
+  function handleAdd() {
+    onAdd(product, quantity, galleryRef.current?.querySelector("img"));
+    setAdded(true);
+    window.clearTimeout(addTimer.current);
+    addTimer.current = window.setTimeout(() => setAdded(false), 1100);
+  }
+
+  return (
+    <main className="inner-page product-detail">
+      <div ref={galleryRef} className="detail-gallery" style={{ viewTransitionName: `product-image-${product.id}` }}>
+        {product.image ? <img src={product.image} alt={product.name} /> : <div className="detail-image-placeholder">Product photo unavailable</div>}
+        <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
+      </div>
+      <div className="detail-info">
+        <span className="eyebrow">{product.category}</span>
+        <h1>{product.name}</h1>
+        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
+        <strong className="detail-price">₹{product.price.toLocaleString("en-IN")}</strong>
+        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: ₹{(product.price * quantity).toLocaleString("en-IN")}</span>
+        <p className="detail-description">Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller.</p>
+        <section className="product-delivery-estimate">
+          <strong>Delivery estimate</strong>
+          <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
+          <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
+          <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
+        </section>
+        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <button className={`button primary wide ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added to cart ✓" : "Add to cart"}</button>
+        <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
+      </div>
+    </main>
+  );
+}
+
+function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation }) {
+  const stock = Number.isFinite(item.stock) ? item.stock : 10;
+  const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
+  const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
+  const sellerSlug = item.seller.toLowerCase().replaceAll(" ", "-");
+  const quantityOptions = Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
+
+  return <article className={`cart-item${selected ? " is-selected" : ""}`} key={`${item.id}-${item.selectedOption || ""}`}>
+    <label className="cart-item-checkbox">
+      <input type="checkbox" checked={selected} onChange={(event) => onSelectionChange(item, event.target.checked)} aria-label={`Select ${item.name}`} />
+    </label>
+    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><img src={item.image} alt={item.name} /></Link>
+    <div className="cart-item-main">
+      <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>
+      <h2><Link to={`/product/${item.id}`}>{item.name}</Link></h2>
+      <span className={`stock-status ${stock <= 0 ? "is-out" : stock <= 2 ? "is-low" : ""}`}>{stockLabel}</span>
+      <div className="cart-item-selectors">
+        {item.options?.values?.length > 0 && <label className="cart-option-select">{item.options.label}
+          <select aria-label={`${item.options.label} for ${item.name}`} value={item.selectedOption || item.options.defaultValue} onChange={(event) => onOptionChange(item, event.target.value)}>
+            {item.options.values.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </label>}
+        <label className="cart-quantity-select">Qty
+          <select aria-label={`Quantity for ${item.name}`} value={item.quantity} disabled={stock <= 0} onChange={(event) => onQuantityChange(item, Number(event.target.value))}>
+            {quantityOptions.map((quantity) => <option key={quantity} value={quantity}>{quantity}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
+      <div className="cart-item-actions">
+        <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
+      </div>
+    </div>
+    <div className="cart-line-price">
+      <strong>{formatCurrency(item.price * item.quantity)}</strong>
+      <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
+      {discount > 0 && <small>{discount}% off</small>}
+    </div>
+    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
+  </article>;
+}
+
+function OrderBreakdown({ summary, priceLabel }) {
+  const feeDescriptions = {
+    platformFee: "Supports the GenBazaar marketplace and its services.",
+    handlingFee: "Covers careful preparation and packing of your order.",
+    convenienceFee: "Helps maintain a safe and reliable checkout experience.",
+  };
+  const rows = [
+    { label: priceLabel || "Total MRP", value: formatCurrency(summary.price) },
+    { label: "Discount", value: `−${formatCurrency(summary.discount)}` },
+    { label: "Coupon discount", value: `−${formatCurrency(summary.couponDiscount)}` },
+    { label: "Delivery fee", value: summary.deliveryFee === null ? "Choose location" : summary.deliveryFee ? formatCurrency(summary.deliveryFee) : "FREE" },
+    { label: "Platform fee", key: "platformFee", value: formatCurrency(summary.platformFee) },
+    { label: "Handling fee", key: "handlingFee", value: formatCurrency(summary.handlingFee) },
+    { label: "Convenience fee", key: "convenienceFee", value: formatCurrency(summary.convenienceFee) },
+  ];
+  return <div className="order-breakdown">
+    {rows.map((row) => <div className="order-summary-row" key={row.label}>
+      <span>{row.label}{row.key && <button type="button" className="fee-info" title={feeDescriptions[row.key]} aria-label={`${row.label}: ${feeDescriptions[row.key]}`}>i</button>}</span>
+      <strong className={row.label === "Delivery fee" && summary.deliveryFee === 0 ? "free-delivery-value" : ""}>{row.value}</strong>
+    </div>)}
+    <div className="order-summary-total"><span>Total amount</span><strong>{formatCurrency(summary.total)}</strong></div>
+    {summary.savings > 0 && <p className="order-savings">You save {formatCurrency(summary.savings)} on this order</p>}
+  </div>;
+}
+
+function CouponEntry({ cart, couponCode, setCouponCode }) {
+  const [draftCode, setDraftCode] = useState(couponCode);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => setDraftCode(couponCode), [couponCode]);
+
+  function applyCoupon(event) {
+    event.preventDefault();
+    const code = draftCode.trim().toUpperCase();
+    const coupon = CART_COUPONS[code];
+    if (!coupon) {
+      setFeedback("That coupon code is not valid.");
+      return;
+    }
+    const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    if (subtotal < coupon.minimumSubtotal) {
+      setFeedback(`Add ${formatCurrency(coupon.minimumSubtotal - subtotal)} more to use this coupon.`);
+      return;
+    }
+    setCouponCode(code);
+    setFeedback(`${code} applied.`);
+  }
+
+  return <div className="coupon-entry">
+    <form onSubmit={applyCoupon}>
+      <label htmlFor="cart-coupon-code">Coupon code</label>
+      <div><input id="cart-coupon-code" value={draftCode} onChange={(event) => setDraftCode(event.target.value)} placeholder="Enter code" autoComplete="off" /><button className="button secondary" type="submit">Apply</button></div>
+    </form>
+    {couponCode && <button type="button" className="cart-text-action coupon-remove" onClick={() => { setCouponCode(""); setFeedback("Coupon removed."); }}>Remove {couponCode}</button>}
+    {feedback && <p className="coupon-feedback" role="status">{feedback}</p>}
+    <small>Try LOCAL10 or BAZAAR100</small>
+  </div>;
+}
+
+function DeliveryPincode({ variant = "summary" }) {
+  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
+  return <div className={`delivery-location${variant === "cart" ? " cart-delivery-check" : ""}`}>
+    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} · ${deliveryLocation.city}` : "Choose your location"}</strong></div>
+    <button type="button" className={variant === "cart" ? "cart-pincode-button" : "cart-text-action"} onClick={requestDeliveryPicker}>{deliveryLocation ? "Change" : variant === "cart" ? "Enter Pincode" : "Choose location"}</button>
+  </div>;
+}
+
+function OrderSummary({ cart, couponCode, setCouponCode, showDeliveryLocation = true }) {
+  const { deliveryLocation } = useContext(MarketplaceDemoContext);
+  const summary = calculateCartSummary(cart, couponCode, deliveryLocation);
+  return <aside className="order-summary checkout-order-summary">
+    <section className="checkout-offers">
+      <h2>Offers & coupons</h2>
+      <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} />
+    </section>
+    <section className="checkout-price-details">
+      <h2>Price details</h2>
+      <OrderBreakdown summary={summary} priceLabel="Total MRP" />
+    </section>
+    {showDeliveryLocation && <DeliveryPincode />}
+  </aside>;
+}
+
+function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishlisted, onToggleWishlist, couponCode, setCouponCode, onAdd, user }) {
+  const { deliveryLocation } = useContext(MarketplaceDemoContext);
+  const navigate = useNavigate();
+  const selectAllRef = useRef(null);
+  const [removedItem, setRemovedItem] = useState(null);
+  const selectedItems = cart.filter((item) => item.selected !== false);
+  const outOfStock = selectedItems.some((item) => item.stock <= 0);
+  const recommendations = products.filter((product) => !cart.some((item) => item.id === product.id) && !savedItems.some((item) => item.id === product.id));
+
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = selectedItems.length > 0 && selectedItems.length < cart.length;
+  }, [selectedItems.length, cart.length]);
+
+  function getItemKey(item) {
+    return `${item.id}:${item.selectedOption || ""}`;
+  }
+
+  function changeSelection(item, selected) {
+    const key = getItemKey(item);
+    setCart((items) => items.map((entry) => getItemKey(entry) === key ? { ...entry, selected } : entry));
+  }
+
+  function selectAllItems(selected) {
+    setCart((items) => items.map((item) => ({ ...item, selected })));
+  }
+
+  function changeQuantity(item, quantity) {
+    const key = `${item.id}:${item.selectedOption || ""}`;
+    setCart((items) => items.map((entry) => {
+      if (`${entry.id}:${entry.selectedOption || ""}` !== key) return entry;
+      const stock = Number.isFinite(entry.stock) ? entry.stock : 10;
+      return { ...entry, quantity: stock > 0 ? Math.max(1, Math.min(stock, quantity)) : entry.quantity };
+    }));
+  }
+
+  function changeOption(item, selectedOption) {
+    const key = `${item.id}:${item.selectedOption || ""}`;
+    setCart((items) => items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key ? { ...entry, selectedOption } : entry));
+  }
+
+  function removeItems(itemsToRemove) {
+    if (!itemsToRemove.length) return;
+    const keys = new Set(itemsToRemove.map(getItemKey));
+    const entries = itemsToRemove.map((item) => ({ item, index: cart.findIndex((entry) => getItemKey(entry) === getItemKey(item)) }));
+    setRemovedItem({ entries });
+    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+  }
+
+  function removeItem(item) {
+    removeItems([item]);
+  }
+
+  function removeSelectedItems() {
+    removeItems(selectedItems);
+  }
+
+  function undoRemove() {
+    if (!removedItem) return;
+    setCart((items) => {
+      const next = [...items];
+      [...removedItem.entries].sort((left, right) => left.index - right.index).forEach(({ item, index }) => {
+        next.splice(Math.min(index, next.length), 0, item);
+      });
+      return next;
+    });
+    setRemovedItem(null);
+  }
+
+  function moveSelectedToWishlist() {
+    if (!selectedItems.length) return;
+    const keys = new Set(selectedItems.map(getItemKey));
+    selectedItems.forEach((item) => ensureWishlisted(item.id));
+    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+  }
+
+  function saveForLater(item) {
+    setCart((items) => items.filter((entry) => entry !== item));
+    setSavedItems((items) => [...items.filter((entry) => `${entry.id}:${entry.selectedOption || ""}` !== `${item.id}:${item.selectedOption || ""}`), item]);
+  }
+
+  function moveToCart(item) {
+    const cartItem = { ...item, selected: true };
+    setSavedItems((items) => items.filter((entry) => entry !== item));
+    setCart((items) => {
+      const key = getItemKey(cartItem);
+      const existing = items.find((entry) => `${entry.id}:${entry.selectedOption || ""}` === key);
+      if (!existing) return [...items, cartItem];
+      return items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key
+        ? { ...entry, selected: true, quantity: entry.stock > 0 ? Math.min(entry.stock, entry.quantity + item.quantity) : entry.quantity }
+        : entry);
+    });
+  }
+
+  return <main className={`inner-page cart-page${cart.length === 0 ? " is-empty" : ""}`}>
+    {cart.length > 0 && <div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div><span>{cart.reduce((sum, item) => sum + item.quantity, 0)} items</span></div>}
+    {cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title">
+      <div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark">✦</span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div>
+      <span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2>
+      <p>Discover thoughtful products from independent makers and nearby businesses.</p>
+      <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
+      <Link className="empty-cart-wishlist" to="/wishlist">View wishlist <Icon name="arrow" size={15} /></Link>
+    </section> : <div className="cart-layout">
+      <div className="cart-main-column">
+        <DeliveryPincode variant="cart" />
+        <div className="cart-selection-bar">
+          <label className="cart-select-all"><input ref={selectAllRef} type="checkbox" checked={cart.length > 0 && selectedItems.length === cart.length} onChange={(event) => selectAllItems(event.target.checked)} /><span>{selectedItems.length}/{cart.length} ITEMS SELECTED</span></label>
+          <div className="cart-selection-actions">
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={removeSelectedItems}>Remove</button>
+            <span aria-hidden="true" />
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={moveSelectedToWishlist}>Move to wishlist</button>
+          </div>
+        </div>
+        <div className="cart-items">
+          {cart.map((item) => <CartItemRow key={`${item.id}-${item.selectedOption || ""}`} item={item} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} />)}
+        </div>
+        {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true">♡</span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
+      </div>
+      <div className="cart-summary-column">
+        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} showDeliveryLocation={false} />
+        <p className="cart-legal-links">By placing your order, you agree to our <Link to="/terms-of-use">Terms of Use</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.</p>
+        <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
+          Place Order
+        </button>
+        {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items from your selection to continue.</p>}
+      </div>
+    </div>}
+    {removedItem && <p className="cart-undo" role="status">Item removed. <button type="button" onClick={undoRemove}>Undo</button></p>}
+    {savedItems.length > 0 && <section className="cart-extra-section">
+      <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
+      <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
+        <Link to={`/product/${item.id}`}><img src={item.image} alt={item.name} /></Link>
+        <div><Link className="cart-item-seller" to={`/business/${item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
+        <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
+      </article>)}</div>
+    </section>}
+    {recommendations.length > 0 && <section className="cart-extra-section">
+      <div className="section-head"><div><span className="eyebrow">Picked for you</span><h2>You may also like</h2></div><Link className="text-link" to="/shop">Shop all</Link></div>
+      <div className="product-grid">{recommendations.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+    </section>}
+  </main>;
+}
+
+function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
+  const [feedback, setFeedback] = useState("");
+  const { product, entry } = savedProduct;
+  const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: 10 };
+  const rating = WISHLIST_PRODUCT_DETAILS[product.id]?.rating ?? 4.5;
+  const isOutOfStock = details.stock <= 0;
+  const stockLabel = isOutOfStock ? "Out of stock" : details.stock <= 2 ? `Only ${details.stock} left` : "In stock";
+  const priceDropped = Number(entry.savedPrice) > product.price;
+
+  async function shareProduct() {
+    const url = new URL(`/product/${product.id}`, window.location.origin).toString();
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: product.name, text: `Take a look at ${product.name} on GenBazaar.`, url });
+        setFeedback("Product shared.");
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setFeedback("Product link copied.");
+      } else {
+        setFeedback("Sharing is unavailable in this browser.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setFeedback("Could not share this product link. Please try again.");
+    }
+  }
+
+  return (
+    <article className="wishlist-product-card">
+      <Link className="wishlist-product-image" to={`/product/${product.id}`} aria-label={`View ${product.name}`}>
+        {product.image
+          ? <img src={product.image} alt={product.name} loading="lazy" />
+          : <div className="product-photo product-photo-placeholder">Product photo unavailable</div>}
+        {priceDropped && <span className="wishlist-price-drop">Price dropped</span>}
+      </Link>
+      <div className="wishlist-product-content">
+        <div className="wishlist-seller-rating">
+          <Link className="cart-item-seller" to={`/business/${product.seller.toLowerCase().replaceAll(" ", "-")}`}>{product.seller}</Link>
+          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">★</b> {rating.toFixed(1)}</span>
+        </div>
+        <h2><Link to={`/product/${product.id}`}>{product.name}</Link></h2>
+        <div className="wishlist-price">
+          <strong>{formatCurrency(product.price)}</strong>
+          <del>{formatCurrency(details.originalPrice)}</del>
+          <span>{getDiscountPercentage(details.originalPrice, product.price)}% off</span>
+        </div>
+        <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
+        <div className="wishlist-product-actions">
+          {isOutOfStock
+            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
+          <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
+          <button type="button" className="wishlist-remove-button" aria-label={`Remove ${product.name} from wishlist`} onClick={() => onRemove(savedProduct)}><Icon name="trash" size={17} /></button>
+        </div>
+        {feedback && <p className="wishlist-card-feedback" role="status">{feedback}</p>}
+      </div>
+    </article>
+  );
+}
+
+function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onToggleWishlist }) {
+  const [sortBy, setSortBy] = useState("recent");
+  const [selectedCategory, setSelectedCategory] = useState("All categories");
+  const [removedItem, setRemovedItem] = useState(null);
+  const savedProducts = wishlistEntries.flatMap((entry, savedIndex) => {
+    const product = allProducts.find((item) => item.id === entry.id);
+    return product ? [{ product, entry, savedIndex }] : [];
+  });
+  const availableCategories = [...new Set(allProducts.map((product) => product.category))].sort();
+  const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
+  const movableIds = new Set(inStockItems.map(({ product }) => product.id));
+  const recommendations = products.filter((product) => !wishlist.includes(product.id));
+  const visibleProducts = savedProducts
+    .filter(({ product }) => selectedCategory === "All categories" || product.category === selectedCategory)
+    .sort((left, right) => {
+      if (sortBy === "price-asc") return left.product.price - right.product.price;
+      if (sortBy === "price-desc") return right.product.price - left.product.price;
+      return new Date(right.entry.savedAt).getTime() - new Date(left.entry.savedAt).getTime() || right.savedIndex - left.savedIndex;
+    });
+
+  function moveToCart(savedProduct) {
+    onAdd(savedProduct.product, 1);
+    setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
+    setRemovedItem(null);
+  }
+
+  function moveAllToCart() {
+    if (!inStockItems.length) return;
+    inStockItems.forEach(({ product }) => onAdd(product, 1));
+    setWishlistEntries((items) => items.filter((entry) => !movableIds.has(entry.id)));
+    setRemovedItem(null);
+  }
+
+  function removeItem(savedProduct) {
+    const index = wishlistEntries.findIndex((entry) => entry.id === savedProduct.product.id);
+    if (index < 0) return;
+    setRemovedItem({ entry: wishlistEntries[index], index });
+    setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
+  }
+
+  function undoRemove() {
+    if (!removedItem) return;
+    setWishlistEntries((items) => {
+      if (items.some((entry) => entry.id === removedItem.entry.id)) return items;
+      const next = [...items];
+      next.splice(Math.min(removedItem.index, next.length), 0, removedItem.entry);
+      return next;
+    });
+    setRemovedItem(null);
+  }
+
+  return (
+    <main className="inner-page wishlist-page">
+      <div className="page-heading wishlist-heading">
+        <div><span className="eyebrow">Saved for later</span><h1>Your wishlist</h1></div>
+        <div className="wishlist-heading-actions">
+          <span>{wishlistEntries.length} {wishlistEntries.length === 1 ? "item" : "items"}</span>
+          {wishlistEntries.length > 0 && <button type="button" className="button primary wishlist-move-all" disabled={!inStockItems.length} onClick={moveAllToCart}>Move all to cart <Icon name="arrow" /></button>}
+        </div>
+      </div>
+      {savedProducts.length > 0 && <div className="wishlist-toolbar">
+        <p>Showing {visibleProducts.length} of {savedProducts.length} saved {savedProducts.length === 1 ? "item" : "items"}</p>
+        <div className="wishlist-controls">
+          <label>Sort by
+            <select aria-label="Sort wishlist" value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="recent">Recently added</option>
+              <option value="price-asc">Price low to high</option>
+              <option value="price-desc">Price high to low</option>
+            </select>
+          </label>
+          <label>Category
+            <select aria-label="Filter wishlist by category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+              <option>All categories</option>
+              {availableCategories.map((category) => <option key={category}>{category}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>}
+      {removedItem && <p className="wishlist-undo" role="status">Item removed from your wishlist. <button type="button" onClick={undoRemove}>Undo</button></p>}
+      {savedProducts.length ? (
+        visibleProducts.length ? <div className="wishlist-products">
+          {visibleProducts.map((savedProduct) => <WishlistProductCard key={savedProduct.product.id} savedProduct={savedProduct} onMoveToCart={moveToCart} onRemove={removeItem} />)}
+        </div> : <section className="wishlist-no-results"><h2>No wishlist items in this category.</h2><button type="button" className="cart-text-action" onClick={() => setSelectedCategory("All categories")}>Show all items</button></section>
+      ) : (
+        <section className="empty-wishlist" aria-labelledby="wishlist-empty-title">
+          <div className="wishlist-illustration" aria-hidden="true">
+            <span className="wishlist-orbit" />
+            <span className="wishlist-spark wishlist-spark-one">✦</span>
+            <span className="wishlist-spark wishlist-spark-two">✧</span>
+            <span className="wishlist-floating-heart"><Icon name="heart" size={28} /></span>
+            <span className="wishlist-heart"><Icon name="heart" size={68} /></span>
+          </div>
+          <span className="eyebrow">A little space for lovely things</span>
+          <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
+          <p>Save the local finds you love and they’ll be here when you’re ready.</p>
+          <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
+        </section>
+      )}
+      {recommendations.length > 0 && <section className="cart-extra-section">
+        <div className="section-head"><div><span className="eyebrow">Picked for you</span><h2>You may also like</h2></div><Link className="text-link" to="/shop">Shop all</Link></div>
+        <div className="product-grid">{recommendations.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+      </section>}
+    </main>
+  );
+}
+
+function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder }) {
+  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
+  const outOfStock = cart.some((item) => item.stock <= 0);
+  const firstAddress = user.addresses?.[0];
+  const formattedAddress = firstAddress
+    ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
+    : "";
+  if (!cart.length) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">No items selected</span><h1>Select items for checkout</h1><p>Choose at least one item in your cart to continue.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
+  if (user?.role !== "customer") {
+    return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account required</span><h1>Sign in to place your order</h1><p>You can browse GenBazaar without an account. Sign in or create a customer account when you are ready to order.</p><Link className="button primary" to="/login/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Customer sign in</Link><Link className="text-link" to="/register/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Create customer account</Link></div></main>;
+  }
+  return <main className="inner-page checkout">
+    <div className="page-heading"><div><span className="eyebrow">Checkout</span><h1>Delivery details</h1></div></div>
+    <div className="checkout-layout">
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        const summary = calculateCartSummary(cart, couponCode, deliveryLocation);
+        onPlaceOrder({
+          id: crypto.randomUUID(),
+          orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
+          placedAt: new Date().toISOString(),
+          customerId: user.id,
+          items: cart.map((item) => ({ ...item })),
+          summary,
+          couponCode: summary.couponCode,
+          pincode: deliveryLocation?.pinCode || "",
+          deliveryCity: deliveryLocation?.city || "",
+          customerName: String(formData.get("fullName") || ""),
+          mobile: String(formData.get("mobile") || ""),
+          address: String(formData.get("address") || ""),
+          deliveryOption: String(formData.get("deliveryOption") || "seller"),
+        });
+      }}>
+        <label htmlFor="checkout-full-name">Full name<input id="checkout-full-name" name="fullName" required autoComplete="name" defaultValue={user.name} /></label>
+        <label htmlFor="checkout-mobile">Mobile number<input id="checkout-mobile" name="mobile" required type="tel" autoComplete="tel" defaultValue={user.phoneNumber} /></label>
+        <label htmlFor="checkout-address">Delivery address<textarea id="checkout-address" name="address" required autoComplete="street-address" defaultValue={formattedAddress} placeholder="House, street and area" /></label>
+        <div className="checkout-location-fields">
+          <label htmlFor="checkout-city">City<input id="checkout-city" name="city" autoComplete="address-level2" value={deliveryLocation?.city || ""} readOnly placeholder="Choose your location" /></label>
+          <label htmlFor="checkout-pincode">PIN code<input id="checkout-pincode" name="pincode" autoComplete="postal-code" value={deliveryLocation?.pinCode || ""} readOnly placeholder="Choose your location" /></label>
+        </div>
+        <button type="button" className="cart-text-action checkout-location-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change delivery location" : "Choose delivery location"}</button>
+        <fieldset><legend>Delivery option</legend>
+          <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
+          <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
+        </fieldset>
+        <button className="button primary wide" type="submit" disabled={outOfStock || !deliveryLocation}>Place order</button>
+        {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items before placing your order.</p>}
+        {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
+        <p className="payment-note">Payment gateway not configured. This order flow uses a confirmation placeholder.</p>
+      </form>
+      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} />
+    </div>
+  </main>;
+}
+
+function OrderConfirmation({ orders }) {
+  const { orderId } = useParams();
+  const order = orders.find((item) => item.id === orderId);
+  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  return <main className="inner-page order-confirmation">
+    <div className="empty-state success"><span>✓</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
+    <section className="order-confirmation-details">
+      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
+    </section>
+    <div className="order-confirmation-actions"><Link className="button primary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
+  </main>;
+}
+
+const CUSTOMER_NAV = [
+  ["My profile", "/account#profile"],
+  ["Saved addresses", "/addresses"],
+  ["My orders", "/orders"],
+  ["Coupons", "/coupons"],
+  ["My reviews", "/account#reviews"],
+];
+
+function OrderHistory({ user, orders, onSignOut }) {
+  if (user?.role !== "customer") {
+    return (
+      <main className="inner-page">
+        <div className="empty-state">
+          <span className="eyebrow">Your orders</span>
+          <h1>Sign in to view your orders</h1>
+          <p>Sign in with your customer account to track and review your purchases.</p>
+          <Link className="button primary" to="/login/customer" state={{ message: "Please sign in to view your orders", returnTo: "/orders" }}>Customer sign in</Link>
+          <Link className="text-link" to="/register/customer" state={{ message: "Please sign in to view your orders", returnTo: "/orders" }}>Create customer account</Link>
+        </div>
+      </main>
+    );
+  }
+  const customerOrders = orders.filter((order) => order.customerId === user.id);
+  return <Workspace title="Order history" subtitle="Your GenBazaar purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
+    {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
+      <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">Confirmed</span></header>
+      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <OrderBreakdown summary={order.summary} />
+    </article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No orders yet. Your completed purchases will appear here.</p><Link className="button primary" to="/shop">Start shopping</Link></div></section>}
+  </Workspace>;
+}
+
+function Coupons({ user, onSignOut }) {
+  const [copiedCode, setCopiedCode] = useState("");
+  if (user?.role !== "customer") {
+    return (
+      <main className="inner-page">
+        <div className="empty-state">
+          <span className="eyebrow">Member offers</span>
+          <h1>Sign in to view your coupons</h1>
+          <p>Sign in with your customer account to view available coupons and offers.</p>
+          <Link className="button primary" to="/login/customer" state={{ message: "Please sign in to view your coupons", returnTo: "/coupons" }}>Customer sign in</Link>
+          <Link className="text-link" to="/register/customer" state={{ message: "Please sign in to view your coupons", returnTo: "/coupons" }}>Create customer account</Link>
+        </div>
+      </main>
+    );
+  }
+
+  async function copyCode(code) {
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
+    } catch {
+      // Clipboard may be unavailable; still highlight the selected code.
+    }
+    setCopiedCode(code);
+  }
+
+  return (
+    <Workspace title="Coupons & offers" subtitle="Discounts available in your cart" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
+      <div className="coupons-grid">
+        {Object.entries(CART_COUPONS).map(([code, coupon]) => (
+          <article className="panel coupon-card" key={code}>
+            <span className="eyebrow">{coupon.kind === "percent" ? `${coupon.value}% off` : `${formatCurrency(coupon.value)} off`}</span>
+            <h2>{code}</h2>
+            <p>
+              {coupon.kind === "percent"
+                ? `Save ${coupon.value}% (up to ${formatCurrency(coupon.maximumDiscount)}) on orders of ${formatCurrency(coupon.minimumSubtotal)} or more.`
+                : `Save ${formatCurrency(coupon.value)} on orders of ${formatCurrency(coupon.minimumSubtotal)} or more.`}
+            </p>
+            <div className="coupon-card-actions">
+              <button type="button" className="button secondary" onClick={() => copyCode(code)}>
+                {copiedCode === code ? "Copied ✓" : "Copy code"}
+              </button>
+              <Link className="button primary" to="/cart">Use in cart</Link>
+            </div>
+          </article>
+        ))}
+      </div>
+    </Workspace>
+  );
+}
+
+function SavedAddresses({ user, onSignOut, onUserUpdated }) {
+  if (user?.role !== "customer") {
+    return (
+      <main className="inner-page">
+        <div className="empty-state">
+          <span className="eyebrow">Delivery addresses</span>
+          <h1>Sign in to view your saved addresses</h1>
+          <p>Manage your saved delivery addresses after signing in to your customer account.</p>
+          <Link className="button primary" to="/login/customer" state={{ message: "Please sign in to view your saved addresses", returnTo: "/addresses" }}>Customer sign in</Link>
+          <Link className="text-link" to="/register/customer" state={{ message: "Please sign in to view your saved addresses", returnTo: "/addresses" }}>Create customer account</Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <Workspace title="Saved addresses" subtitle="Manage your delivery locations" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
+      <AddressBookSection user={user} onUserUpdated={onUserUpdated} />
+    </Workspace>
+  );
+}
+
+function ContactUs({ user }) {
+  const [submitted, setSubmitted] = useState(false);
+  return (
+    <main className="inner-page">
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">Customer support</span>
+          <h1>Contact us</h1>
+        </div>
+      </div>
+      <div className="contact-page-grid">
+        <section className="panel">
+          <h2>Send us a message</h2>
+          <p className="contact-demo-note">This local marketplace demo does not send messages to a live support inbox yet.</p>
+          {submitted ? (
+            <div className="empty-state compact">
+              <p>Thanks for reaching out. Your inquiry was recorded in this browser session.</p>
+              <button type="button" className="button secondary" onClick={() => setSubmitted(false)}>Send another message</button>
+            </div>
+          ) : (
+            <form className="contact-form" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); }}>
+              <label htmlFor="contact-name">Full name<input id="contact-name" name="name" required defaultValue={user?.name || ""} placeholder="Your name" /></label>
+              <label htmlFor="contact-email">Email address<input id="contact-email" name="email" type="email" required defaultValue={user?.email || ""} placeholder="you@example.com" /></label>
+              <label htmlFor="contact-subject">Subject<input id="contact-subject" name="subject" required placeholder="Order help, seller question, or feedback" /></label>
+              <label htmlFor="contact-message">Message<textarea id="contact-message" name="message" required rows={4} placeholder="How can we help?" /></label>
+              <button type="submit" className="button primary">Submit message</button>
+            </form>
+          )}
+        </section>
+        <section className="panel contact-info-panel">
+          <h2>Helpful links</h2>
+          <p>Looking for an existing purchase or exploring local stores?</p>
+          <div className="contact-quick-links">
+            <Link className="button secondary" to="/orders">Track orders</Link>
+            <Link className="button secondary" to="/shop">Browse marketplace</Link>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
+  const { slug } = useParams();
+  const demoBusiness = demoFeaturedSellers.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug);
+  const business = businesses.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug) || demoBusiness || businesses[0];
+  const storeProducts = demoBusiness
+    ? demoFeaturedProducts.filter((product) => product.seller === demoBusiness.name)
+    : products;
+  return (
+    <main>
+      <section className="store-hero"><img src={business.image} alt="" /><div className="store-overlay"><span className="business-mark">{business.name[0]}</span><h1>{business.name} {business.verified && <i>✓</i>}</h1><p>{business.location} · {business.category}</p>{demoBusiness && <small className="demo-store-label">Demo seller profile · sample location</small>}</div></section>
+      <div className="inner-page store-page"><div className="store-about"><div><span className="eyebrow">About the business</span><h2>A local maker with a distinct point of view</h2><p>Explore available products and learn more about this independent local business.</p></div><aside><h3>Store details</h3><p><b>Location</b><br />{business.location}</p><p><b>Verification</b><br />{business.verified ? "Verified business" : "Verification pending"}</p></aside></div><div className="section-head"><div><span className="eyebrow">Collection</span><h2>Available products</h2></div></div><div className="product-grid">{storeProducts.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div></div>
+    </main>
+  );
+}
+
+function AuthPage({ mode, onAuthenticated }) {
+  const { role: routeRole = "customer" } = useParams();
+  const role = ["customer", "seller", "admin"].includes(routeRole) ? routeRole : "customer";
+  const register = mode === "register";
+  const location = useLocation();
+  const [feedback, setFeedback] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const navigate = useNavigate();
+  const allowedReturnPaths = new Set(["/checkout", "/orders", "/coupons", "/addresses", "/account"]);
+  const returnTo = allowedReturnPaths.has(location.state?.returnTo) ? location.state.returnTo : null;
+  let sellerDraft = null;
+  let sellerDraftError = "";
+  if (register && role === "seller") {
+    try {
+      sellerDraft = sellerService.getDraft();
+    } catch (error) {
+      sellerDraftError = error instanceof Error ? error.message : "Could not read the seller draft.";
+    }
+  }
+  const roleInfo = {
+    customer: { title: "Welcome back", subtitle: "Sign in to find your local favourites and manage your orders." },
+    seller: { title: "Welcome back, seller", subtitle: "Sign in to manage your business, products and orders." },
+    admin: { title: "Administrator sign in", subtitle: "Secure access for GenBazaar marketplace operations." },
+  }[role];
+  const roleNames = { customer: "Customer", seller: "Seller", admin: "Admin" };
+  const developmentAdminLogin = role === "admin" && isDevelopmentAdminLoginAvailable();
+
+  async function submitSellerRegistration(payload) {
+    if (!sellerService.isDemoEmailVerified(payload.account.email)) {
+      throw new Error("Verify your account email with an OTP before creating your seller account.");
+    }
+    const account = await registerDemoUser({
+      name: payload.account.name,
+      email: payload.account.email,
+      password: payload.account.password,
+      role: "seller",
+      businessName: payload.account.businessName,
+      phoneNumber: payload.account.phoneNumber,
+      sellerType: payload.sellerType,
+      selectedProductTypes: payload.selectedProductTypes,
+      sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
+      sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+      agreementAcceptance: payload.agreementAcceptance,
+    });
+    const submission = await sellerService.submitVerification({
+      sellerId: account.id,
+      sellerName: account.name,
+      businessName: payload.account.businessName,
+      phoneNumber: payload.account.phoneNumber,
+      email: account.email,
+      sellerType: payload.sellerType,
+      selectedProductTypes: payload.selectedProductTypes,
+      conditionalIds: payload.conditionalIds,
+      uploadedFiles: payload.uploadedFiles,
+      optionalDocuments: payload.optionalDocuments,
+      sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
+      sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+      agreementAcceptance: payload.agreementAcceptance,
+      emailVerified: payload.emailVerified,
+    });
+    const updatedAccount = updateDemoSellerVerificationStatus(account.id, submission.status);
+    let draftWarning = "";
+    try {
+      sellerService.clearDraft();
+    } catch (error) {
+      draftWarning = error instanceof Error ? `The saved draft could not be cleared: ${error.message}` : "The saved draft could not be cleared.";
+    }
+    onAuthenticated({ ...updatedAccount, selectedProductTypes: payload.selectedProductTypes, draftWarning });
+    navigate("/seller/verification");
+    return { message: "Demo submission received. Documents are pending review; files are not uploaded or stored." };
+  }
+
+  return (
+    <main className={`auth-page${register && role === "seller" ? " auth-page-seller-registration" : ""}`}>
+      <section className="auth-panel">
+        <Logo />
+        <span className="eyebrow">{register ? "Join GenBazaar" : "Your GenBazaar account"}</span>
+        <h2>{register ? role === "seller" ? "Create your seller account" : "Create your account" : roleInfo.title}</h2>
+        <p>{register ? "Choose how you would like to get started." : roleInfo.subtitle}</p>
+        {location.state?.message && <p className="cart-login-message" role="status">{location.state.message}</p>}
+        <p className="demo-auth-warning">{role === "admin"
+          ? developmentAdminLogin
+            ? "Temporary mock Super Admin authentication is enabled on localhost development only. This is not production authentication."
+            : "Admin access requires a provisioned account. This browser-only demo is not production authentication."
+          : "Demo authentication: accounts stay in this browser only. Do not use a real password. This is not secure for production."}</p>
+        <div className="role-picker" aria-label="Choose account type">
+          {Object.entries(roleNames).filter(([key]) => key !== "admin").map(([key, label]) => (
+            <Link key={key} className={role === key ? "selected" : ""} to={`/${register ? "register" : "login"}/${key}`} state={location.state} aria-current={role === key ? "page" : undefined}>
+              <span>{label}</span><small>{key === "customer" ? "Shop local" : "Manage a store"}</small>
+            </Link>
+          ))}
+        </div>
+        {register && role === "seller" ? (
+          <>
+            {sellerDraftError && <p className="auth-feedback" role="alert">{sellerDraftError}</p>}
+            <SellerVerificationForm initialDraft={sellerDraft} submitLabel="Create seller account and submit" onSubmit={submitSellerRegistration}>
+            <label>Full name<input name="name" required autoComplete="name" placeholder="Your name" defaultValue={sellerDraft?.account?.name || ""} /></label>
+            <label>Email address<input name="email" required type="email" autoComplete="email" placeholder="you@example.com" defaultValue={sellerDraft?.account?.email || ""} /></label>
+            <label>Business or shop name<input name="businessName" required autoComplete="organization" placeholder="Your business name" defaultValue={sellerDraft?.account?.businessName || ""} /></label>
+            <div className="auth-phone-field">
+              <label htmlFor="seller-register-phone">Mobile number</label>
+              <div className="auth-phone-input"><span aria-hidden="true">+91</span><input id="seller-register-phone" name="phoneNumber" required type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10} defaultValue={(sellerDraft?.account?.phoneNumber || "").replace(/^\+91/, "")} placeholder="10-digit mobile number" aria-describedby="seller-register-phone-hint" /></div>
+              <small id="seller-register-phone-hint">Indian mobile number; no mobile OTP is required.</small>
+            </div>
+            <div className="auth-password-field">
+              <label htmlFor="seller-register-password">Password</label>
+              <div className="auth-password-input"><input id="seller-register-password" name="password" required minLength={8} type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" /><PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+            </div>
+            </SellerVerificationForm>
+          </>
+        ) : register && role === "customer" ? (
+          <CustomerRegistrationForm onSubmit={async ({ name, email, password, phoneNumber }) => {
+            const account = await registerDemoUser({
+              name,
+              email,
+              password,
+              phoneNumber,
+              emailVerified: true,
+              role: "customer",
+            });
+            onAuthenticated(account);
+            navigate(returnTo || "/account");
+          }} />
+        ) : (
+          <form onSubmit={async (event) => {
+            event.preventDefault();
+            setFeedback("");
+            setSubmitting(true);
+            try {
+              const formData = new FormData(event.currentTarget);
+              const account = register
+                ? await registerDemoUser({
+                  name: String(formData.get("name") || ""),
+                  email: String(formData.get("email") || ""),
+                  password: String(formData.get("password") || ""),
+                  role,
+                })
+                : await signInDemoUser({
+                  email: String(formData.get("email") || ""),
+                  password: String(formData.get("password") || ""),
+                  role,
+                });
+              onAuthenticated(account);
+              navigate(role === "customer" ? returnTo || "/account" : `/${role}`);
+            } catch (error) {
+              setFeedback(error instanceof Error ? error.message : "Could not complete the account request.");
+            } finally {
+              setSubmitting(false);
+            }
+          }}>
+            {register && <label>Full name<input name="name" required autoComplete="name" placeholder="Your name" /></label>}
+            <label>Email address<input name="email" required type="email" autoComplete="email" placeholder="you@example.com" /></label>
+            <div className="auth-password-field">
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth-password-input"><input id="auth-password" name="password" required minLength={8} type={showPassword ? "text" : "password"} autoComplete={register ? "new-password" : "current-password"} placeholder={register ? "At least 8 characters" : "Enter your password"} /><PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+            </div>
+            {!register && <div className="auth-extra"><Link to="/forgot-password">Forgot password?</Link></div>}
+            <button className="button primary wide" type="submit" disabled={submitting}>{submitting ? "Please wait…" : register ? "Create account" : `Sign in as ${roleNames[role].toLowerCase()}`}</button>
+            {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
+          </form>
+        )}
+        {role !== "customer" && <Link className="auth-preview-link" to={`/${role}`}><span>Just looking around?</span><b>Preview {role} workspace without signing in <Icon name="arrow" size={16} /></b></Link>}
+        {role === "admin"
+          ? <div className="auth-switch">Admin accounts are invitation-only. Contact a Super Admin.</div>
+          : <div className="auth-switch">{register ? "Already have an account?" : "New to GenBazaar?"} <Link to={`/${register ? "login" : "register"}/${role}`} state={location.state}>{register ? "Sign in" : "Create an account"}</Link></div>}
+        <Link className="back-market" to="/">← Back to marketplace</Link>
+      </section>
+    </main>
+  );
+}
+
+function CustomerRegistrationForm({ onSubmit }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phoneDigits, setPhoneDigits] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const passwordError = password && password.length < 8 ? "Use at least 8 characters." : "";
+  const confirmPasswordError = confirmPassword && password !== confirmPassword ? "Passwords do not match." : "";
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
+
+  async function submit(event) {
+    event.preventDefault();
+    setFeedback("");
+    if (password.length < 8) {
+      setFeedback("Password must contain at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFeedback("Password and confirm password must match.");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
+      setFeedback("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    if (!emailIsVerified) {
+      setFeedback("Verify your email address with an OTP before creating your account.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmit({ name, email: normalizedEmail, password, phoneNumber: `+91${phoneDigits}` });
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not create your customer account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <label htmlFor="customer-register-name">Full name<input id="customer-register-name" name="name" required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your full name" /></label>
+      <label htmlFor="customer-register-email">Email address<input id="customer-register-email" name="email" required type="email" autoComplete="email" value={email} onChange={(event) => {
+        const nextEmail = event.target.value;
+        setEmail(nextEmail);
+        if (nextEmail.trim().toLowerCase() !== verifiedEmail) setVerifiedEmail("");
+      }} placeholder="you@example.com" /></label>
+      <div className="auth-phone-field">
+        <label htmlFor="customer-register-phone">Mobile number</label>
+        <div className="auth-phone-input"><span aria-hidden="true">+91</span><input id="customer-register-phone" name="phoneNumber" required type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10} value={phoneDigits} onChange={(event) => setPhoneDigits(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" aria-describedby="customer-register-phone-hint" /></div>
+        <small id="customer-register-phone-hint">Indian mobile number. No mobile OTP is required.</small>
+      </div>
+      <div className="auth-password-field">
+        <label htmlFor="customer-register-password">Password</label>
+        <div className="auth-password-input"><input id="customer-register-password" name="password" required minLength={8} autoComplete="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /><PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+        {passwordError && <small className="auth-inline-error" role="alert">{passwordError}</small>}
+      </div>
+      <div className="auth-password-field">
+        <label htmlFor="customer-register-confirm-password">Confirm password</label>
+        <div className="auth-password-input"><input id="customer-register-confirm-password" name="confirmPassword" required minLength={8} autoComplete="new-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" aria-invalid={Boolean(confirmPasswordError)} aria-describedby={confirmPasswordError ? "customer-confirm-error" : undefined} /><PasswordVisibilityToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+        {confirmPasswordError && <small id="customer-confirm-error" className="auth-inline-error" role="alert">{confirmPasswordError}</small>}
+      </div>
+      <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />
+      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating account…" : "Create customer account"}</button>
+      {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
+      <p className="auth-privacy-note">Your customer details stay private in this local demo. Email delivery and account security require backend integration.</p>
+    </form>
+  );
+}
+
+function ForgotPasswordPage() {
+  const [submitted, setSubmitted] = useState(false);
+  return (
+    <main className="forgot-page">
+      <section className="auth-panel">
+        <Logo />
+        <span className="eyebrow">Account support</span>
+        <h2>Reset your password</h2>
+        <p>Enter your email address and we’ll help you get back into your account.</p>
+        {submitted ? (
+          <p className="auth-feedback" role="status">Password reset is not connected to an authentication service yet.</p>
+        ) : (
+          <form onSubmit={(event) => { event.preventDefault(); setSubmitted(true); }}>
+            <label>Email address<input required type="email" autoComplete="email" placeholder="you@example.com" /></label>
+            <button className="button primary wide" type="submit">Continue</button>
+          </form>
+        )}
+        <Link className="back-market" to="/login/customer">← Back to sign in</Link>
+      </section>
+    </main>
+  );
+}
+
+function AddressBookSection({ user, onUserUpdated }) {
+  const [addresses, setAddresses] = useState(user?.addresses || []);
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [addressFeedback, setAddressFeedback] = useState("");
+  const [addressError, setAddressError] = useState("");
+
+  useEffect(() => {
+    setAddresses(user?.addresses || []);
+  }, [user?.addresses]);
+
+  function persistAddresses(nextAddresses) {
+    try {
+      const updated = updateDemoCustomerProfile(user.id, { addresses: nextAddresses });
+      setAddresses(updated.addresses);
+      onUserUpdated(updated);
+      setEditingAddress(null);
+      setAddressError("");
+      setAddressFeedback("Delivery addresses saved.");
+    } catch (error) {
+      setAddressError(error instanceof Error ? error.message : "Could not save delivery addresses.");
+    }
+  }
+
+  function saveAddress(event) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const address = {
+      id: editingAddress?.id || crypto.randomUUID(),
+      house: String(formData.get("house") || "").trim(),
+      street: String(formData.get("street") || "").trim(),
+      landmark: String(formData.get("landmark") || "").trim(),
+      city: String(formData.get("city") || "").trim(),
+      state: String(formData.get("state") || "").trim(),
+      pinCode: String(formData.get("pinCode") || "").trim(),
+    };
+    const nextAddresses = editingAddress
+      ? addresses.map((item) => item.id === editingAddress.id ? address : item)
+      : [...addresses, address];
+    persistAddresses(nextAddresses);
+  }
+
+  return (
+    <section className="panel account-addresses" id="addresses">
+      <h2>Delivery addresses</h2>
+      {addressError && <p className="auth-feedback" role="alert">{addressError}</p>}
+      {addressFeedback && <p className="auth-otp-success" role="status">{addressFeedback}</p>}
+      {addresses.length === 0 ? <p className="address-empty">No delivery addresses saved yet.</p> : (
+        <ul className="address-list">
+          {addresses.map((address) => (
+            <li className="address-card" key={address.id}>
+              <div><strong>{address.house}</strong><p>{address.street}{address.landmark ? ` · Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
+              <div className="address-actions"><button type="button" className="text-link" onClick={() => setEditingAddress(address)}>Edit</button><button type="button" className="text-link address-delete" onClick={() => persistAddresses(addresses.filter((item) => item.id !== address.id))}>Delete</button></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="address-form" key={editingAddress?.id || "new-address"} onSubmit={saveAddress}>
+        <h3>{editingAddress ? "Edit delivery address" : "Add a delivery address"}</h3>
+        <label htmlFor="address-house">House / Flat number<input id="address-house" name="house" required autoComplete="address-line1" defaultValue={editingAddress?.house || ""} /></label>
+        <label htmlFor="address-street">Street / Area<input id="address-street" name="street" required autoComplete="address-line2" defaultValue={editingAddress?.street || ""} /></label>
+        <label htmlFor="address-landmark">Landmark (optional)<input id="address-landmark" name="landmark" defaultValue={editingAddress?.landmark || ""} /></label>
+        <div className="address-form-grid">
+          <label htmlFor="address-city">City<input id="address-city" name="city" required autoComplete="address-level2" defaultValue={editingAddress?.city || ""} /></label>
+          <label htmlFor="address-state">State<input id="address-state" name="state" required autoComplete="address-level1" defaultValue={editingAddress?.state || ""} /></label>
+        </div>
+        <label htmlFor="address-pin">PIN code<input id="address-pin" name="pinCode" required inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" maxLength={6} defaultValue={editingAddress?.pinCode || ""} /></label>
+        <div className="address-form-actions"><button className="button primary" type="submit">{editingAddress ? "Save address" : "Add address"}</button>{editingAddress && <button className="button secondary" type="button" onClick={() => setEditingAddress(null)}>Cancel</button>}</div>
+      </form>
+    </section>
+  );
+}
+
+function Account({ user, orders = [], onSignOut, onUserUpdated }) {
+  const [name, setName] = useState(user?.name || "");
+  const [email, setEmail] = useState(user?.email || "");
+  const [phoneDigits, setPhoneDigits] = useState((user?.phoneNumber || "").replace(/^\+91/, ""));
+  const [profilePhoto, setProfilePhoto] = useState(user?.profilePhoto || "");
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [profileFeedback, setProfileFeedback] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (user?.role !== "customer") {
+    return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account</span><h1>Sign in to manage your profile</h1><p>Your profile and delivery addresses are available after signing in.</p><Link className="button primary" to="/login/customer">Customer sign in</Link><Link className="text-link" to="/register/customer">Create customer account</Link></div></main>;
+  }
+
+  function saveProfile(event) {
+    event.preventDefault();
+    setProfileError("");
+    setProfileFeedback("");
+    if (normalizedEmail !== user.email && verifiedEmail !== normalizedEmail) {
+      setProfileError("Verify the new email address before saving it.");
+      return;
+    }
+    try {
+      const updated = updateDemoCustomerProfile(user.id, {
+        name,
+        email: normalizedEmail,
+        phoneNumber: `+91${phoneDigits}`,
+        profilePhoto,
+      });
+      setName(updated.name);
+      setEmail(updated.email);
+      setPhoneDigits(updated.phoneNumber.replace(/^\+91/, ""));
+      setVerifiedEmail("");
+      onUserUpdated(updated);
+      setProfileFeedback("Profile updated.");
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : "Could not update your profile.");
+    }
+  }
+
+  return (
+    <Workspace title="My account" subtitle="Profile, addresses and order history" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
+      <div className="account-grid">
+        <section className="panel account-profile" id="profile">
+          <h2>Profile details</h2>
+          <div className="profile-photo-control">
+            {profilePhoto ? <img src={profilePhoto} alt={`${name || "Customer"} profile`} /> : <span aria-hidden="true">{(name || "C").slice(0, 1).toUpperCase()}</span>}
+            <label htmlFor="customer-profile-photo">Profile photo <small>Optional · JPG, PNG or WebP up to 2 MB</small></label>
+            <input id="customer-profile-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+              const file = event.target.files?.[0];
+              setPhotoError("");
+              if (!file) return;
+              if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                setPhotoError("Choose a JPG, PNG or WebP image smaller than 2 MB.");
+                event.target.value = "";
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = () => setProfilePhoto(String(reader.result || ""));
+              reader.onerror = () => setPhotoError("Could not read the selected profile photo.");
+              reader.readAsDataURL(file);
+              event.target.value = "";
+            }} />
+            {profilePhoto && <button type="button" className="text-link" onClick={() => setProfilePhoto("")}>Delete photo</button>}
+          </div>
+          {photoError && <p className="auth-feedback" role="alert">{photoError}</p>}
+          <form onSubmit={saveProfile}>
+            <label htmlFor="customer-profile-name">Full name<input id="customer-profile-name" name="name" required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
+            <label htmlFor="customer-profile-email">Email address<input id="customer-profile-email" name="email" required type="email" autoComplete="email" value={email} onChange={(event) => {
+              const nextEmail = event.target.value;
+              setEmail(nextEmail);
+              if (nextEmail.trim().toLowerCase() !== verifiedEmail) setVerifiedEmail("");
+            }} /></label>
+            {normalizedEmail !== user.email && <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />}
+            <div className="auth-phone-field">
+              <label htmlFor="customer-profile-phone">Mobile number</label>
+              <div className="auth-phone-input"><span aria-hidden="true">+91</span><input id="customer-profile-phone" name="phoneNumber" required type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10} value={phoneDigits} onChange={(event) => setPhoneDigits(event.target.value.replace(/\D/g, "").slice(0, 10))} /></div>
+            </div>
+            <button className="button primary" type="submit">Save profile</button>
+          </form>
+          {profileError && <p className="auth-feedback" role="alert">{profileError}</p>}
+          {profileFeedback && <p className="auth-otp-success" role="status">{profileFeedback}</p>}
+          <button className="button secondary" onClick={onSignOut}>Sign out</button>
+        </section>
+        <AddressBookSection user={user} onUserUpdated={onUserUpdated} />
+        <section className="panel" id="orders"><h2>Recent orders</h2>{orders.filter((order) => order.customerId === user.id).length
+          ? <div className="account-recent-orders">{orders.filter((order) => order.customerId === user.id).slice(0, 2).map((order) => <article key={order.id}><div><b>{order.orderNumber}</b><span>{new Date(order.placedAt).toLocaleDateString("en-IN")}</span></div><OrderBreakdown summary={order.summary} /></article>)}<Link className="text-link" to="/orders">View all orders</Link></div>
+          : <div className="empty-state compact"><p>No orders are available for this account.</p></div>}</section>
+        <section className="panel" id="reviews"><h2>My reviews</h2><div className="empty-state compact"><p>No reviews are available for this account.</p></div></section>
+      </div>
+    </Workspace>
+  );
+}
+
+function Workspace({ title, subtitle, role, nav, children, user, onSignOut }) {
+  const activeUser = user?.role === role ? user : null;
+  return (
+    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Link className="workspace-brand" to="/">← Marketplace</Link><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
+  );
+}
+
+function SellerDashboard({ user, onSignOut }) {
+  const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
+  const metrics = [["Products","—"],["Active products","—"],["Orders","—"],["Pending","—"]];
+  return <Workspace title="Good morning" subtitle="Manage your local business" role="seller" nav={nav} user={user} onSignOut={onSignOut}><div className="stat-grid">{metrics.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Available after data is connected</small></article>)}</div><div className="workspace-grid"><section className="panel"><h2>Recent orders</h2><div className="empty-state compact"><p>No orders yet.</p></div></section><section className="panel"><h2>Store readiness</h2><div className="progress"><span style={{width:"25%"}} /></div><p>Complete your business profile and verification to prepare your store.</p><Link className="text-link" to="/seller/profile">Continue setup <Icon name="arrow" /></Link></section></div></Workspace>;
+}
+
+function SellerPage({ view, user, onSignOut }) {
+  const titles = { profile:["Business profile","Keep store information accurate"], verification:["Seller verification","Review or submit verification information"], products:["Product management","Create and manage your catalogue"], inventory:["Inventory","Track available stock"], orders:["Orders","Manage received orders"], subscription:["Subscription","Review the available subscription status"] };
+  const [title, subtitle] = titles[view] || ["Seller portal","Manage your business"];
+  const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
+  const content = view === "products"
+    ? <SellerProductManagement user={user} />
+    : view === "verification"
+      ? <SellerVerificationStatusPage user={user} />
+      : <section className="panel"><h2>{title}</h2><div className="empty-state compact"><p>Backend data is required to manage this section.</p></div></section>;
+  return <Workspace title={title} subtitle={subtitle} role="seller" nav={nav} user={user} onSignOut={onSignOut}>{content}</Workspace>;
+}
+
+function useSellerSubmissions() {
+  return useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
+}
+
+function VerificationStatusBadge({ status }) {
+  const label = VERIFICATION_STATUSES[status] || VERIFICATION_STATUSES.not_submitted;
+  const tone = status === "approved" ? "approved" : status === "rejected" ? "rejected" : status === "changes_requested" ? "changes" : "pending";
+  return <Badge tone={tone}>{status === "approved" ? `${label} (demo)` : label}</Badge>;
+}
+
+function SellerVerificationStatusPage({ user }) {
+  const submissions = useSellerSubmissions();
+  const [showResubmission, setShowResubmission] = useState(false);
+  const submission = submissions.find((item) => item.sellerId === user?.id);
+  const status = submission?.status || user?.verificationStatus || "not_submitted";
+
+  if (user?.role !== "seller") {
+    return <section className="panel"><h2>Seller verification</h2><p>Sign in as a seller to view or submit your verification documents.</p><Link className="button primary" to="/login/seller">Seller sign in</Link></section>;
+  }
+
+  async function submitResubmission(payload) {
+    const updated = await sellerService.submitVerification({
+      sellerId: user.id,
+      sellerName: user.name,
+      businessName: payload.account.businessName || user.businessName || user.name,
+      phoneNumber: payload.account.phoneNumber || user.phoneNumber || "",
+      email: user.email,
+      sellerType: payload.sellerType,
+      selectedProductTypes: payload.selectedProductTypes,
+      conditionalIds: payload.conditionalIds,
+      uploadedFiles: payload.uploadedFiles,
+      optionalDocuments: payload.optionalDocuments,
+      sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
+      sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+      agreementAcceptance: payload.agreementAcceptance,
+      email: payload.email,
+      emailVerified: payload.emailVerified,
+    });
+    updateDemoSellerVerificationStatus(user.id, updated.status, updated.reviewReason, {
+      sellerType: updated.sellerType,
+      selectedProductTypes: updated.selectedProductTypes,
+      sellerAgreementAcceptance: updated.agreementAcceptance,
+    });
+    return { message: "Demo submission received. Files are not uploaded or stored." };
+  }
+
+  return (
+    <div className="seller-verification-page">
+      <section className="panel verification">
+        <div className="panel-head"><h2>Verification status</h2><VerificationStatusBadge status={status} /></div>
+        <p>Seller profile: {SELLER_TYPES[submission?.sellerType || user.sellerType]?.label || "Seller"}.</p>
+        <p className="demo-notice">Demo: files are not uploaded or stored. Status and any admin decision are simulated; no documents have been verified.</p>
+        {user.draftWarning && <p className="seller-form-error" role="alert">{user.draftWarning}</p>}
+        {(submission?.reviewReason || user.verificationReason) && (
+          <div className="review-reason" role="status">
+            <strong>{status === "rejected" ? "Admin rejection reason" : "Admin requested changes"}</strong>
+            <p>{submission?.reviewReason || user.verificationReason}</p>
+          </div>
+        )}
+        {status === "pending" && <p>Your demo submission is pending review. You can return here if changes are requested.</p>}
+        {status === "approved" && <p>The demo review status is approved. This does not mean any document was actually verified.</p>}
+        {status === "approved" && (
+          <Button variant="secondary" onClick={() => setShowResubmission(true)}>Update verification details</Button>
+        )}
+      </section>
+      {status !== "pending" && (status !== "approved" || showResubmission) && (
+        <SellerVerificationForm
+          key={submission?.id || user.id}
+          initialSubmission={submission || {
+            email: user.email,
+            emailVerified: false,
+            sellerType: user.sellerType,
+            selectedProductTypes: user.selectedProductTypes || [],
+            conditionalIds: [],
+            documents: [],
+          }}
+          submitLabel={status === "not_submitted" ? "Submit for verification" : "Resubmit documents"}
+          onSubmit={submitResubmission}
+        />
+      )}
+      {status === "pending" && (!submission || submission.documents.length === 0) && <p className="panel">This demo keeps submission metadata only for the current browser session.</p>}
+    </div>
+  );
+}
+
+function AdminSellerVerification({ user }) {
+  const submissions = useSellerSubmissions();
+  const [selectedId, setSelectedId] = useState("");
+  const [reviewAction, setReviewAction] = useState("");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const selected = submissions.find((submission) => submission.id === selectedId);
+
+  if (user?.role !== "admin") {
+    return <section className="panel"><h2>Seller verification</h2><p>This tool is available to authorized marketplace staff.</p></section>;
+  }
+
+  async function confirmReview(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const updated = await sellerService.reviewSubmission(selected.id, reviewAction, reason);
+      updateDemoSellerVerificationStatus(updated.sellerId, updated.status, updated.reviewReason);
+      setReviewAction("");
+      setReason("");
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : "Could not update the demo review status.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel table-panel">
+      <div className="demo-notice" role="note">Demo review only: uploaded files are not available here. File names/metadata are temporary; never approve real sellers using this mock screen. Frontend route guards are UX only; the backend must enforce permissions.</div>
+      <h2>Seller verification submissions</h2>
+      {submissions.length === 0 ? (
+        <div className="empty-state compact"><p>No demo submissions are available in this browser session.</p></div>
+      ) : (
+        <div className="responsive-table">
+          <table>
+            <thead><tr><th>Seller</th><th>Profile</th><th>Product types</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {submissions.map((submission) => (
+                <tr key={submission.id}>
+                  <td>{submission.sellerName}<small>{submission.email}</small></td>
+                  <td>{SELLER_TYPES[submission.sellerType]?.label || "Seller"}</td>
+                  <td>{submission.selectedProductTypes.map((id) => PRODUCT_TYPES[id]?.label || id).join(", ")}</td>
+                  <td><VerificationStatusBadge status={submission.status} /></td>
+                  <td><Button variant="secondary" onClick={() => setSelectedId(submission.id)}>View details</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <UiDrawer open={Boolean(selected)} onClose={() => setSelectedId("")} title="Seller submission details">
+        {selected && (
+          <div className="verification-drawer-content">
+            <p><strong>{selected.sellerName}</strong><br />{selected.email}</p>
+            <p>Seller type: {SELLER_TYPES[selected.sellerType]?.label || "Seller"}</p>
+            <p>Selected product types: {selected.selectedProductTypes.map((id) => PRODUCT_TYPES[id]?.label || id).join(", ") || "None listed"}</p>
+            <VerificationStatusBadge status={selected.status} />
+            <p className="demo-notice">This is mock metadata only. File contents are not uploaded, stored or available for verification.</p>
+            {selected.reviewReason && <div className="review-reason"><strong>Latest admin reason</strong><p>{selected.reviewReason}</p></div>}
+            <h3>Documents</h3>
+            {selected.documents.length === 0 ? <p>No document metadata is available.</p> : (
+              <ul className="verification-document-list">
+                {selected.documents.map((document) => (
+                  <li key={document.id}>
+                    <strong>{document.label}</strong>
+                    <VerificationStatusBadge status={document.status === "approved" ? "approved" : "pending"} />
+                    {document.files.length > 0
+                      ? <small>{document.files.map((file) => `${file.name} (${Math.ceil(file.size / 1024)} KB)`).join(", ")}</small>
+                      : <small>No uploaded file in this demo.</small>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {selected.status !== "approved" && (
+              <div className="admin-review-actions">
+                <Button onClick={() => { setReviewAction("approved"); setReason(""); setError(""); }}>Approve (demo)</Button>
+                <Button variant="secondary" onClick={() => { setReviewAction("rejected"); setReason(""); setError(""); }}>Reject</Button>
+                <Button variant="secondary" onClick={() => { setReviewAction("changes_requested"); setReason(""); setError(""); }}>Request changes</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </UiDrawer>
+      <Modal
+        open={Boolean(reviewAction)}
+        onClose={() => { setReviewAction(""); setError(""); }}
+        title={reviewAction === "approved" ? "Confirm demo approval" : reviewAction === "rejected" ? "Confirm rejection" : "Request changes"}
+      >
+        <form className="admin-review-form" onSubmit={confirmReview}>
+          <p>Confirm this demo-only review action. It does not verify or store any document.</p>
+          {reviewAction !== "approved" && (
+            <label htmlFor="review-reason">Reason (required)<textarea id="review-reason" value={reason} onChange={(event) => setReason(event.target.value)} required rows={4} /></label>
+          )}
+          {error && <p className="seller-form-error" role="alert">{error}</p>}
+          <div className="admin-review-actions">
+            <Button type="submit" disabled={saving || (reviewAction !== "approved" && !reason.trim())}>{saving ? "Saving…" : "Confirm"}</Button>
+            <Button variant="secondary" onClick={() => setReviewAction("")}>Cancel</Button>
+          </div>
+        </form>
+      </Modal>
+    </section>
+  );
+}
+
+function AdminCategoryManagement({ user }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  if (user?.role !== "admin") {
+    return <section className="panel"><h2>Manage Categories</h2><p>This tool is available to authorized marketplace staff.</p></section>;
+  }
+  return (
+    <section className="panel table-panel">
+      <div className="demo-notice" role="note">Category changes are demo-only and apply in this browser session.</div>
+      <h2>Manage Categories</h2>
+      <div className="responsive-table">
+        <table>
+          <thead><tr><th>Category</th><th>Requires FSSAI</th></tr></thead>
+          <tbody>
+            {marketplace.categories.map((category) => (
+              <tr key={category.id}>
+                <td>{category.name}</td>
+                <td>
+                  <label className="seller-choice">
+                    <input
+                      type="checkbox"
+                      checked={category.requiresFssai}
+                      onChange={(event) => marketplace.setCategories((current) => current.map((item) => item.id === category.id ? { ...item, requiresFssai: event.target.checked } : item))}
+                    />
+                    <span>Requires FSSAI</span>
+                  </label>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function AdminProductModeration({ user }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  useSellerSubmissions();
+  if (user?.role !== "admin") {
+    return <section className="panel"><h2>Product moderation</h2><p>This tool is available to authorized marketplace staff.</p></section>;
+  }
+  return (
+    <section className="panel table-panel">
+      <h2>Product moderation</h2>
+      {marketplace.sellerProducts.length === 0 ? (
+        <div className="empty-state compact"><p>No seller products are waiting for moderation.</p></div>
+      ) : (
+        <div className="responsive-table">
+          <table>
+            <thead><tr><th>Product</th><th>Seller</th><th>Category</th><th>FSSAI on file</th><th>Status</th></tr></thead>
+            <tbody>
+              {marketplace.sellerProducts.map((product) => {
+                const category = marketplace.categories.find((item) => item.id === product.categoryId);
+                const submission = sellerService.getSubmissionBySellerId(product.sellerId);
+                const fssai = submission?.documents.find((document) => document.id === FSSAI_DOCUMENT_ID);
+                const fssaiLabel = !category?.requiresFssai
+                  ? "Not required"
+                  : fssai?.status === "approved"
+                    ? "Approved (demo)"
+                    : fssai?.files.length
+                      ? "On file — pending"
+                      : "Not on file";
+                return <tr key={product.id}><td>{product.name}</td><td>{product.sellerName}</td><td>{category?.name || "Category unavailable"}</td><td>{fssaiLabel}</td><td><Badge tone="pending">{product.status}</Badge></td></tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SellerProductManagement({ user }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [productMessage, setProductMessage] = useState("");
+  const [productError, setProductError] = useState("");
+  const productsForSeller = marketplace.sellerProducts.filter((product) => product.sellerId === user?.id);
+  const ownsSellerAccount = user?.role === "seller";
+
+  function saveProduct(event) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("productName") || "").trim();
+    const description = String(formData.get("productDescription") || "").trim();
+    const categoryId = String(formData.get("productCategory") || "");
+    const category = marketplace.categories.find((item) => item.id === categoryId);
+    if (!category) {
+      setProductError("Choose a valid category.");
+      return;
+    }
+    const hasApprovedFssai = sellerService.hasApprovedDocument(user.id, FSSAI_DOCUMENT_ID);
+    const missingFssai = category.requiresFssai && !hasApprovedFssai;
+    const product = {
+      id: editingProduct?.id || crypto.randomUUID(),
+      sellerId: user.id,
+      sellerName: user.name,
+      name,
+      description,
+      categoryId,
+      status: missingFssai ? "Pending" : "Pending moderation",
+    };
+    marketplace.setSellerProducts((current) => editingProduct
+      ? current.map((item) => item.id === editingProduct.id ? product : item)
+      : [...current, product]);
+    setProductMessage(missingFssai ? "Upload your FSSAI to publish food products." : "Product saved and queued for moderation.");
+    setProductError("");
+    setEditingProduct(null);
+    setSelectedCategoryId("");
+  }
+
+  if (!ownsSellerAccount) {
+    return <section className="panel"><h2>Your products</h2><p>Sign in as a seller to create or edit products.</p><Link className="button primary" to="/login/seller">Seller sign in</Link></section>;
+  }
+
+  return (
+    <section className="panel table-panel">
+      <div className="panel-head"><h2>Your products</h2><Button onClick={() => { setProductError(""); setSelectedCategoryId(""); setEditingProduct({}); }}>Add product</Button></div>
+      {productMessage && <p className="seller-form-success" role="status">{productMessage}</p>}
+      {productError && <p className="seller-form-error" role="alert">{productError}</p>}
+      {productsForSeller.length === 0 ? (
+        <div className="empty-state compact"><p>No products have been added.</p></div>
+      ) : (
+        <div className="responsive-table">
+          <table>
+            <thead><tr><th>Product</th><th>Category</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {productsForSeller.map((product) => (
+                <tr key={product.id}>
+                  <td>{product.name}</td>
+                  <td>{marketplace.categories.find((item) => item.id === product.categoryId)?.name}</td>
+                  <td><Badge tone="pending">{product.status}</Badge></td>
+                  <td><Button variant="secondary" onClick={() => { setProductError(""); setSelectedCategoryId(product.categoryId); setEditingProduct(product); }}>Edit</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Modal open={Boolean(editingProduct)} onClose={() => setEditingProduct(null)} title={editingProduct?.id ? "Edit product" : "Create product"}>
+        {editingProduct && (
+          <form className="seller-product-form" onSubmit={saveProduct}>
+            <Input id="product-name" name="productName" label="Product name" defaultValue={editingProduct.name || ""} required />
+            <label className="ui-field" htmlFor="product-description">Description<textarea id="product-description" name="productDescription" defaultValue={editingProduct.description || ""} rows={4} required /></label>
+            <Select
+              id="product-category"
+              name="productCategory"
+              label="Category"
+              required
+              value={selectedCategoryId}
+              onChange={(event) => setSelectedCategoryId(event.target.value)}
+              options={[
+                { value: "", label: "Choose a category" },
+                ...marketplace.categories.map((category) => ({ value: category.id, label: `${category.name}${category.requiresFssai ? " — Requires FSSAI" : ""}` })),
+              ]}
+            />
+            {marketplace.categories.find((category) => category.id === selectedCategoryId)?.requiresFssai && !sellerService.hasApprovedDocument(user.id, FSSAI_DOCUMENT_ID) && (
+              <p className="seller-form-error" role="alert">Upload your FSSAI to publish food products.</p>
+            )}
+            <Button type="submit">{editingProduct.id ? "Save changes" : "Save product"}</Button>
+          </form>
+        )}
+      </Modal>
+    </section>
+  );
+}
+
+function AdminDashboard({ user, onSignOut }) {
+  const nav = [["Overview","/admin"],["Users","/admin/users"],["Sellers","/admin/sellers"],["Verification","/admin/verification"],["Products","/admin/products"],["Categories","/admin/categories"],["Orders","/admin/orders"],["Complaints","/admin/complaints"],["Subscriptions","/admin/subscriptions"]];
+  const metrics = [["Customers","—"],["Sellers","—"],["Pending verification","—"],["Open complaints","—"]];
+  return <Workspace title="Marketplace overview" subtitle="Operational summary" role="admin" nav={nav} user={user} onSignOut={onSignOut}><div className="stat-grid">{metrics.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Awaiting marketplace data</small></article>)}</div><section className="panel"><h2>Marketplace activity</h2><div className="empty-table">No activity is available.</div></section></Workspace>;
+}
+
+function AdminPage({ view, user, onSignOut }) {
+  const names = { users:"User management", sellers:"Seller management", verification:"Seller verification", products:"Product moderation", categories:"Category management", orders:"Order management", complaints:"Complaint management", subscriptions:"Subscription management" };
+  const title = names[view] || "Admin management";
+  const nav = [["Overview","/admin"],["Users","/admin/users"],["Sellers","/admin/sellers"],["Verification","/admin/verification"],["Products","/admin/products"],["Categories","/admin/categories"],["Orders","/admin/orders"],["Complaints","/admin/complaints"],["Subscriptions","/admin/subscriptions"]];
+  const content = view === "verification"
+    ? <AdminSellerVerification user={user} />
+    : view === "categories"
+      ? <AdminCategoryManagement user={user} />
+      : view === "products"
+        ? <AdminProductModeration user={user} />
+        : <section className="panel table-panel"><div className="panel-head"><h2>{title}</h2><Button variant="secondary">Refresh</Button></div><div className="table-toolbar"><input placeholder="Search records" aria-label="Search records" /><select aria-label="Status filter"><option>All statuses</option></select></div><div className="empty-table">No records available.</div></section>;
+  return <Workspace title={title} subtitle="Marketplace operations" role="admin" nav={nav} user={user} onSignOut={onSignOut}>{content}</Workspace>;
+}
+
+function NotFound() {
+  return <main className="inner-page"><div className="empty-state"><span className="eyebrow">404</span><h1>Page not found</h1><p>The page you requested is not available.</p><Link className="button primary" to="/">Return home</Link></div></main>;
+}
+
+function PolicyPlaceholder({ title }) {
+  return <main className="inner-page"><div className="empty-state"><span className="eyebrow">GenBazaar demo</span><h1>{title}</h1><p>Policy content is not configured in this local demo yet.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
+}
+
+function readPersistentArray(key, label) {
+  try {
+    const stored = localStorage.getItem(key);
+    if (!stored) return { items: [], error: "", readFailed: false };
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) throw new Error("Stored data is not a list.");
+    return { items: parsed, error: "", readFailed: false };
+  } catch (error) {
+    return { items: [], error: `Could not restore ${label}: ${error.message}`, readFailed: true };
+  }
+}
+
+function usePersistentArray(key, label) {
+  const [state, setState] = useState(() => readPersistentArray(key, label));
+  useEffect(() => {
+    if (state.readFailed) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(state.items));
+    } catch (error) {
+      setState((current) => ({ ...current, error: `Could not save ${label}: ${error.message}` }));
+    }
+  }, [key, label, state.items, state.readFailed]);
+
+  function updateItems(updater) {
+    setState((current) => ({
+      items: typeof updater === "function" ? updater(current.items) : updater,
+      error: "",
+      readFailed: false,
+    }));
+  }
+  return [state.items, updateItems, state.error];
+}
+
+export default function App() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cart, setCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
+  const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
+  const [orders, setOrders, ordersStorageError] = usePersistentArray(ORDER_HISTORY_STORAGE_KEY, "order history");
+  const [couponCode, setCouponCode] = useState("");
+  const [wishlistEntries, setWishlistEntries, wishlistStorageError] = usePersistentArray(WISHLIST_STORAGE_KEY, "your wishlist");
+  const wishlist = wishlistEntries.map((entry) => entry.id);
+  const [actionToast, setActionToast] = useState("");
+  const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
+  const [deliveryPickerRequest, setDeliveryPickerRequest] = useState(0);
+  const [managedCategories, setManagedCategories] = useState(categories);
+  const [sellerProducts, setSellerProducts] = useState([]);
+  const actionToastTimer = useRef(null);
+  const [authState, setAuthState] = useState(() => {
+    try {
+      return { user: getDemoSession(), error: "" };
+    } catch (error) {
+      return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
+    }
+  });
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
+
+  function showActionToast(message) {
+    window.clearTimeout(actionToastTimer.current);
+    setActionToast(message);
+    actionToastTimer.current = window.setTimeout(() => setActionToast(""), 2600);
+  }
+
+  function persistDeliveryLocation(deliveryLocation) {
+    const savedLocation = { city: deliveryLocation.city.trim(), pinCode: deliveryLocation.pinCode };
+    try {
+      localStorage.setItem(DELIVERY_LOCATION_STORAGE_KEY, JSON.stringify(savedLocation));
+    } catch (error) {
+      return `Could not save your delivery location: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    setDeliveryState({ location: savedLocation, error: "" });
+    return "";
+  }
+
+  function requestDeliveryPicker() {
+    setDeliveryPickerRequest((request) => request + 1);
+  }
+
+  useEffect(() => {
+    function magnetButtons(event) {
+      if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const button = event.target instanceof Element ? event.target.closest(".button:not(:disabled)") : null;
+      if (!button) return;
+      const bounds = button.getBoundingClientRect();
+      const x = (event.clientX - bounds.left - bounds.width / 2) * 0.12;
+      const y = (event.clientY - bounds.top - bounds.height / 2) * 0.12;
+      button.style.setProperty("--magnetic-x", `${Math.max(-7, Math.min(7, x))}px`);
+      button.style.setProperty("--magnetic-y", `${Math.max(-5, Math.min(5, y))}px`);
+    }
+
+    function resetMagnet(event) {
+      const button = event.target instanceof Element ? event.target.closest(".button") : null;
+      if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
+      button.style.removeProperty("--magnetic-x");
+      button.style.removeProperty("--magnetic-y");
+    }
+
+    document.addEventListener("pointermove", magnetButtons, { passive: true });
+    document.addEventListener("pointerout", resetMagnet);
+    return () => {
+      document.removeEventListener("pointermove", magnetButtons);
+      document.removeEventListener("pointerout", resetMagnet);
+    };
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+
+  function signOut() {
+    try {
+      clearDemoSession();
+      setAuthState({ user: null, error: "" });
+      navigate("/");
+    } catch (error) {
+      setAuthState((current) => ({ ...current, error: error instanceof Error ? error.message : "Could not sign out." }));
+    }
+  }
+
+  function addToCart(product, quantity = 1, sourceElement) {
+    const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: 10, deliveryDays: 3, returnPolicy: "7-day returns" };
+    const selectedOption = details.options?.defaultValue || "";
+    const newItem = { ...product, ...details, selectedOption, quantity: Math.max(1, quantity), selected: true };
+    setCart((items) => {
+      const existing = items.find((item) => item.id === product.id && (item.selectedOption || "") === selectedOption);
+      const nextQuantity = details.stock > 0 ? Math.min(details.stock, (existing?.quantity || 0) + quantity) : existing?.quantity || 1;
+      return existing
+        ? items.map((item) => item === existing ? { ...item, quantity: nextQuantity, selected: true } : item)
+        : [...items, { ...newItem, quantity: details.stock > 0 ? Math.min(details.stock, Math.max(1, quantity)) : 1 }];
+    });
+    showActionToast(`${product.name} added to cart.`);
+
+    const cartButton = document.querySelector(".cart-btn");
+    if (!sourceElement || !cartButton || typeof sourceElement.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const source = sourceElement.getBoundingClientRect();
+    const target = cartButton.getBoundingClientRect();
+    const flyer = document.createElement("img");
+    flyer.className = "cart-flyer";
+    flyer.src = sourceElement.currentSrc || sourceElement.src;
+    flyer.alt = "";
+    Object.assign(flyer.style, {
+      position: "fixed",
+      left: `${source.left}px`,
+      top: `${source.top}px`,
+      width: `${Math.min(source.width, 96)}px`,
+      height: `${Math.min(source.height, 96)}px`,
+      objectFit: "cover",
+      borderRadius: "8px",
+      boxShadow: "0 10px 28px rgba(18,18,18,.2)",
+      pointerEvents: "none",
+      zIndex: "1000",
+    });
+    document.body.appendChild(flyer);
+    const offsetX = target.left + target.width / 2 - (source.left + source.width / 2);
+    const offsetY = target.top + target.height / 2 - (source.top + source.height / 2);
+    const flight = flyer.animate([
+      { transform: "translate(0, 0) scale(1)", opacity: 1 },
+      { transform: `translate(${offsetX * 0.78}px, ${offsetY * 0.78}px) scale(.38)`, opacity: 0.95, offset: 0.72 },
+      { transform: `translate(${offsetX}px, ${offsetY}px) scale(.12)`, opacity: 0.1 },
+    ], { duration: 720, easing: "cubic-bezier(.2,.7,.25,1)" });
+    flight.onfinish = () => flyer.remove();
+    flight.oncancel = () => flyer.remove();
+  }
+
+  function toggleWishlist(productId) {
+    const product = allProducts.find((item) => item.id === productId);
+    if (!product) return;
+    const isAdding = !wishlistEntries.some((entry) => entry.id === productId);
+    setWishlistEntries((items) => items.some((entry) => entry.id === productId)
+      ? items.filter((entry) => entry.id !== productId)
+      : [...items, createWishlistEntry(product)]);
+    showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+  }
+
+  function ensureWishlisted(productId) {
+    const product = allProducts.find((item) => item.id === productId);
+    if (!product) return;
+    setWishlistEntries((items) => items.some((entry) => entry.id === productId) ? items : [...items, createWishlistEntry(product)]);
+  }
+
+  function placeOrder(order) {
+    setOrders((items) => [order, ...items]);
+    const placedItemKeys = new Set(order.items.map((item) => `${item.id}:${item.selectedOption || ""}`));
+    setCart((items) => items.filter((item) => !placedItemKeys.has(`${item.id}:${item.selectedOption || ""}`)));
+    setCouponCode("");
+    navigate(`/order-confirmation/${order.id}`);
+  }
+
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const wishlistCount = wishlistEntries.length;
+  const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError].filter(Boolean);
+  const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
+  const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
+  const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
+  return (
+    <MarketplaceDemoContext.Provider value={{
+      categories: managedCategories,
+      setCategories: setManagedCategories,
+      sellerProducts,
+      setSellerProducts,
+      deliveryLocation: deliveryState.location,
+      deliveryLocationError: deliveryState.error,
+      persistDeliveryLocation,
+      requestDeliveryPicker,
+    }}>
+    <>
+      {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
+      {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
+      {isAdminRoute ? null : isCheckoutFlowPage
+        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly /></>
+        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} />}
+      {!isAdminRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
+      {!isAdminRoute && <IntroSplash />}
+      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
+      <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
+        <Routes location={location}>
+          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/categories" element={<Categories />} />
+          <Route path="/businesses" element={<Businesses />} />
+          <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/product/:id" element={<ProductDetails onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} ensureWishlisted={ensureWishlisted} onToggleWishlist={toggleWishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} />} />
+          <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/checkout" element={authState.user?.role === "customer"
+            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} />
+            : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
+          <Route path="/order-confirmation/:orderId" element={authState.user?.role === "customer"
+            ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} />
+            : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your order", returnTo: location.pathname }} />} />
+          <Route path="/login" element={<Navigate to="/login/customer" replace />} />
+          <Route path="/login/admin" element={<Navigate to="/admin/login" replace />} />
+          <Route path="/login/:role" element={<AuthPage mode="login" onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/register" element={<Navigate to="/register/customer" replace />} />
+          <Route path="/register/admin" element={<Navigate to="/login/admin" replace />} />
+          <Route path="/register/:role" element={<AuthPage mode="register" onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/terms-of-use" element={<PolicyPlaceholder title="Terms of Use" />} />
+          <Route path="/privacy-policy" element={<PolicyPlaceholder title="Privacy Policy" />} />
+          <Route path="/admin/invite/:token" element={<AdminInviteAcceptance onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/admin/login" element={<AdminLogin user={authState.user} onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/account" element={<Account user={authState.user} orders={orders} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/addresses" element={<SavedAddresses user={authState.user} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/coupons" element={<Coupons user={authState.user} onSignOut={signOut} />} />
+          <Route path="/contact" element={<ContactUs user={authState.user} />} />
+          <Route path="/orders" element={<OrderHistory user={authState.user} orders={orders} onSignOut={signOut} />} />
+          <Route path="/seller" element={<SellerDashboard user={authState.user} onSignOut={signOut} />} />
+          <Route path="/seller/:view" element={<SellerRoute user={authState.user} onSignOut={signOut} />} />
+          <Route path="/admin" element={<AdminPortal user={authState.user} onSignOut={signOut} />} />
+          <Route path="/admin/:view" element={<AdminPortal user={authState.user} onSignOut={signOut} />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </div>
+      {isMarketplacePortal && <Footer />}
+    </>
+    </MarketplaceDemoContext.Provider>
+  );
+}
+
+function SellerRoute({ user, onSignOut }) {
+  const { view } = useParams();
+  return <SellerPage view={view} user={user} onSignOut={onSignOut} />;
+}
+
+function AdminRoute({ user, onSignOut }) {
+  const { view } = useParams();
+  return <AdminPage view={view} user={user} onSignOut={onSignOut} />;
+}
