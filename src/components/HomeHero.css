@@ -39,13 +39,20 @@
 }
 
 .gb-home-hero-logo {
-  display: block;
-  width: clamp(150px, 13vw, 205px);
+  display: flex;
+  width: max-content;
   max-width: 100%;
   height: auto;
+  flex: 0 1 auto;
+  justify-content: center;
+  gap: 2px;
   margin: 0 auto clamp(5px, .55vw, 9px);
   animation: gb-hero-fade-in .65s ease both;
 }
+.gb-home-hero-logo .brand-mark { width: clamp(36px, 4vw, 54px); height: auto; }
+.gb-home-hero-logo .brand-word { margin-left: 2px; font-size: clamp(22px, 2vw, 27px); }
+.gb-home-hero-logo .brand-word b { white-space: nowrap; }
+.gb-home-hero-logo, .gb-home-hero-logo .brand-mark, .gb-home-hero-logo .brand-mark * { animation: none !important; }
 
 .gb-home-hero-tagline {
   margin-bottom: clamp(5px, .55vw, 9px);

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import "./HomeHero.css";
+import Logo from "./Logo";
 
 const categories = [
   { label: "Grocery", category: "Grocery & Essentials", icon: "grocery" },
@@ -25,7 +26,7 @@ export default function HomeHero() {
     <section className="gb-home-hero" aria-labelledby="gb-home-hero-title">
       <div className="gb-home-hero-glow" aria-hidden="true" />
       <div className="gb-home-hero-content">
-        <img className="gb-home-hero-logo" src="/logo.svg" alt="GenBazaar" fetchPriority="high" />
+        <Logo hero size="hero" />
         <span className="gb-home-hero-tagline">YOUR COMMUNITY, ALL IN ONE PLACE</span>
         <h1 id="gb-home-hero-title"><strong>Your Bazaar.</strong><em>Your Choice.</em></h1>
         <h2>Discover Local. Shop Smart.</h2>

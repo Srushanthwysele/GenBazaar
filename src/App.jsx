@@ -10,9 +10,11 @@ import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, reg
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
-import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles } from "./modules/customer/components/FeaturedProducts";
+import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
 import Footer from "./components/navigation/Footer";
 import HomeHero from "./components/HomeHero";
+import Logo from "./components/Logo";
+import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 
 const MarketplaceDemoContext = createContext(null);
 const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
@@ -103,6 +105,7 @@ const businesses = [
 const demoFeaturedSellers = createDemoSellerProfiles(categories);
 const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
 const allProducts = [...products, ...demoFeaturedProducts];
+const productImage = (product) => product?.image || allProducts.find((entry) => entry.id === product?.id)?.image || null;
 
 const homeCampaigns = [
   {
@@ -347,6 +350,28 @@ function Icon({ name, size = 20, className = "" }) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
+function ShopCategoryIcon({ id }) {
+  const drawings = {
+    mobiles: <><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>,
+    electronics: <><path d="M5 7h14v10H5zM9 20h6M12 17v3"/><path d="M8 10h8M8 13h5"/></>,
+    "fashion-men": <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></>,
+    "fashion-women": <><path d="M8 4h8l2 5-3 2 3 9H6l3-9-3-2 2-5Z"/><path d="M8 4c0 2 2 3 4 3s4-1 4-3M8 12h8"/></>,
+    "kids-baby": <><path d="M5 8h6v6H5zM13 10h6v6h-6zM8 16h6v5H8z"/><path d="M8 5v3m8 2V7"/></>,
+    "home-furniture": <><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-6h6v6"/></>,
+    kitchen: <><path d="M4 10h16v10H4zM7 10V5h10v5M2 20h20"/><path d="M9 7h6"/></>,
+    "beauty-personal-care": <><path d="M9 3h6v4H9zM8 7h8l1 14H7L8 7Z"/><path d="M10 11h4"/></>,
+    "grocery-essentials": <><path d="M4 9h16l-1.5 11h-13L4 9Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></>,
+    footwear: <><path d="M3 15c3 0 5-2 7-7l3 2c1 2 3 4 7 4l2 2v3H3z"/><path d="M4 16h4m2 0h3m2 0h3"/></>,
+    "sports-fitness": <><path d="M4 9v6m3-9v12m10-12v12m3-9v6M7 12h10"/></>,
+    "books-stationery": <><path d="M4 4h14a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4Z"/><path d="M4 16h16M8 8h8M8 12h8"/></>,
+    "toys-games": <><path d="M8 8h8a5 5 0 0 1 5 5v3a3 3 0 0 1-5 2l-2-2h-4l-2 2a3 3 0 0 1-5-2v-3a5 5 0 0 1 5-5Z"/><path d="M8 11v4m-2-2h4M16 12h.01M18 14h.01"/></>,
+    automotive: <><path d="m5 11 2-5h10l2 5 2 2v5h-2M5 18H3v-5l2-2"/><path d="M5 11h14M7 18h10"/><circle cx="7" cy="16" r="1"/><circle cx="17" cy="16" r="1"/></>,
+    "jewellery-accessories": <><path d="M5 8 8 4h8l3 4-7 12L5 8Z"/><path d="M5 8h14M8 4l4 4 4-4"/></>,
+    "local-handmade-products": <><path d="M12 3 20 8v8l-8 5-8-5V8l8-5Z"/><path d="m8 10 4 2 4-2M12 12v5"/></>
+  };
+  return <svg className="shop-category-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{drawings[id]}</svg>;
+}
+
 function createWishlistEntry(product) {
   return {
     id: product.id,
@@ -370,39 +395,6 @@ function WishlistButton({ product, isWishlisted, onToggleWishlist }) {
         {Array.from({ length: 9 }, (_, index) => <span key={index} className={`wish-pop-particle wish-pop-particle-${index + 1}`}><Icon name="heart" size={index === 4 ? 17 : 14} /></span>)}
       </span>}
     </button>
-  );
-}
-
-function AnimatedMark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 120 120" aria-hidden="true">
-      <g className="mark-awning">
-        <path className="awning-left" d="M26 10H48.67L44.67 32A15.33 15.33 0 0 1 14 32Z" />
-        <path className="awning-middle" d="M48.67 10H71.33L75.33 32A15.33 15.33 0 0 1 44.67 32Z" />
-        <path className="awning-right" d="M71.33 10H94L106 32A15.33 15.33 0 0 1 75.33 32Z" />
-      </g>
-      <g className="mark-cart">
-        <path d="M22 54H33L42 90H86" />
-        <path d="M37 64H100L91 84H43Z" />
-        <circle cx="50" cy="102" r="6" />
-        <circle cx="78" cy="102" r="6" />
-      </g>
-      <g className="cart-smoke">
-        <circle cx="39" cy="98" r="2.5" />
-        <circle cx="35" cy="94" r="1.8" />
-        <circle cx="41" cy="90" r="1.3" />
-      </g>
-      <path className="mark-spark" d="m68 67 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" />
-    </svg>
-  );
-}
-
-function Logo({ reversed = false, splash = false }) {
-  return (
-    <Link className={`brand ${reversed ? "brand-reversed" : ""} ${splash ? "brand-splash" : ""}`} to="/" aria-label="GenBazaar home">
-      <AnimatedMark />
-      <span className="brand-word"><b>Gen</b><span>Bazaar</span></span>
-    </Link>
   );
 }
 
@@ -982,7 +974,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             <span className="nav-action-icon"><Icon name="heart" /><i key={`wishlist-${wishlistCount}`}>{wishlistCount}</i></span><span>Wishlist</span>
           </NavLink>
           <NavLink className={({ isActive }) => `nav-action cart-btn${isActive ? " is-active" : ""}`} to="/cart" aria-label={`Cart with ${cartCount} items`}>
-            <span className="nav-action-icon cart-icon-bounce" key={`icon-${cartCount}`}><Icon name="cart" /><i key={`count-${cartCount}`}>{cartCount}</i></span><span>Cart</span>
+            <span className="nav-action-icon"><Icon name="cart" /><i>{cartCount}</i></span><span>Cart</span>
           </NavLink>
         </nav>
       </div>
@@ -1024,19 +1016,11 @@ function Drawer({ open, onClose }) {
 }
 
 function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0 }) {
-  const [added, setAdded] = useState(false);
+  const cartState = useContext(CartQuantityContext);
+  const item = cartState?.cart.find((entry) => entry.id === product.id);
   const [imageLoaded, setImageLoaded] = useState(!product.image);
-  const addTimer = useRef(null);
   const cardRef = useRef(null);
 
-  useEffect(() => () => window.clearTimeout(addTimer.current), []);
-
-  function handleAdd() {
-    onAdd(product, 1, cardRef.current?.querySelector(".product-image-primary"));
-    setAdded(true);
-    window.clearTimeout(addTimer.current);
-    addTimer.current = window.setTimeout(() => setAdded(false), 1100);
-  }
 
   function tiltCard(event) {
     if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1069,7 +1053,7 @@ function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0
         <div className="product-info">
           <span className="seller-name">{product.seller}</span>
           <Link to={`/product/${product.id}`} viewTransition><h3>{product.name}</h3></Link>
-          <div className="product-row"><strong>₹{product.price.toLocaleString("en-IN")}</strong><button className={`add-to-cart ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added ✓" : "Add to cart"}</button></div>
+          <div className="product-row"><strong>₹{product.price.toLocaleString("en-IN")}</strong><CartQuantityControl product={product} quantity={item?.quantity || 0} onAdd={cartState?.changeQuantity || onAdd} sourceElement={cardRef.current?.querySelector(".product-image-primary")} /></div>
         </div>
       </article>
     </Reveal>
@@ -1113,26 +1097,30 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   const searchParams = new URLSearchParams(search);
   const [category, setCategory] = useState(() => {
     const requestedCategory = searchParams.get("category");
-    return categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All";
+    const requestedId = searchParams.get("categoryId");
+    return categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
   });
   const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
+  const [sortOrder, setSortOrder] = useState("recommended");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     const requestedCategory = searchParams.get("category");
-    setCategory(categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
+    const requestedId = searchParams.get("categoryId");
+    setCategory(categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All"));
   }, [search]);
 
-  const visible = products.filter((product) => {
+  const visible = demoFeaturedProducts.filter((product) => {
     const matchesCategory = category === "All" || product.category === category;
     const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category}`.toLocaleLowerCase().includes(searchTerm);
     return matchesCategory && matchesSearch;
-  });
+  }).sort((a, b) => sortOrder === "price-low" ? a.price - b.price : sortOrder === "price-high" ? b.price - a.price : 0);
   return (
     <main className="inner-page">
-      <div className="page-heading"><div><span className="eyebrow">Marketplace</span><h1>Shop local</h1></div><span>{visible.length} products</span></div>
+      <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>Shop Local</h1><p>Discover everyday essentials and unique finds from independent local sellers.</p></div><span>{visible.length} products</span></div>
       <div className="shop-layout">
-        <aside className="filters"><h2>Categories</h2>{["All", ...categories.map((item) => item.name)].map((item) => <button className={category === item ? "active" : ""} key={item} onClick={() => setCategory(item)}>{item}</button>)}</aside>
-        <section><div className="sort-bar"><span>{visible.length} results</span><select aria-label="Sort products"><option>Recommended</option><option>Price: low to high</option><option>Price: high to low</option></select></div>{visible.length > 0 ? <div className="product-grid listing">{visible.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}</section>
+        <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}><button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button><div className="filters-list"><h2>Categories</h2><button className={category === "All" ? "active" : ""} onClick={() => setCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{demoFeaturedProducts.length}</small></button>{categories.map((item) => <button className={category === item.name ? "active" : ""} key={item.id} onClick={() => setCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{demoFeaturedProducts.filter((product) => product.category === item.name).length}</small></button>)}</div></aside>
+        <section className="shop-results"><div className="shop-results-heading"><div><span className="eyebrow">{category === "All" ? "Browse everything" : "Selected category"}</span><h2>{category === "All" ? "All products" : category}</h2></div><label className="sort-bar">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label></div><p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>{visible.length > 0 ? <div className="shop-product-grid">{visible.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={demoFeaturedSellers} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}</section>
       </div>
     </main>
   );
@@ -1151,12 +1139,13 @@ function Businesses() {
 }
 
 function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
+  const cartState = useContext(CartQuantityContext);
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   const { id } = useParams();
   const product = allProducts.find((item) => item.id === Number(id)) || products[0];
   const sellerProfile = businesses.find((business) => business.name === product.seller);
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
+  const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
   const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
   const addTimer = useRef(null);
   const galleryRef = useRef(null);
@@ -1190,7 +1179,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
         <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
-        <button className={`button primary wide ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added to cart ✓" : "Add to cart"}</button>
+        <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={cartState?.changeQuantity || onAdd} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
     </main>
@@ -1208,7 +1197,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
     <label className="cart-item-checkbox">
       <input type="checkbox" checked={selected} onChange={(event) => onSelectionChange(item, event.target.checked)} aria-label={`Select ${item.name}`} />
     </label>
-    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><img src={item.image} alt={item.name} /></Link>
+    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><img src={productImage(item)} alt={item.name} /></Link>
     <div className="cart-item-main">
       <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>
       <h2><Link to={`/product/${item.id}`}>{item.name}</Link></h2>
@@ -1451,7 +1440,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     {savedItems.length > 0 && <section className="cart-extra-section">
       <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
       <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
-        <Link to={`/product/${item.id}`}><img src={item.image} alt={item.name} /></Link>
+        <Link to={`/product/${item.id}`}><img src={productImage(item)} alt={item.name} /></Link>
         <div><Link className="cart-item-seller" to={`/business/${item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
         <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
       </article>)}</div>
@@ -2847,36 +2836,16 @@ export default function App() {
     });
     showActionToast(`${product.name} added to cart.`);
 
-    const cartButton = document.querySelector(".cart-btn");
-    if (!sourceElement || !cartButton || typeof sourceElement.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const source = sourceElement.getBoundingClientRect();
-    const target = cartButton.getBoundingClientRect();
-    const flyer = document.createElement("img");
-    flyer.className = "cart-flyer";
-    flyer.src = sourceElement.currentSrc || sourceElement.src;
-    flyer.alt = "";
-    Object.assign(flyer.style, {
-      position: "fixed",
-      left: `${source.left}px`,
-      top: `${source.top}px`,
-      width: `${Math.min(source.width, 96)}px`,
-      height: `${Math.min(source.height, 96)}px`,
-      objectFit: "cover",
-      borderRadius: "8px",
-      boxShadow: "0 10px 28px rgba(18,18,18,.2)",
-      pointerEvents: "none",
-      zIndex: "1000",
-    });
-    document.body.appendChild(flyer);
-    const offsetX = target.left + target.width / 2 - (source.left + source.width / 2);
-    const offsetY = target.top + target.height / 2 - (source.top + source.height / 2);
-    const flight = flyer.animate([
-      { transform: "translate(0, 0) scale(1)", opacity: 1 },
-      { transform: `translate(${offsetX * 0.78}px, ${offsetY * 0.78}px) scale(.38)`, opacity: 0.95, offset: 0.72 },
-      { transform: `translate(${offsetX}px, ${offsetY}px) scale(.12)`, opacity: 0.1 },
-    ], { duration: 720, easing: "cubic-bezier(.2,.7,.25,1)" });
-    flight.onfinish = () => flyer.remove();
-    flight.oncancel = () => flyer.remove();
+  }
+
+  function changeCartQuantity(product, delta) {
+    if (delta > 0) { addToCart(product, 1); return; }
+    const details = CART_PRODUCT_DETAILS[product.id] || {};
+    const option = details.options?.defaultValue || "";
+    setCart((items) => items.flatMap((item) => {
+      if (item.id !== product.id || (item.selectedOption || "") !== option) return [item];
+      return item.quantity <= 1 ? [] : [{ ...item, quantity: item.quantity - 1 }];
+    }));
   }
 
   function toggleWishlist(productId) {
@@ -2929,6 +2898,7 @@ export default function App() {
       {!isAdminRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && <IntroSplash />}
       {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
+      <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
@@ -2968,6 +2938,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
+      </CartQuantityContext.Provider>
       {isMarketplacePortal && <Footer />}
     </>
     </MarketplaceDemoContext.Provider>

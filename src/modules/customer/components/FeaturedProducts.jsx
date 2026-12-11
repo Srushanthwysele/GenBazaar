@@ -70,7 +70,7 @@ export function createDemoFeaturedProducts(categories, sellers) {
       seller: seller.name,
       sellerSlug: toSellerSlug(seller.name),
       category,
-      image: null,
+      image: `/images/products/${name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.jpg`,
       hoverImage: null,
       district: seller.district,
       pinCode: seller.pinCode,
@@ -126,7 +126,9 @@ function SellerInfo({ product, sellerProfile }) {
   );
 }
 
-function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
+export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
+  const cartState = useCartQuantity();
+  const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
   const [popCycle, setPopCycle] = useState(0);
@@ -191,7 +193,7 @@ function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, onToggl
         <h3>{product.name}</h3>
         <ProductPrice product={product} />
         <SellerInfo product={product} sellerProfile={sellerProfile} />
-        <button type="button" className={`featured-add-button ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added to cart ✓" : "Add to cart"}</button>
+        <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={cartState?.changeQuantity || onAdd} className="featured-add-button" />
       </div>
     </article>
   );
@@ -258,3 +260,4 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
     </section>
   );
 }
+import CartQuantityControl, { useCartQuantity } from "../../../components/CartQuantityControl";
