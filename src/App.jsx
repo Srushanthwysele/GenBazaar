@@ -13,18 +13,14 @@ import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlis
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles } from "./modules/customer/components/FeaturedProducts";
 import Footer from "./components/navigation/Footer";
 import HomeHero from "./components/HomeHero";
+import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
 
 const MarketplaceDemoContext = createContext(null);
 const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
 
 function isValidDeliveryLocation(location) {
-  return Boolean(
-    location
-    && typeof location.city === "string"
-    && location.city.trim().length >= 2
-    && typeof location.pinCode === "string"
-    && /^[1-9]\d{5}$/.test(location.pinCode)
-  );
+  const locality = location && getHyderabadLocality(location.city);
+  return Boolean(locality && location.pinCode === locality[1]);
 }
 
 function readDeliveryLocation() {
@@ -34,7 +30,7 @@ function readDeliveryLocation() {
 
     const location = JSON.parse(storedLocation);
     if (!isValidDeliveryLocation(location)) {
-      return { location: null, error: "Your saved delivery location is invalid. Please enter it again." };
+      return { location: null, error: "GenBazaar is currently available in Hyderabad. Please choose a Hyderabad locality." };
     }
 
     return {
@@ -50,8 +46,11 @@ function readDeliveryLocation() {
 }
 
 function validateDeliveryEntry(city, pinCode) {
-  if (city.trim().length < 2) return "Enter a city name with at least 2 characters.";
-  if (!/^[1-9]\d{5}$/.test(pinCode)) return "Enter a valid 6-digit Indian PIN code.";
+  if (!city.trim() && !pinCode) return "Search for a Hyderabad locality or PIN code.";
+  const locality = getHyderabadLocality(city) || getHyderabadLocalityByPin(pinCode);
+  if (!locality || (pinCode && pinCode !== locality[1])) {
+    return "GenBazaar is currently available in Hyderabad. We look forward to serving your city soon!";
+  }
   return "";
 }
 
@@ -75,71 +74,53 @@ const categories = [
 ];
 
 const products = [
-  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Sri Venkateswara Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
-  { id: 2, name: "Woven market tote", price: 1250, seller: "Sri Venkateswara Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
-  { id: 3, name: "Small-batch granola", price: 640, seller: "Lakshmi Enterprises", category: "Grocery & Essentials", image: null, hoverImage: null },
-  { id: 4, name: "Botanical soy candle", price: 980, seller: "Sri Venkateswara Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
+  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Telugu Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
+  { id: 2, name: "Woven market tote", price: 1250, seller: "Telugu Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
+  { id: 3, name: "Small-batch granola", price: 640, seller: "Ramu Kirana", category: "Grocery & Essentials", image: null, hoverImage: null },
+  { id: 4, name: "Botanical soy candle", price: 980, seller: "Telugu Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
 ];
 
-const businesses = [
-  { name: "Sri Sai Mobiles", seller: "Sai", location: "Smartphones and everyday mobile accessories", category: "Mobiles", image: "/images/business-categories/mobiles.jpg", verified: false },
-  { name: "Krishna Electronics", seller: "Krishna", location: "Electronics, appliances and useful gadgets", category: "Electronics", image: "/images/business-categories/electronics.jpg", verified: false },
-  { name: "Raghava Menswear", seller: "Raghava", location: "Everyday menswear and occasion styles", category: "Fashion – Men", image: "/images/business-categories/fashion-men.jpg", verified: false },
-  { name: "Bhanu Fashion Stores", seller: "Bhanu", location: "Sarees, ethnic wear and local styles", category: "Fashion – Women", image: "/images/business-categories/fashion-women.jpg", verified: false },
-  { name: "Chinni Kids Corner", seller: "Chinni", location: "Clothing, toys and essentials for children", category: "Kids & Baby", image: "/images/business-categories/kids-baby.jpg", verified: false },
-  { name: "Anu Home Furnishings", seller: "Anu", location: "Furniture, decor and home accents", category: "Home & Furniture", image: "/images/business-categories/home-furniture.jpg", verified: false },
-  { name: "Annapurna Kitchenware", seller: "Annapurna", location: "Cookware, utensils and kitchen essentials", category: "Kitchen", image: "/images/business-categories/kitchen.jpg", verified: false },
-  { name: "Siri Beauty Store", seller: "Siri", location: "Beauty, skincare and personal care", category: "Beauty & Personal Care", image: "/images/business-categories/beauty-personal-care.jpg", verified: false },
-  { name: "Lakshmi Enterprises", seller: "Lakshmi", location: "Groceries, pantry staples and everyday essentials", category: "Grocery & Essentials", image: "/images/business-categories/grocery-essentials.jpg", verified: false },
-  { name: "Padmavathi Footwear", seller: "Padmavathi", location: "Traditional styles and everyday footwear", category: "Footwear", image: "/images/business-categories/footwear.jpg", verified: false },
-  { name: "Arjun Sports House", seller: "Arjun", location: "Sports equipment and fitness essentials", category: "Sports & Fitness", image: "/images/business-categories/sports-fitness.jpg", verified: false },
-  { name: "Vani Books and Stationery", seller: "Vani", location: "Books, notebooks and school supplies", category: "Books & Stationery", image: "/images/business-categories/books-stationery.jpg", verified: false },
-  { name: "Bala Toys Corner", seller: "Bala", location: "Games, toys and creative play", category: "Toys & Games", image: "/images/business-categories/toys-games.jpg", verified: false },
-  { name: "Surya Auto Accessories", seller: "Surya", location: "Vehicle accessories and motoring essentials", category: "Automotive", image: "/images/business-categories/automotive.jpg", verified: false },
-  { name: "Kanaka Durga Jewellers", seller: "Durga", location: "Traditional jewellery and local accessories", category: "Jewellery & Accessories", image: "/images/business-categories/jewellery-accessories.jpg", verified: false },
-  { name: "Sri Venkateswara Handicrafts", seller: "Srinivas", location: "Handmade crafts, pottery and home accents", category: "Local & Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", verified: false },
-];
-
-const demoFeaturedSellers = createDemoSellerProfiles(categories);
+const businesses = createMarketplaceBusinesses(categories);
+const demoFeaturedSellers = createDemoSellerProfiles(categories, businesses);
 const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
-const allProducts = [...products, ...demoFeaturedProducts];
+const allProducts = createBusinessCatalog(businesses, products, demoFeaturedProducts);
 
 const homeCampaigns = [
   {
     eyebrow: "Made for everyday",
     title: "Everyday essentials, closer to home.",
     description: "Find the useful things you need from stores in your community.",
-    image: "/images/business-categories/grocery-essentials.jpg",
-    alt: "An Indian shopkeeper among shelves of grocery goods.",
     category: "Grocery & Essentials",
     action: "Shop essentials",
+    image: "/images/business-categories/grocery-essentials.jpg",
+    alt: "An Indian shopkeeper among shelves of grocery goods.",
   },
   {
     eyebrow: "Style with a story",
     title: "Discover independent local style.",
     description: "Explore clothing and thoughtful finds from neighbourhood sellers.",
-    image: "/images/business-categories/fashion-women.jpg",
-    alt: "Colorful clothing displayed at an Indian market.",
     category: "Fashion – Women",
     action: "Explore fashion",
+    image: "/images/business-categories/fashion-women.jpg",
+    alt: "Colorful clothing displayed at an Indian market.",
   },
   {
     eyebrow: "Made by hand",
     title: "Meet the makers behind your finds.",
     description: "Discover craft, care and character from independent creators.",
-    image: "/images/business-categories/local-handmade-products.jpg",
-    alt: "An Indian potter shaping a traditional clay vessel.",
     category: "Local & Handmade Products",
     action: "Shop handmade",
+    image: "/images/business-categories/local-handmade-products.jpg",
+    alt: "An Indian potter shaping a traditional clay vessel.",
   },
   {
     eyebrow: "Neighbourhood finds",
     title: "Your next favourite is closer than you think.",
     description: "Browse useful products from stores and sellers around you.",
-    image: "/images/business-categories/electronics.jpg",
-    alt: "Vintage electronics and radios displayed in an Indian shop.",
     category: "Electronics",
     action: "Browse electronics",
+    image: "/images/business-categories/electronics.jpg",
+    alt: "Vintage electronics and radios displayed in an Indian shop.",
   },
 ];
 
@@ -259,9 +240,9 @@ function PromoCarousel() {
           {campaign.action}<Icon name="arrow" size={18} />
         </Link>
       </div>
-      <div className="promo-carousel-image" key={`image-${activeIndex}`}>
-        <img src={campaign.image} alt={campaign.alt} loading="lazy" decoding="async" />
-      </div>
+        <div className="promo-carousel-image" key={`image-${activeIndex}`}>
+          <img src={campaign.image} alt={campaign.alt} loading="lazy" decoding="async" />
+        </div>
       <div className="promo-carousel-controls">
         <div className="promo-carousel-pagination" aria-label="Choose a campaign">
           {homeCampaigns.map((item, index) => (
@@ -284,23 +265,45 @@ function PromoCarousel() {
   );
 }
 
-function FeaturedSellers() {
-  function renderSellerCards(duplicate) {
-    return businesses.map((business) => (
+function FeaturedSellers({ sellers }) {
+  const viewportRef = useRef(null);
+
+  function scrollSellers(direction) {
+    if (!viewportRef.current) return;
+    viewportRef.current.scrollBy({
+      left: direction * Math.max(320, viewportRef.current.clientWidth * 0.75),
+      behavior: "smooth",
+    });
+  }
+
+  function renderSellerCards(duplicate = false) {
+    return sellers.map((seller) => (
       <Link
         className="seller-spotlight-card"
-        key={`${business.name}-${duplicate ? "copy" : "main"}`}
-        to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}
+        key={`${seller.id}-${duplicate ? "copy" : "main"}`}
+        to={`/business/${seller.slug}`}
         tabIndex={duplicate ? -1 : undefined}
-        draggable={false}
       >
-        <img src={business.image} alt="" loading="eager" decoding="async" draggable={false} />
+        <img
+          src={seller.image}
+          data-fallback={seller.fallbackImage}
+          alt={`${seller.category} shop`}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={(event) => {
+            const image = event.currentTarget;
+            if (image.dataset.fallback && image.src !== new URL(image.dataset.fallback, window.location.href).href) {
+              image.src = image.dataset.fallback;
+            }
+          }}
+        />
         <span className="seller-spotlight-copy">
-          <small>{business.category}</small>
-          <strong>{business.name}</strong>
-          <span className="seller-spotlight-owner">Seller: {business.seller}</span>
-          <span className="seller-spotlight-description">{business.location}</span>
-          <span className="seller-spotlight-link">Visit shop <Icon name="arrow" size={16} /></span>
+          <small>{seller.category}</small>
+          <strong>{seller.name}</strong>
+          <span className="seller-spotlight-owner">Demo owner: {seller.ownerName}</span>
+          <span className="seller-spotlight-location"><Icon name="pin" size={14} />{seller.location}</span>
+          <span className="seller-spotlight-link">Visit Shop <Icon name="arrow" size={15} /></span>
         </span>
       </Link>
     ));
@@ -308,13 +311,28 @@ function FeaturedSellers() {
 
   return (
     <section className="section seller-spotlight-section">
-      <div className="section-head">
-        <div><span className="eyebrow">People behind the products</span><h2>Featured local sellers</h2></div>
-        <Link to="/businesses" className="text-link">Meet the sellers <Icon name="arrow" size={17} /></Link>
+      <div className="section-head seller-spotlight-head">
+        <div className="seller-spotlight-heading">
+          <span className="eyebrow">People behind the products</span>
+          <h2>Featured Local Sellers</h2>
+          <p>Discover Hyderabad&apos;s local stores and the people behind them.</p>
+          <small className="seller-spotlight-demo-note">Seller names and profiles are fictional demonstration data.</small>
+        </div>
+        <div className="seller-spotlight-actions">
+          <Link to="/businesses" className="text-link">Meet the Sellers <Icon name="arrow" size={17} /></Link>
+          <div className="seller-spotlight-controls" aria-label="Featured seller navigation">
+            <button type="button" aria-label="Scroll featured sellers left" onClick={() => scrollSellers(-1)}>
+              <Icon name="arrow" size={17} className="seller-spotlight-arrow-back" />
+            </button>
+            <button type="button" aria-label="Scroll featured sellers right" onClick={() => scrollSellers(1)}>
+              <Icon name="arrow" size={17} />
+            </button>
+          </div>
+        </div>
       </div>
-      <div className="category-lane category-lane-rtl seller-spotlight-lane" role="region" aria-label="Featured local sellers scrolling right to left">
+      <div className="category-lane category-lane-rtl seller-spotlight-lane" ref={viewportRef} role="region" aria-label="Featured Local Sellers scrolling right to left" tabIndex={0}>
         <div className="category-track seller-spotlight-track">
-          <div className="category-group">{renderSellerCards(false)}</div>
+          <div className="category-group">{renderSellerCards()}</div>
           <div className="category-group" aria-hidden="true">{renderSellerCards(true)}</div>
         </div>
       </div>
@@ -343,6 +361,13 @@ function Icon({ name, size = 20, className = "" }) {
     check: <path d="m5 12 4 4L19 6"/>,
     share: <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.2"/></>,
     trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
+    phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92z"/>,
+    mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
+    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    star: <path d="m12 2.5 2.9 6 6.6.9-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.7 6.6-.9Z"/>,
+    filter: <><path d="M4 5h16M7 12h10M10 19h4"/></>,
+    navigation: <><polygon points="3 11 22 2 13 21 11 13 3 11"/><path d="M11 13l11-11"/></>,
+    message: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></>,
   };
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -651,27 +676,42 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   }, [deliveryPickerRequest]);
 
   function updateCity(event) {
-    setCity(event.target.value);
+    const value = event.target.value;
+    const locality = getHyderabadLocality(value);
+    setCity(value);
+    setPinCode(locality?.[1] || "");
     setDeliveryError("");
     setDeliveryInfo("");
     setSearchedLocation(null);
   }
 
   function updatePinCode(event) {
-    setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+    const value = event.target.value.replace(/\D/g, "").slice(0, 6);
+    const selectedLocality = getHyderabadLocality(city);
+    setPinCode(value);
+    if (selectedLocality && selectedLocality[1] !== value) setCity("");
     setDeliveryError("");
     setDeliveryInfo("");
     setSearchedLocation(null);
   }
 
   function searchLocation() {
-    const error = validateDeliveryEntry(city, pinCode);
+    const matches = HYDERABAD_LOCALITIES.filter(([locality, code]) => (
+      locality.toLocaleLowerCase().includes(city.trim().toLocaleLowerCase())
+      || (pinCode && code.includes(pinCode))
+    ));
+    const locality = getHyderabadLocality(city) || getHyderabadLocalityByPin(pinCode) || (matches.length === 1 ? matches[0] : null);
+    const error = validateDeliveryEntry(locality?.[0] || city, pinCode && !city ? pinCode : locality?.[1] || pinCode);
     if (error) {
-      setDeliveryError(error);
+      setDeliveryError(matches.length > 1
+        ? "Choose a specific Hyderabad locality from the suggestions."
+        : error);
       setSearchedLocation(null);
       return;
     }
-    const location = { city: city.trim(), pinCode };
+    const location = { city: locality[0], pinCode: locality[1] };
+    setCity(location.city);
+    setPinCode(location.pinCode);
     setDeliveryError("");
     setDeliveryInfo("");
     setSearchedLocation(location);
@@ -682,7 +722,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryInfo("");
     setSearchedLocation(null);
     if (!navigator.geolocation) {
-      setDeliveryInfo("Location detection is unavailable. Enter your city and PIN code manually.");
+      setDeliveryInfo("Location detection is unavailable. Search a Hyderabad locality or PIN code instead.");
       return;
     }
 
@@ -691,13 +731,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       navigator.geolocation.getCurrentPosition(
         () => {
           setDetectingLocation(false);
-          setDeliveryInfo("GPS location was detected, but this site cannot convert it to a city or PIN code yet. Enter them manually.");
+          setDeliveryInfo("GPS coordinates are not converted to a locality here. Search a Hyderabad area or PIN code instead.");
         },
         (error) => {
           setDetectingLocation(false);
           setDeliveryInfo(error.code === 1
-            ? "Location permission was denied. You can still enter your city and PIN code manually."
-            : "We could not detect your location. Enter your city and PIN code manually.");
+            ? "Location permission was denied. Search a Hyderabad locality or PIN code instead."
+            : "We could not detect your location. Search a Hyderabad locality or PIN code instead.");
         },
         { timeout: 10000, maximumAge: 60000 }
       );
@@ -709,12 +749,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   function saveLocation(event) {
     event.preventDefault();
-    const error = validateDeliveryEntry(city, pinCode);
+    const locality = getHyderabadLocality(city) || getHyderabadLocalityByPin(pinCode);
+    const error = validateDeliveryEntry(locality?.[0] || city, pinCode || locality?.[1]);
     if (error) {
       setDeliveryError(error);
       return;
     }
-    const location = { city: city.trim(), pinCode };
+    const location = { city: locality[0], pinCode: locality[1] };
     const saveError = persistDeliveryLocation(location);
     if (saveError) {
       setDeliveryError(saveError);
@@ -724,7 +765,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryInfo("");
     setSearchedLocation(null);
     setDeliveryOpen(false);
-    setDeliveryNotice(`Delivery location saved: ${location.city} - ${location.pinCode}`);
+    setDeliveryNotice(`Delivery location saved: ${location.city} – ${location.pinCode}`);
     deliveryTriggerRef.current?.focus();
   }
 
@@ -771,7 +812,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             <Icon name="pin" size={18} />
             <span>
               <small>Deliver to</small>
-              <strong>{deliveryLocation ? `${deliveryLocation.city} - ${deliveryLocation.pinCode}` : "Choose your location"}</strong>
+              <strong>{deliveryLocation ? `${deliveryLocation.city} – ${deliveryLocation.pinCode}` : "Hyderabad, Telangana"}</strong>
             </span>
             {deliveryLocation && <small className="delivery-change-label">Change</small>}
             <Icon name="chevron" size={14} />
@@ -789,23 +830,27 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             <div className="delivery-popover-heading">
               <span className="delivery-popover-icon"><Icon name="pin" size={18} /></span>
               <span>
-                <strong id="delivery-location-title">Choose your delivery location</strong>
-                <small>Enter your location to see products and offers available near you.</small>
+                <strong id="delivery-location-title">Deliver to Hyderabad</strong>
+                <small>Choose a Hyderabad area to view local businesses and delivery availability.</small>
               </span>
             </div>
             <div className="delivery-fields">
               <div>
-                <label htmlFor="delivery-city-input">District / City</label>
+                <label htmlFor="delivery-city-input">Search locality</label>
                 <input
                   ref={deliveryCityInputRef}
                   autoComplete="address-level2"
                   id="delivery-city-input"
                   onChange={updateCity}
-                  placeholder="Enter district or city"
+                  list="hyderabad-locality-options"
+                  placeholder="Search by area name"
                   value={city}
                   aria-invalid={Boolean(deliveryError)}
                   aria-describedby={deliveryError ? "delivery-location-error" : undefined}
                 />
+                <datalist id="hyderabad-locality-options">
+                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} – {code}</option>)}
+                </datalist>
               </div>
               <div>
                 <label htmlFor="delivery-pin-input">PIN code</label>
@@ -813,17 +858,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   autoComplete="postal-code"
                   id="delivery-pin-input"
                   inputMode="numeric"
+                  list="hyderabad-pincode-options"
                   maxLength={6}
                   onChange={updatePinCode}
                   pattern="[1-9][0-9]{5}"
-                  placeholder="6-digit PIN"
+                  placeholder="Search by PIN code"
                   value={pinCode}
                   aria-invalid={Boolean(deliveryError)}
                   aria-describedby={deliveryError ? "delivery-location-error" : undefined}
                 />
+                <datalist id="hyderabad-pincode-options">
+                  {[...new Set(HYDERABAD_LOCALITIES.map(([, code]) => code))].map((code) => <option key={code} value={code} />)}
+                </datalist>
               </div>
             </div>
-            <p className="delivery-manual-note">Automatic location suggestions are not configured. Enter your city and PIN code manually.</p>
+            <p className="delivery-manual-note">Currently serving Hyderabad and Greater Hyderabad only.</p>
             <div className="delivery-popover-actions">
               <button className="delivery-tool-button" type="button" onClick={detectMyLocation} disabled={detectingLocation}>
                 <Icon name="pin" size={16} />{detectingLocation ? "Detecting..." : "Detect My Location"}
@@ -835,7 +884,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             {searchedLocation && (
               <div className="delivery-search-result" role="status">
                 <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
-                <span><strong>{searchedLocation.city} - {searchedLocation.pinCode}</strong><small>Entered manually</small></span>
+                <span><strong>{searchedLocation.city} – {searchedLocation.pinCode}</strong><small>Hyderabad service area</small></span>
                 <Icon name="check" size={17} />
               </div>
             )}
@@ -1052,6 +1101,8 @@ function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0
     event.currentTarget.style.setProperty("--tilt-y", "0deg");
   }
 
+  const discount = getDiscountPercentage(product.originalPrice || product.price, product.price);
+
   return (
     <Reveal className="product-reveal" style={{ "--reveal-delay": `${(index % 4) * 70}ms` }}>
       <article ref={cardRef} className="product-card" onPointerMove={tiltCard} onPointerLeave={resetTilt}>
@@ -1069,7 +1120,14 @@ function ProductCard({ product, onAdd, isWishlisted, onToggleWishlist, index = 0
         <div className="product-info">
           <span className="seller-name">{product.seller}</span>
           <Link to={`/product/${product.id}`} viewTransition><h3>{product.name}</h3></Link>
-          <div className="product-row"><strong>₹{product.price.toLocaleString("en-IN")}</strong><button className={`add-to-cart ${added ? "is-added" : ""}`} onClick={handleAdd}>{added ? "Added ✓" : "Add to cart"}</button></div>
+          <div className="product-store-stock">{product.inStock === false ? "Out of stock" : "In stock"}</div>
+          <div className="product-row">
+            <div className="product-price-stack">
+              <strong>₹{product.price.toLocaleString("en-IN")}</strong>
+              {discount > 0 && <><del>₹{(product.originalPrice || product.price).toLocaleString("en-IN")}</del><span>{discount}% OFF</span></>}
+            </div>
+            <button className={`add-to-cart ${added ? "is-added" : ""}`} disabled={product.inStock === false} onClick={handleAdd}>{added ? "Added ✓" : product.inStock === false ? "Unavailable" : "Add to cart"}</button>
+          </div>
         </div>
       </article>
     </Reveal>
@@ -1100,7 +1158,7 @@ function Home({ onAdd, wishlist, onToggleWishlist }) {
         <HomepageCategoryMarquee />
       </section></Reveal>
 
-      <Reveal><FeaturedSellers /></Reveal>
+      <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
       <Reveal><FeaturedProducts categories={categories} products={products} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
 
@@ -1144,9 +1202,125 @@ function Categories() {
   );
 }
 
+function CategoryIllustration({ categoryId, size = 42 }) {
+  const illustrations = {
+    mobiles: <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M10 5h4M11 18.5h2" /></>,
+    electronics: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 21h8m-4-5v5M7 8h10" /></>,
+    "fashion-men": <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z" /></>,
+    "fashion-women": <><path d="M9 3h6l2 5 3 12H4L7 8l2-5Z" /><path d="M9 3c0 3 6 3 6 0M7 8h10" /></>,
+    "kids-baby": <><path d="M12 3a8 8 0 1 0 8 8h-8V3Z" /><path d="M16 3.8A8 8 0 0 1 20.2 8H16V3.8Z" /></>,
+    "home-furniture": <><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7" /></>,
+    kitchen: <><path d="M4 10h16l-2 11H6L4 10ZM3 10l2-6h14l2 6M9 4V2m6 2V2" /></>,
+    "beauty-personal-care": <><path d="M9 3h6v4l2 2v12H7V9l2-2V3Z" /><path d="M9 7h6m-5 5h4" /></>,
+    "grocery-essentials": <><path d="M5 8h14l-1 13H6L5 8ZM3 8l2-5h14l2 5M9 12v5m6-5v5" /></>,
+    footwear: <><path d="M3 16c3 0 4-2 5-6l4 4 7 2c1 .3 2 1.2 2 2.5V21H3v-5Z" /></>,
+    "sports-fitness": <><circle cx="12" cy="12" r="9" /><path d="M4 8h16M4 16h16M8 4c3 4 3 12 0 16m8-16c-3 4-3 12 0 16" /></>,
+    "books-stationery": <><path d="M4 4h7a3 3 0 0 1 3 3v14a3 3 0 0 0-3-3H4V4Zm16 0h-3a3 3 0 0 0-3 3v14a3 3 0 0 1 3-3h3V4Z" /></>,
+    "toys-games": <><path d="M8 8h8a5 5 0 0 1 4.7 6.7l-1.1 3.1a2 2 0 0 1-3.2.8L13 16h-2l-3.4 2.6a2 2 0 0 1-3.2-.8l-1.1-3.1A5 5 0 0 1 8 8Z" /><path d="M7 11v4m-2-2h4m7-1h.01M18 14h.01" /></>,
+    automotive: <><path d="m5 11 2-5h10l2 5 2 2v6h-2v-2H5v2H3v-6l2-2Z" /><path d="M7 14h.01M17 14h.01M7 11h10" /></>,
+    "jewellery-accessories": <><circle cx="12" cy="14" r="7" /><path d="m8 4 4-2 4 2-4 4-4-4Zm4 3v3" /></>,
+    "local-handmade-products": <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z" /></>,
+  };
+  return <svg className="category-illustration" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{illustrations[categoryId] || <><path d="M3 10h18l-1.6-6H4.6L3 10Z" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>}</svg>;
+}
+
 function Businesses() {
+  const { deliveryLocation } = useContext(MarketplaceDemoContext);
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const categorySections = [
+    ["mobiles", "Mobiles & Accessories"],
+    ["electronics", "Electronics & Appliances"],
+    ["fashion-men", "Men's Fashion"],
+    ["fashion-women", "Women's Fashion"],
+    ["kids-baby", "Kids & Baby"],
+    ["home-furniture", "Home & Furniture"],
+    ["kitchen", "Kitchen & Dining"],
+    ["beauty-personal-care", "Beauty & Personal Care"],
+    ["grocery-essentials", "Grocery & Essentials"],
+    ["footwear", "Footwear"],
+    ["sports-fitness", "Sports & Fitness"],
+    ["books-stationery", "Books & Stationery"],
+    ["toys-games", "Toys & Games"],
+    ["automotive", "Automotive"],
+    ["jewellery-accessories", "Jewellery & Accessories"],
+    ["local-handmade-products", "Local & Handmade"],
+  ];
+
+  function productCount(business) {
+    return allProducts.filter((product) => product.businessId === business.id).length;
+  }
+
+  const filtered = businesses.filter((business) => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    const matchesQuery = !query || [business.name, business.category, business.categoryLabel, business.description, business.district]
+      .some((value) => String(value).toLocaleLowerCase().includes(query));
+    return matchesQuery;
+  }).sort((first, second) => {
+    const selectedLocalityFirst = Number(second.district === deliveryLocation?.city) - Number(first.district === deliveryLocation?.city);
+    return selectedLocalityFirst || Number(second.isVerified) - Number(first.isVerified) || second.rating - first.rating;
+  });
+
+  function clearFilters() {
+    setSearchTerm("");
+  }
+
+  function BusinessCard({ business }) {
+    const count = productCount(business);
+    return (
+      <article className="business-discovery-card">
+        <Link className="business-discovery-link" to={`/business/${business.slug}`} aria-label={`Visit ${business.name}`}>
+          <div className={`business-discovery-cover business-discovery-cover-${business.categoryId}`}>
+            <CategoryIllustration categoryId={business.categoryId} size={66} />
+          </div>
+          <div className="business-discovery-body">
+            <span className="business-discovery-logo">{business.logo}</span>
+            <div className="business-discovery-heading">
+              <h3>{business.name}</h3>
+            </div>
+            <span className="business-discovery-category">{business.categoryLabel}</span>
+            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} – {business.pincode}</span>
+            <div className="business-discovery-meta">
+              <span><Icon name="star" size={15} /> {business.rating} ({business.reviewCount} reviews)</span>
+              <span><Icon name="package" size={15} /> {count} products</span>
+            </div>
+            <span className="business-visit-button">Visit Store <Icon name="arrow" size={17} /></span>
+          </div>
+        </Link>
+      </article>
+    );
+  }
+
+  function renderSection(categoryId) {
+    const category = categorySections.find((item) => item[0] === categoryId);
+    const categoryBusinesses = filtered.filter((business) => business.categoryId === categoryId);
+    if (categoryBusinesses.length === 0) return null;
+    return (
+      <section className="business-category-section" key={categoryId}>
+        <div className="business-section-heading">
+          <div><h2>{category?.[1]}</h2><span>{categoryBusinesses.length} {categoryBusinesses.length === 1 ? "business" : "businesses"}</span></div>
+        </div>
+        <div className="business-discovery-grid">{categoryBusinesses.map((business) => <BusinessCard business={business} key={business.id} />)}</div>
+      </section>
+    );
+  }
+
   return (
-    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Community</span><h1>Local businesses</h1></div><span>{businesses.length} businesses</span></div><div className="business-grid">{businesses.map((business) => <Link className="business-card" key={business.name} to={`/business/${business.name.toLowerCase().replaceAll(" ", "-")}`}><div className="business-cover"><img src={business.image} alt="" /></div><div className="business-info"><span className="business-mark">{business.name[0]}</span><h3>{business.name} {business.verified && <i>✓</i>}</h3><p>{business.location}</p><span className="business-category">{business.category}</span></div></Link>)}</div></main>
+    <main className="businesses-page">
+      <section className="businesses-hero">
+        <div className="businesses-hero-copy"><span className="eyebrow">Community marketplace</span><h1>Discover Local Businesses</h1><p>Discover local stores, explore quality products and support businesses in your neighbourhood.</p></div>
+        <p className="business-demo-disclaimer">Demo marketplace: business details, ratings, reviews and seller verification are fictional sample data.</p>
+        <div className="businesses-toolbar">
+          <label className="business-search"><Icon name="search" size={20} /><input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search shops or categories..." /></label>
+        </div>
+      </section>
+
+      {filtered.length === 0 ? (
+        <section className="business-empty-state"><Icon name="store" size={38} /><h2>No businesses match your search</h2><p>Try searching for another local store or category.</p><button type="button" className="button primary" onClick={clearFilters}>Clear Search</button></section>
+      ) : (
+        <div className="business-category-sections">{categorySections.map(([id]) => renderSection(id))}</div>
+      )}
+    </main>
   );
 }
 
@@ -1160,7 +1334,6 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
   const addTimer = useRef(null);
   const galleryRef = useRef(null);
-
   useEffect(() => () => window.clearTimeout(addTimer.current), []);
 
   function handleAdd() {
@@ -1201,7 +1374,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
   const stock = Number.isFinite(item.stock) ? item.stock : 10;
   const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
-  const sellerSlug = item.seller.toLowerCase().replaceAll(" ", "-");
+  const sellerSlug = item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-");
   const quantityOptions = Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
 
   return <article className={`cart-item${selected ? " is-selected" : ""}`} key={`${item.id}-${item.selectedOption || ""}`}>
@@ -1452,7 +1625,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
       <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
       <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
         <Link to={`/product/${item.id}`}><img src={item.image} alt={item.name} /></Link>
-        <div><Link className="cart-item-seller" to={`/business/${item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
+        <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
         <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
       </article>)}</div>
     </section>}
@@ -1500,7 +1673,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
       </Link>
       <div className="wishlist-product-content">
         <div className="wishlist-seller-rating">
-          <Link className="cart-item-seller" to={`/business/${product.seller.toLowerCase().replaceAll(" ", "-")}`}>{product.seller}</Link>
+          <Link className="cart-item-seller" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>{product.seller}</Link>
           <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">★</b> {rating.toFixed(1)}</span>
         </div>
         <h2><Link to={`/product/${product.id}`}>{product.name}</Link></h2>
@@ -1847,15 +2020,167 @@ function ContactUs({ user }) {
 
 function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
   const { slug } = useParams();
-  const demoBusiness = demoFeaturedSellers.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug);
-  const business = businesses.find((item) => item.name.toLowerCase().replaceAll(" ", "-") === slug) || demoBusiness || businesses[0];
-  const storeProducts = demoBusiness
-    ? demoFeaturedProducts.filter((product) => product.seller === demoBusiness.name)
-    : products;
+  const [activeTab, setActiveTab] = useState("products");
+  const [productSearch, setProductSearch] = useState("");
+  const [subcategory, setSubcategory] = useState("all");
+  const [priceRange, setPriceRange] = useState("all");
+  const [availability, setAvailability] = useState("all");
+  const [priceSort, setPriceSort] = useState("recommended");
+
+  const business = businesses.find((item) => item.slug === slug) || businesses.find((item) => item.legacySlug === slug);
+  if (business && business.slug !== slug) {
+    return <Navigate to={`/business/${business.slug}`} replace />;
+  }
+  if (!business) {
+    return (
+      <main className="store-not-found inner-page">
+        <Icon name="store" size={44} />
+        <h1>Store Not Found</h1>
+        <p>This business profile does not exist or may have moved.</p>
+        <Link className="button primary" to="/businesses">Browse Local Businesses</Link>
+      </main>
+    );
+  }
+
+  const storeProducts = allProducts.filter((product) => product.businessId === business.id);
+  const filteredStoreProducts = storeProducts.filter((product) => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    const matchesSearch = !query || `${product.name} ${product.description || ""}`.toLocaleLowerCase().includes(query);
+    const matchesSubcategory = subcategory === "all" || product.subcategory === subcategory;
+    const matchesAvailability = availability === "all" || (availability === "in" ? product.inStock !== false : product.inStock === false);
+    const matchesPrice = priceRange === "all"
+      || (priceRange === "under1000" && product.price < 1000)
+      || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
+      || (priceRange === "over3000" && product.price > 3000);
+    return matchesSearch && matchesSubcategory && matchesAvailability && matchesPrice;
+  }).sort((first, second) => {
+    if (priceSort === "low") return first.price - second.price;
+    if (priceSort === "high") return second.price - first.price;
+    if (priceSort === "name") return first.name.localeCompare(second.name);
+    return 0;
+  });
+
+  const averageRating = business.rating;
+  const ratingDistribution = [5, 4, 3, 2, 1].map((stars) => ({
+    stars,
+    percent: stars === 5 ? 68 : stars === 4 ? 22 : stars === 3 ? 7 : stars === 2 ? 2 : 1,
+  }));
+
+  function demoAction(message) {
+    window.alert(`${message}\n\nThis is a fictional GenBazaar demo store. No real person or business will be contacted.`);
+  }
+
+  async function shareStore() {
+    const shareData = { title: business.name, text: `Explore ${business.name} on GenBazaar`, url: window.location.href };
+    if (navigator.share) {
+      try { await navigator.share(shareData); } catch (error) { /* User cancelled sharing. */ }
+    } else {
+      await navigator.clipboard?.writeText(window.location.href);
+      window.alert("Store link copied.");
+    }
+  }
+
+  function isOpenNow() {
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const [openHour, openMinute] = business.openingHours.opens.split(":").map(Number);
+    const [closeHour, closeMinute] = business.openingHours.closes.split(":").map(Number);
+    const today = now.toLocaleDateString("en-US", { weekday: "long" });
+    return business.openingHours.days.includes(today)
+      && currentMinutes >= openHour * 60 + openMinute
+      && currentMinutes <= closeHour * 60 + closeMinute;
+  }
+
+  const tabs = [
+    ["products", "Products"],
+    ["about", "About Business"],
+    ["reviews", "Reviews"],
+    ["contact", "Contact & Location"],
+  ];
+
   return (
-    <main>
-      <section className="store-hero"><img src={business.image} alt="" /><div className="store-overlay"><span className="business-mark">{business.name[0]}</span><h1>{business.name} {business.verified && <i>✓</i>}</h1><p>{business.location} · {business.category}</p>{demoBusiness && <small className="demo-store-label">Demo seller profile · sample location</small>}</div></section>
-      <div className="inner-page store-page"><div className="store-about"><div><span className="eyebrow">About the business</span><h2>A local maker with a distinct point of view</h2><p>Explore available products and learn more about this independent local business.</p></div><aside><h3>Store details</h3><p><b>Location</b><br />{business.location}</p><p><b>Verification</b><br />{business.verified ? "Verified business" : "Verification pending"}</p></aside></div><div className="section-head"><div><span className="eyebrow">Collection</span><h2>Available products</h2></div></div><div className="product-grid">{storeProducts.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div></div>
+    <main className="business-profile-page">
+      <nav className="store-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/">Home</Link><span>/</span><Link to="/businesses">Local Businesses</Link><span>/</span><Link to={`/businesses?category=${encodeURIComponent(business.categoryId)}`}>{business.categoryLabel}</Link><span>/</span><b>{business.name}</b>
+      </nav>
+
+      <section className="store-profile-hero">
+        <img className="store-profile-cover" src={business.coverImage} alt={`${business.name} storefront`} loading="eager" onError={(event) => { event.currentTarget.src = "/images/business-categories/market-fallback.jpg"; }} />
+        <div className="store-profile-shade" />
+        <div className="store-profile-header">
+          <span className="store-profile-logo">{business.logo}</span>
+          <div>
+            <div className="store-profile-name-row"><h1>{business.name}</h1>{business.isVerified && <span className="verified-seller-badge"><Icon name="check" size={12} /> Verified Seller</span>}</div>
+            <p className="store-profile-category">{business.categoryLabel}</p>
+            <div className="store-profile-summary">
+              <span><Icon name="star" size={16} /> <b>{averageRating}</b> ({business.reviewCount} reviews)</span>
+              <span><Icon name="pin" size={16} /> {business.district}, {business.state} – {business.pincode}</span>
+              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} · {business.openingHours.opens}–{business.openingHours.closes}</span>
+            </div>
+          </div>
+          <button type="button" className="store-share-button" onClick={shareStore}><Icon name="share" size={17} /> Share Store</button>
+        </div>
+      </section>
+
+      {business.isDemo && <div className="demo-store-notice"><b>Demo store profile</b><span>Business details, reviews and verification indicators are fictional sample data.</span></div>}
+
+      <nav className="store-profile-tabs" aria-label="Business profile sections">
+        {tabs.map(([id, label]) => <button type="button" key={id} className={activeTab === id ? "active" : ""} onClick={() => setActiveTab(id)}>{label}</button>)}
+      </nav>
+
+      <div className="store-profile-content">
+        {activeTab === "products" && (
+          <section className="store-products-section">
+            <div className="store-products-toolbar">
+              <label><Icon name="search" size={18} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search within this store..." /></label>
+              <select aria-label="Product subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="all">All subcategories</option>{[...new Set(storeProducts.map((product) => product.subcategory).filter(Boolean))].map((value) => <option key={value}>{value}</option>)}</select>
+              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select>
+              <select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
+              <select aria-label="Sort products by price" value={priceSort} onChange={(event) => setPriceSort(event.target.value)}><option value="recommended">Recommended</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Alphabetical</option></select>
+            </div>
+            {filteredStoreProducts.length ? (
+              <div className="product-grid store-product-grid">{filteredStoreProducts.map((product, index) => <ProductCard key={product.id} product={product} onAdd={onAdd} index={index} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+            ) : (
+              <div className="empty-state compact"><h2>No products match</h2><p>Try another search or filter within this store.</p></div>
+            )}
+          </section>
+        )}
+
+        {activeTab === "about" && (
+          <section className="store-about-layout">
+            <article className="store-about-main">
+              <span className="eyebrow">About the business</span><h2>{business.name}</h2><p>{business.history}</p>
+              <h3>Product specializations</h3><div className="store-specializations">{business.specializations.map((item) => <span key={item}>{item}</span>)}</div>
+              <h3>Services offered</h3><ul className="store-services">{business.services.map((item) => <li key={item}><Icon name="check" size={15} /> {item}</li>)}</ul>
+              <h3>Store policies</h3><div className="store-policies">{business.policies.map((policy) => <p key={policy}>{policy}</p>)}</div>
+            </article>
+            <aside className="store-about-aside">
+              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery · " : ""}{business.deliveryOptions.pickup ? "Store pickup · " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
+            </aside>
+          </section>
+        )}
+
+        {activeTab === "reviews" && (
+          <section className="store-reviews-layout">
+            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>★★★★★</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}★</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
+            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 ★</strong></div><p>{review.description}</p></article>)}</div>
+          </section>
+        )}
+
+        {activeTab === "contact" && (
+          <section className="store-contact-layout">
+            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd></dl>
+              <div className="store-contact-actions">
+                <button type="button" onClick={() => demoAction("Calling is disabled for this demo listing.")}><Icon name="phone" size={17} /> Call Store</button>
+                <button type="button" onClick={() => demoAction("Email is disabled for this fictional demo listing.")}><Icon name="mail" size={17} /> Send Email</button>
+                <button type="button" onClick={() => demoAction("WhatsApp is not connected for this demo listing.")}><Icon name="message" size={17} /> WhatsApp</button>
+                <button type="button" onClick={() => demoAction("Map directions open only for a verified configured location.")}><Icon name="navigation" size={17} /> Get Directions</button>
+              </div>
+            </div>
+            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} – {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
+          </section>
+        )}
+      </div>
     </main>
   );
 }
