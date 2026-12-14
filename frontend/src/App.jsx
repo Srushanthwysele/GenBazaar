@@ -172,7 +172,7 @@ const salesSlides = [
     category: "Home & Furniture",
     discount: "UP TO 45% OFF",
     headline: "Home Makeover Sale",
-    image: "/images/sales/home-furniture.png",
+    image: "/images/sales/home-furniture-v2.png",
     alt: "Home & Furniture promotional photograph with a green sofa and interior",
     imagePosition: "50% 0%",
     imagePositionMobile: "0% 0%",
