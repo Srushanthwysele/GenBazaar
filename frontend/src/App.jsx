@@ -140,47 +140,193 @@ const homeCampaigns = [
   },
 ];
 
-function HomepageCategoryCard({ category, duplicate = false }) {
-  return (
-    <Link
-      className="category-marquee-card"
-      to={`/shop?category=${encodeURIComponent(category.name)}`}
-      aria-label={`Explore ${category.name}`}
-      tabIndex={duplicate ? -1 : undefined}
-      draggable={false}
-    >
-      <img src={category.image} alt="" loading="eager" decoding="async" draggable={false} />
-      <span>{category.name}</span>
-    </Link>
-  );
+const salesSlides = [
+  {
+    category: "Fashion – Men",
+    discount: "UP TO 50% OFF",
+    headline: "Upgrade Your Style",
+    image: "/images/sales/fashion-men.png",
+    alt: "Fashion – Men promotional photograph with a model in green casual wear",
+    imagePosition: "50% 0%",
+    imagePositionMobile: "70% 50%",
+  },
+  {
+    category: "Fashion – Women",
+    discount: "UP TO 60% OFF",
+    headline: "The Grand Style Sale",
+    image: "/images/sales/fashion-women.png",
+    alt: "Fashion – Women promotional photograph with a model in floral clothing",
+    imagePosition: "50% 0%",
+    imagePositionMobile: "70% 50%",
+  },
+  {
+    category: "Kids & Baby",
+    discount: "UP TO 40% OFF",
+    headline: "Little Stars Sale",
+    image: "/images/sales/kids-baby.png",
+    alt: "Kids & Baby promotional photograph with three smiling children",
+    imagePosition: "50% 0%",
+    imagePositionMobile: "70% 50%",
+  },
+  {
+    category: "Home & Furniture",
+    discount: "UP TO 45% OFF",
+    headline: "Home Makeover Sale",
+    image: "/images/sales/home-furniture.png",
+    alt: "Home & Furniture promotional photograph with a green sofa and interior",
+    imagePosition: "50% 0%",
+    imagePositionMobile: "0% 0%",
+  },
+  {
+    category: "Kitchen",
+    discount: "UP TO 35% OFF",
+    headline: "Kitchen Carnival",
+    image: "/images/sales/kitchen.png",
+    alt: "Kitchen promotional photograph with appliances and cookware",
+    imagePosition: "50% 45%",
+  },
+  {
+    category: "Beauty & Personal Care",
+    discount: "UP TO 50% OFF",
+    headline: "Beauty Fest",
+    image: "/images/sales/beauty-personal-care.png",
+    alt: "Beauty & Personal Care promotional photograph with a model and beauty products",
+    imagePosition: "58% 50%",
+  },
+];
+
+function preloadSalesImage(src) {
+  return new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.onload = () => {
+      if (typeof image.decode !== "function") {
+        resolve();
+        return;
+      }
+      image.decode().then(resolve).catch(reject);
+    };
+    image.onerror = reject;
+    image.src = src;
+  });
 }
 
-function HomepageCategoryLane({ categories: laneCategories, direction, label }) {
-  function renderCards(duplicate) {
-    return laneCategories.map((category) => (
-      <HomepageCategoryCard category={category} duplicate={duplicate} key={`${category.id}-${duplicate ? "copy" : "main"}`} />
-    ));
+function SalesCarousel() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [imagesReady, setImagesReady] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const touchStartRef = useRef(null);
+  const slide = salesSlides[activeIndex];
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(salesSlides.map((item) => preloadSalesImage(item.image)))
+      .then(() => {
+        if (!cancelled) setImagesReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setImageError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (paused || !imagesReady) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % salesSlides.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [paused, imagesReady]);
+
+  function showSlide(direction) {
+    setActiveIndex((current) => (current + direction + salesSlides.length) % salesSlides.length);
+  }
+
+  function handleTouchEnd(event) {
+    if (touchStartRef.current !== null) {
+      const distance = event.changedTouches[0].clientX - touchStartRef.current;
+      if (Math.abs(distance) > 45) showSlide(distance < 0 ? 1 : -1);
+    }
+    touchStartRef.current = null;
+    setPaused(false);
+  }
+
+  if (imageError) {
+    return (
+      <section className="sales-carousel" aria-label="Promotional sales carousel">
+        <div className="sales-carousel-status" role="alert">Unable to load promotional deals.</div>
+      </section>
+    );
+  }
+
+  if (!imagesReady) {
+    return (
+      <section className="sales-carousel" aria-label="Promotional sales carousel" aria-busy="true">
+        <div className="sales-carousel-status" role="status">Loading promotional deals...</div>
+      </section>
+    );
   }
 
   return (
-    <div className={`category-lane ${direction}`} role="region" aria-label={label}>
-      <div className="category-track">
-        <div className="category-group">{renderCards(false)}</div>
-        <div className="category-group" aria-hidden="true">{renderCards(true)}</div>
+    <section className="sales-carousel" aria-label="Promotional sales carousel">
+      <div
+        className="sales-carousel-banner"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onTouchStart={(event) => {
+          touchStartRef.current = event.touches[0].clientX;
+          setPaused(true);
+        }}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+          setPaused(false);
+        }}
+      >
+        <div className="sales-carousel-copy" key={`sales-copy-${activeIndex}`}>
+          <span className="sales-carousel-category">{slide.category}</span>
+          <h3>{slide.headline}</h3>
+          <strong className="sales-carousel-discount">{slide.discount}</strong>
+          <small>Sample demonstration offer</small>
+          <Link className="button primary" to={`/shop?category=${encodeURIComponent(slide.category)}`}>
+            Shop Now <Icon name="arrow" size={18} />
+          </Link>
+        </div>
+        <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
+          <img
+            src={slide.image}
+            alt={slide.alt}
+            loading="eager"
+            decoding="async"
+            style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+          />
+        </div>
       </div>
-    </div>
-  );
-}
-
-function HomepageCategoryMarquee() {
-  const firstRow = categories.slice(0, 8);
-  const secondRow = categories.slice(8);
-
-  return (
-    <div className="category-marquee" aria-label="Browse product categories">
-      <HomepageCategoryLane categories={firstRow} direction="category-lane-rtl" label="Categories scrolling right to left" />
-      <HomepageCategoryLane categories={secondRow} direction="category-lane-ltr" label="Categories scrolling left to right" />
-    </div>
+      <div className="sales-carousel-controls">
+        <div className="sales-carousel-pagination" aria-label="Choose a promotional sale">
+          {salesSlides.map((item, index) => (
+            <button
+              type="button"
+              className={index === activeIndex ? "is-active" : ""}
+              aria-label={`Show ${item.category}: ${item.headline}`}
+              aria-current={index === activeIndex ? "true" : undefined}
+              key={item.category}
+              onClick={() => setActiveIndex(index)}
+            />
+          ))}
+        </div>
+        <div className="sales-carousel-arrows">
+          <button type="button" aria-label="Previous promotion" onClick={() => showSlide(-1)}>
+            <Icon name="arrow" size={18} className="arrow-back" />
+          </button>
+          <button type="button" aria-label="Next promotion" onClick={() => showSlide(1)}>
+            <Icon name="arrow" size={18} />
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1073,10 +1219,10 @@ function Home({ onAdd, wishlist, onToggleWishlist }) {
     <main>
       <Reveal><section className="section categories-section">
         <div className="section-head">
-          <div><span className="eyebrow">Find your next favourite</span><h2>Explore by Category</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+          <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
           <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
         </div>
-        <HomepageCategoryMarquee />
+        <SalesCarousel />
       </section></Reveal>
 
       <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
