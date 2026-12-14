@@ -11,10 +11,28 @@ import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STO
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import MegaMenu from "./modules/customer/components/MegaMenu";
+import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import Footer from "./components/navigation/Footer";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
+import {
+  CATEGORY_NAVIGATION,
+  buildCategoryBrowseUrl,
+  getCategoryGroup,
+  getCategoryGroupForCanonicalCategory,
+  getCategoryGroupsForNavigation,
+  getCategorySubcategory,
+  getProductTypesForSubcategory,
+  expandProductTypeFilters,
+  matchesCategoryGroupProduct,
+  matchesCategorySubcategoryProduct,
+} from "./modules/customer/categoryNavigation";
+import {
+  CATEGORY_LANDING_PAGES,
+  CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
+} from "./modules/customer/categoryLandingPages";
 
 const MarketplaceDemoContext = createContext(null);
 const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
@@ -327,6 +345,58 @@ function SalesCarousel() {
         </div>
       </div>
     </section>
+  );
+}
+
+function HomepageCategoryCard({ category, onSelect, selectedCategoryId, duplicate = false }) {
+  return (
+    <button
+      type="button"
+      className={`category-marquee-card${selectedCategoryId === category.id ? " is-selected" : ""}`}
+      aria-label={`Explore ${category.name}`}
+      aria-expanded={selectedCategoryId === category.id}
+      tabIndex={duplicate ? -1 : undefined}
+      draggable={false}
+      onClick={() => onSelect(category)}
+    >
+      <img src={category.image} alt="" loading="eager" decoding="async" draggable={false} />
+      <span>{category.name}</span>
+    </button>
+  );
+}
+
+function HomepageCategoryLane({ categories: laneCategories, direction, label, onSelect, selectedCategoryId }) {
+  function renderCards(duplicate) {
+    return laneCategories.map((category) => (
+      <HomepageCategoryCard
+        category={category}
+        onSelect={onSelect}
+        selectedCategoryId={selectedCategoryId}
+        duplicate={duplicate}
+        key={`${category.id}-${duplicate ? "copy" : "main"}`}
+      />
+    ));
+  }
+
+  return (
+    <div className={`category-lane ${direction}`} role="region" aria-label={label}>
+      <div className="category-track">
+        <div className="category-group">{renderCards(false)}</div>
+        <div className="category-group" aria-hidden="true">{renderCards(true)}</div>
+      </div>
+    </div>
+  );
+}
+
+function HomepageCategoryMarquee({ onSelect, selectedCategoryId }) {
+  const firstRow = categories.slice(0, 8);
+  const secondRow = categories.slice(8);
+
+  return (
+    <div className="category-marquee" aria-label="Browse product categories">
+      <HomepageCategoryLane categories={firstRow} direction="category-lane-rtl" label="Categories scrolling right to left" onSelect={onSelect} selectedCategoryId={selectedCategoryId} />
+      <HomepageCategoryLane categories={secondRow} direction="category-lane-ltr" label="Categories scrolling left to right" onSelect={onSelect} selectedCategoryId={selectedCategoryId} />
+    </div>
   );
 }
 
@@ -650,16 +720,96 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const profileTriggerRef = useRef(null);
   const profileDropdownRef = useRef(null);
   const profileCloseTimerRef = useRef(null);
+  const navCategoryRef = useRef(null);
+  const navTriggerRefs = useRef({});
+  const navCloseTimerRef = useRef(null);
+  const hoverOpenedNavigationRef = useRef("");
   const profileOpenedAtRef = useRef(0);
   const profilePointerTypeRef = useRef("");
+  const [activeNavigation, setActiveNavigation] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => () => window.clearTimeout(profileCloseTimerRef.current), []);
+  useEffect(() => () => window.clearTimeout(navCloseTimerRef.current), []);
 
   useEffect(() => {
     setProfileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    window.clearTimeout(navCloseTimerRef.current);
+    hoverOpenedNavigationRef.current = "";
+    setActiveNavigation("");
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!activeNavigation) return undefined;
+
+    function handleOutsidePointerDown(event) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && (navCategoryRef.current?.contains(target) || target.closest(".mega-menu-overlay--navigation"))) return;
+      setActiveNavigation("");
+    }
+
+    function handleNavigationKeyDown(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      window.clearTimeout(navCloseTimerRef.current);
+      setActiveNavigation("");
+      navTriggerRefs.current[activeNavigation]?.focus();
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("keydown", handleNavigationKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("keydown", handleNavigationKeyDown);
+    };
+  }, [activeNavigation]);
+
+  function openCategoryNavigation(item, byHover = false) {
+    window.clearTimeout(navCloseTimerRef.current);
+    hoverOpenedNavigationRef.current = byHover ? item.label : "";
+    setActiveNavigation(item.label);
+  }
+
+  function toggleCategoryNavigation(item) {
+    window.clearTimeout(navCloseTimerRef.current);
+    if (activeNavigation === item.label) {
+      if (hoverOpenedNavigationRef.current === item.label) {
+        hoverOpenedNavigationRef.current = "";
+        return;
+      }
+      setActiveNavigation("");
+      return;
+    }
+    hoverOpenedNavigationRef.current = "";
+    setActiveNavigation(item.label);
+  }
+
+  function scheduleCloseCategoryNavigation() {
+    window.clearTimeout(navCloseTimerRef.current);
+    navCloseTimerRef.current = window.setTimeout(() => {
+      hoverOpenedNavigationRef.current = "";
+      setActiveNavigation("");
+    }, 180);
+  }
+
+  function handleCategoryNavigationKeyDown(event, item, index) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      openCategoryNavigation(item);
+      window.requestAnimationFrame(() => {
+        document.querySelector(".mega-menu-overlay--navigation a[href]")?.focus();
+      });
+    } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const nextIndex = (index + direction + CATEGORY_NAVIGATION.length) % CATEGORY_NAVIGATION.length;
+      navTriggerRefs.current[CATEGORY_NAVIGATION[nextIndex].label]?.focus();
+    }
+  }
 
   useEffect(() => {
     if (!profileOpen) return undefined;
@@ -907,12 +1057,43 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       <div className="nav-inner">
         <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
         <Logo navbar />
-        <nav className="nav-categories" aria-label="Shop categories">
-          {[["MEN", "fashion-men"], ["WOMEN", "fashion-women"], ["KIDS", "kids-baby"], ["HOME", "home-furniture"], ["BEAUTY", "beauty-personal-care"], ["GROCERY", "grocery-essentials"], ["ELECTRONICS", "electronics"]].map(([label, id]) => {
-            const category = categories.find((item) => item.id === id);
-            return <Link key={id} className="nav-category-link" to={`/shop?category=${encodeURIComponent(category.name)}`}>{label}</Link>;
+        <nav
+          className="nav-categories"
+          aria-label="Shop categories"
+          ref={navCategoryRef}
+          onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
+          onPointerLeave={scheduleCloseCategoryNavigation}
+        >
+          {CATEGORY_NAVIGATION.map((item, index) => {
+            const landingRoute = CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
+            return (
+            <button
+              key={item.label}
+              ref={(element) => { navTriggerRefs.current[item.label] = element; }}
+              type="button"
+              className={`nav-category-link${activeNavigation === item.label ? " is-active" : ""}${location.pathname === landingRoute ? " is-current" : ""}`}
+              aria-expanded={activeNavigation === item.label}
+              aria-haspopup="true"
+              aria-controls="category-mega-menu-panel"
+              aria-current={location.pathname === landingRoute ? "page" : undefined}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "touch") openCategoryNavigation(item, true);
+              }}
+              onClick={() => {
+                if (landingRoute) {
+                  window.clearTimeout(navCloseTimerRef.current);
+                  setActiveNavigation("");
+                  navigate(landingRoute);
+                  return;
+                }
+                toggleCategoryNavigation(item);
+              }}
+              onKeyDown={(event) => handleCategoryNavigationKeyDown(event, item, index)}
+            >
+              {item.label}{item.label === "MORE" && <Icon name="chevron" size={13} />}
+            </button>
+            );
           })}
-          <div className="nav-more-menu"><button type="button" className="nav-category-link nav-more-trigger" aria-haspopup="true">MORE <Icon name="chevron" size={13} /></button><div className="nav-more-dropdown" role="menu" aria-label="More categories">{categories.map((category) => <Link key={category.id} role="menuitem" to={`/shop?category=${encodeURIComponent(category.name)}`}>{category.name}</Link>)}<Link role="menuitem" to="/categories">All categories</Link></div></div>
         </nav>
         <form className="nav-search" onSubmit={submit}>
           <Icon name="search" size={18} />
@@ -1164,9 +1345,41 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         </nav>
         </div>
         <nav className="mobile-category-navigation" aria-label="Browse categories">
-          {categories.map((category) => <Link key={category.id} to={`/shop?category=${encodeURIComponent(category.name)}`}>{category.name}</Link>)}
+          {CATEGORY_NAVIGATION.map((item) => {
+            const landingRoute = CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
+            return (
+            <button
+              type="button"
+              key={item.label}
+              aria-expanded={activeNavigation === item.label}
+              aria-controls="category-mega-menu-panel"
+              aria-current={location.pathname === landingRoute ? "page" : undefined}
+              className={location.pathname === landingRoute ? "is-current" : ""}
+              onClick={() => {
+                if (landingRoute) {
+                  setActiveNavigation("");
+                  navigate(landingRoute);
+                  return;
+                }
+                toggleCategoryNavigation(item);
+              }}
+            >
+              {item.label}
+            </button>
+            );
+          })}
           <Link to="/categories">All categories</Link>
         </nav>
+        {activeNavigation && !pickerOnly && (
+          <MegaMenu
+            panelId="category-mega-menu-panel"
+            heading={activeNavigation}
+            groups={getCategoryGroupsForNavigation(CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation))}
+            products={allProducts}
+            onClose={() => setActiveNavigation("")}
+            onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
+          />
+        )}
       </div>
     </header>
     </>
@@ -1205,42 +1418,91 @@ function Drawer({ open, onClose }) {
   );
 }
 
-function CategoryCard({ category }) {
+function CategoryCard({ category, onSelect, selectedCategoryId }) {
   return (
-    <Link className="category-card" to={`/shop?category=${encodeURIComponent(category.name)}`}>
+    <button
+      type="button"
+      className={`category-card${selectedCategoryId === category.id ? " is-selected" : ""}`}
+      aria-expanded={selectedCategoryId === category.id}
+      onClick={() => onSelect(category)}
+    >
       <span className="category-photo-wrap"><img src={category.image} alt="" loading="lazy" /></span>
       <h3>{category.name}</h3>
-    </Link>
+    </button>
   );
 }
 
 function Home({ onAdd, wishlist, onToggleWishlist }) {
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
+
   return (
-    <main>
-      <Reveal><section className="section categories-section">
-        <div className="section-head">
-          <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
-          <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
-        </div>
-        <SalesCarousel />
-      </section></Reveal>
+    <>
+      <main>
+        <Reveal><section className="section categories-section">
+          <div className="section-head">
+            <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+            <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
+          </div>
+          <SalesCarousel />
+        </section></Reveal>
 
-      <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
+        <Reveal><section className="section categories-section">
+          <div className="section-head">
+            <div><span className="eyebrow">Find your next favourite</span><h2>Explore by Category</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+            <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
+          </div>
+          <HomepageCategoryMarquee onSelect={setSelectedCategory} selectedCategoryId={selectedCategory?.id} />
+        </section></Reveal>
 
-      <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
-    </main>
+        <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+      </main>
+      {selectedCategory && selectedGroup && (
+        <MegaMenu
+          heading={selectedCategory.name}
+          groups={[selectedGroup]}
+          products={allProducts}
+          variant="category"
+          onClose={() => setSelectedCategory(null)}
+        />
+      )}
+    </>
   );
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist }) {
   const { search } = useLocation();
+  const navigate = useNavigate();
   const searchParams = new URLSearchParams(search);
   const [category, setCategory] = useState(() => {
     const requestedCategory = searchParams.get("category");
     const requestedId = searchParams.get("categoryId");
     return categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
   });
+  const browseGroupIds = searchParams.getAll("browseGroup").filter(Boolean);
+  const browseGroupId = browseGroupIds[0] || "";
+  const browseGroup = getCategoryGroup(browseGroupId);
+  const browseGroups = browseGroupIds.map(getCategoryGroup).filter(Boolean);
+  const browseSubcategoryId = searchParams.get("browseSubcategory") || "";
+  const browseSubcategory = getCategorySubcategory(browseGroupId, browseSubcategoryId);
+  const requestedProductTypeValues = searchParams.getAll("productType");
+  const requestedProductType = requestedProductTypeValues.length === 1
+    ? requestedProductTypeValues[0]
+    : requestedProductTypeValues.length > 1
+      ? `${requestedProductTypeValues.length} selected product types`
+      : "";
+  const expandedRequestedProductTypes = expandProductTypeFilters(requestedProductTypeValues);
+  const expandedRequestedProductTypeSet = new Set(expandedRequestedProductTypes.map((type) => type.toLocaleLowerCase()));
+  const subcategoryProductTypes = browseSubcategory
+    ? getProductTypesForSubcategory(browseSubcategory, allProducts)
+    : [];
+  const productTypesForBrowseGroup = browseGroups.length
+    ? [...new Set(browseGroups.flatMap((group) => group.listingsEnabled
+      ? group.subcategories.flatMap((item) => getProductTypesForSubcategory(item, allProducts))
+      : []))]
+    : [];
   const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
   const [sortOrder, setSortOrder] = useState("recommended");
   const [priceRange, setPriceRange] = useState("all");
@@ -1258,6 +1520,17 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
 
   const visible = allProducts.filter((product) => {
     const matchesCategory = category === "All" || product.category === category;
+    const productType = product.productType || product.name;
+    const normalizedProductType = productType.toLocaleLowerCase();
+    const matchesNavigationGroup = !browseGroupIds.length || browseGroups.some((group) =>
+      matchesCategoryGroupProduct(group, product, requestedProductTypeValues)
+    );
+    const matchesNavigationSubcategory = !browseSubcategoryId || Boolean(
+      browseSubcategory
+      && matchesCategorySubcategoryProduct(browseSubcategory, product, requestedProductTypeValues)
+    );
+    const matchesRequestedProductType = !requestedProductTypeValues.length
+      || expandedRequestedProductTypeSet.has(normalizedProductType);
     const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category} ${product.description || ""}`.toLocaleLowerCase().includes(searchTerm);
     const matchesPrice = priceRange === "all"
       || (priceRange === "under1000" && product.price < 1000)
@@ -1266,26 +1539,75 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     const matchesAvailability = availability === "all"
       || (availability === "in" && product.inStock !== false)
       || (availability === "out" && product.inStock === false);
-    return matchesCategory && matchesSearch && matchesPrice && matchesAvailability;
+    return matchesCategory
+      && matchesNavigationGroup
+      && matchesNavigationSubcategory
+      && matchesRequestedProductType
+      && matchesSearch
+      && matchesPrice
+      && matchesAvailability;
   }).sort((a, b) => sortOrder === "price-low" ? a.price - b.price : sortOrder === "price-high" ? b.price - a.price : 0);
 
   const visibleProducts = visible.slice(0, visibleCount);
+  const shopHeading = requestedProductType || browseSubcategory?.name || browseGroup?.name || (category === "All" ? "All products" : category);
+  const shopBreadcrumb = browseGroup
+    ? [
+      { label: browseGroup.name, to: buildCategoryBrowseUrl(browseGroup.id) },
+      browseSubcategory && { label: browseSubcategory.name, to: buildCategoryBrowseUrl(browseGroup.id, browseSubcategory.id) },
+      requestedProductType && { label: requestedProductType },
+    ].filter(Boolean)
+    : category !== "All"
+      ? [{ label: category }]
+      : [];
+  const availableProductTypeFilters = browseSubcategory
+    ? subcategoryProductTypes
+    : productTypesForBrowseGroup;
+  const selectedProductTypeFilter = !requestedProductTypeValues.length
+    ? "all"
+    : requestedProductTypeValues.length === 1 && availableProductTypeFilters.includes(requestedProductTypeValues[0])
+      ? requestedProductTypeValues[0]
+      : "selected";
+
+  function selectListingCategory(item) {
+    navigate(item ? `/shop?categoryId=${encodeURIComponent(item.id)}` : "/shop");
+  }
+
+  function selectProductType(value) {
+    if (!browseGroup) return;
+    navigate(buildCategoryBrowseUrl(
+      browseGroup.id,
+      browseSubcategory?.id,
+      value === "all" ? "" : value
+    ));
+  }
 
   return (
     <main className="inner-page">
-      <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>Shop Local</h1><p>Discover everyday essentials and unique finds from independent local sellers.</p></div><span>{visible.length} products</span></div>
+      {shopBreadcrumb.length > 0 && (
+        <nav className="shop-breadcrumb" aria-label="Breadcrumb">
+          <Link to="/">Home</Link>
+          {shopBreadcrumb.map((item, index) => (
+            <span className="shop-breadcrumb-item" key={`${item.label}-${index}`}>
+              <span aria-hidden="true">›</span>
+              {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{shopHeading}</h1><p>Discover products from neighbourhood sellers, including local and handmade finds.</p></div><span>{visible.length} products</span></div>
       <div className="shop-layout">
         <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
           <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
           <div className="filters-list">
             <h2>Categories</h2>
-            <button className={category === "All" ? "active" : ""} onClick={() => setCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{allProducts.length}</small></button>
-            {categories.map((item) => <button className={category === item.name ? "active" : ""} key={item.id} onClick={() => setCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
+            <button className={category === "All" && !browseGroupId ? "active" : ""} onClick={() => selectListingCategory(null)}><Icon name="package" size={16} /><span>All</span><small>{allProducts.length}</small></button>
+            {categories.map((item) => <button className={category === item.name && !browseGroupId ? "active" : ""} key={item.id} onClick={() => selectListingCategory(item)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
           </div>
         </aside>
         <section className="shop-results">
           <div className="shop-results-heading">
-            <div><span className="eyebrow">{category === "All" ? "Browse everything" : "Selected category"}</span><h2>{category === "All" ? "All products" : category}</h2></div>
+            <div><span className="eyebrow">{browseSubcategory ? browseGroup.name : category === "All" ? "Browse everything" : "Selected category"}</span><h2>{shopHeading}</h2></div>
+            {availableProductTypeFilters.length > 0 && <label className="sort-bar">Product type <select aria-label="Filter products by type" value={selectedProductTypeFilter} onChange={(event) => selectProductType(event.target.value)}><option value="all">All types</option>{selectedProductTypeFilter === "selected" && <option value="selected" disabled>Selected collection</option>}{availableProductTypeFilters.map((type) => <option value={type} key={type}>{type}</option>)}</select></label>}
             <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
             <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
             <label className="sort-bar">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
@@ -1294,7 +1616,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
           {visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}
+          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : "Try another product type or browse all products in this category."}</p>{browseGroup && browseGroup.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
     </main>
@@ -1302,8 +1624,34 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
 }
 
 function Categories() {
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
+
   return (
-    <main className="inner-page"><div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div><div className="category-grid page-categories">{categories.map((category) => <CategoryCard category={category} key={category.id} />)}</div></main>
+    <>
+      <main className="inner-page">
+        <div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div>
+        <div className="category-grid page-categories">
+          {categories.map((category) => (
+            <CategoryCard
+              category={category}
+              key={category.id}
+              onSelect={setSelectedCategory}
+              selectedCategoryId={selectedCategory?.id}
+            />
+          ))}
+        </div>
+      </main>
+      {selectedCategory && selectedGroup && (
+        <MegaMenu
+          heading={selectedCategory.name}
+          groups={[selectedGroup]}
+          products={allProducts}
+          variant="category"
+          onClose={() => setSelectedCategory(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -3369,6 +3717,13 @@ export default function App() {
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          {CATEGORY_LANDING_PAGES.map((page) => (
+            <Route
+              key={page.route}
+              path={page.route}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={allProducts} />}
+            />
+          ))}
           <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />

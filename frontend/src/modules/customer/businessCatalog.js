@@ -151,7 +151,8 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const state = "Telangana";
   const isDemoSeller = businessIndex > 0;
   const id = `${categoryId}-store-${businessIndex + 1}`;
-  const image = `/images/business-categories/${imageId}.jpg`;
+  const imageExtension = imageId === "grocery-essentials" ? "png" : "jpg";
+  const image = `/images/business-categories/${imageId}.${imageExtension}`;
   const slug = toSlug(name);
   const legacySlug = toSlug(legacyRouteName);
   const emailSlug = slug.replace(/-/g, "");
