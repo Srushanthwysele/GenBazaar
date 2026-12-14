@@ -1,3 +1,5 @@
+import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+
 const definitions = [
   ["mobiles", "Mobiles & Accessories", "Sri Sai Mobiles", ["Smart Mobile Hub", "Balaji Mobile World"], "mobiles", "Mobile phones, accessories and everyday connectivity essentials."],
   ["electronics", "Electronics & Appliances", "Krishna Electronics", ["Digital World"], "electronics", "Useful electronics and home appliances selected for everyday life."],
@@ -239,68 +241,136 @@ export function createMarketplaceBusinesses(categories) {
 
 export function createBusinessCatalog(businesses, existingProducts, demoProducts) {
   return businesses.flatMap((business, businessIndex) => {
-    const existing = existingProducts
-      .filter((product) => product.seller === business.name)
-      .map((product, index) => ({
-        ...product,
-        businessId: business.id,
-        sellerSlug: business.slug,
-        image: product.image || business.image,
-        originalPrice: product.originalPrice || Math.ceil(product.price * 1.2),
-        description: product.description || `${product.name}, selected by ${business.name}.`,
-        subcategory: business.specializations[index % business.specializations.length],
-        stock: index === 2 ? 0 : 6 + index * 3,
-        inStock: index !== 2,
-        city: business.city,
-        district: business.district,
-        state: business.state,
-        pinCode: business.pincode,
-      }));
-    const featured = demoProducts
-      .filter((product) => product.seller === business.name)
-      .map((product, index) => ({
-        ...product,
-        businessId: business.id,
-        sellerSlug: business.slug,
-        image: product.image || business.image,
-        originalPrice: product.originalPrice || Math.ceil(product.price * 1.2),
-        description: product.description || `${product.name}, selected by ${business.name}.`,
-        subcategory: business.specializations[index % business.specializations.length],
-        stock: index === 2 ? 0 : 6 + index * 3,
-        inStock: index !== 2,
-        city: business.city,
-        district: business.district,
-        state: business.state,
-        pinCode: business.pincode,
-      }));
-    const needed = Math.max(0, 4 - existing.length - featured.length);
-    const templates = demoProducts.filter((product) => product.category === business.category).slice(0, needed);
-    const generated = templates.map((template, index) => {
-      const itemIndex = index + existing.length;
-      const stock = itemIndex === 2 ? 0 : 5 + ((businessIndex + itemIndex) % 14);
+    const seenNames = new Set();
+    const isAnnapurnaKitchen = business.name === "Annapurna Steel House" && business.categoryId === "kitchen";
+    const seenName = (name) => name.trim().toLocaleLowerCase();
+    const addKnownName = (name) => seenNames.add(seenName(name));
+    const kitchenPrice = (product) => {
+      if (!isAnnapurnaKitchen) return product.price;
+      const exactName = Object.keys(ANNAPURNA_STEEL_HOUSE_PRICES)
+        .find((name) => seenName(name) === seenName(product.name));
+      return exactName ? ANNAPURNA_STEEL_HOUSE_PRICES[exactName] : product.price;
+    };
+    const enrichExisting = (product, index, imagePending = false) => {
+      const stock = Number.isFinite(product.stock) ? product.stock : index === 2 ? 0 : 6 + index * 3;
+      const defaults = createDemoProductDetails(business.categoryId, product.name, index, businessIndex, business);
+      const catalogImage = getKitchenProductImagePath(business.categoryId, product.name)
+        || getMobileProductImagePath(business.categoryId, product.name)
+        || getElectronicsProductImagePath(business.categoryId, product.name)
+        || getFashionMenProductImagePath(business.categoryId, product.name)
+        || getFashionWomenProductImagePath(business.categoryId, product.name)
+        || getKidsBabyProductImagePath(business.categoryId, product.name)
+        || getHomeFurnitureProductImagePath(business.categoryId, product.name)
+        || getBeautyPersonalCareProductImagePath(business.categoryId, product.name)
+        || getFootwearProductImagePath(business.categoryId, product.name)
+        || getSportsFitnessProductImagePath(business.categoryId, product.name)
+        || getBooksStationeryProductImagePath(business.categoryId, product.name)
+        || getToysGamesProductImagePath(business.categoryId, product.name)
+        || getAutomotiveProductImagePath(business.categoryId, product.name)
+        || getJewelleryAccessoriesProductImagePath(business.categoryId, product.name)
+        || getLocalHandmadeProductImagePath(business.categoryId, product.name);
+      addKnownName(product.name);
       return {
-        ...template,
-        id: 1001 + businessIndex * 4 + index,
-        name: template.name,
+        ...product,
+        price: kitchenPrice(product),
+        originalPrice: product.originalPrice || Math.ceil(product.price * 1.2),
         seller: business.name,
-        sellerSlug: business.slug,
+        sellerId: business.id,
         businessId: business.id,
+        sellerSlug: business.slug,
         category: business.category,
-        image: business.image,
-        hoverImage: business.image,
-        description: `${template.name}, thoughtfully selected by ${business.name}.`,
-        originalPrice: template.originalPrice || Math.ceil(template.price * 1.2),
-        subcategory: business.specializations[itemIndex % business.specializations.length],
+        categoryId: business.categoryId,
+        image: catalogImage || (imagePending ? null : product.image || business.image),
+        photoPath: imagePending
+          ? getDemoProductImagePath(business.categoryId, business.id, product.name)
+          : product.photoPath || null,
+        description: product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`,
+        subcategory: business.specializations[index % business.specializations.length],
         stock,
-        inStock: stock > 0,
+        inStock: product.inStock ?? stock > 0,
+        availability: stock > 0 ? "in_stock" : "out_of_stock",
+        brand: product.brand || defaults.brand,
+        additionalImages: product.additionalImages || [],
+        specifications: product.specifications && Object.keys(product.specifications).length
+          ? product.specifications
+          : defaults.specifications,
+        variants: product.variants?.length ? product.variants : defaults.variants,
+        options: product.options || defaults.options,
+        rating: product.rating || business.rating,
+        ratingCount: product.ratingCount || business.reviewCount,
         city: business.city,
         district: business.district,
         state: business.state,
         pinCode: business.pincode,
+        productUrl: `/product/${product.id}`,
+        imagePending: imagePending && !catalogImage,
         isDemoListing: true,
       };
+    };
+
+    const existing = existingProducts
+      .filter((product) => product.seller === business.name)
+      .map((product, index) => enrichExisting(product, index, true));
+    const featured = demoProducts
+      .filter((product) => product.seller === business.name)
+      .map((product, index) => enrichExisting(product, index));
+    const establishedProducts = [...existing, ...featured];
+    const legacyTemplates = demoProducts
+      .filter((product) => product.category === business.category)
+      .slice(0, Math.max(0, 4 - establishedProducts.length));
+    const legacyGenerated = legacyTemplates.map((template, index) => {
+      const product = {
+        ...template,
+        id: 1001 + businessIndex * 4 + index,
+      };
+      return enrichExisting(product, establishedProducts.length + index, true);
     });
 
-    return [...existing, ...featured, ...generated];
+    const catalog = DEMO_PRODUCT_CATALOG[business.categoryId];
+    if (!catalog) throw new Error(`Missing product catalogue for category: ${business.categoryId}`);
+    const referenceProducts = isAnnapurnaKitchen ? catalog.products.slice(0, 20) : catalog.products;
+    const startIndex = isAnnapurnaKitchen ? 0 : (businessIndex * 3) % referenceProducts.length;
+    const rotatedProducts = referenceProducts.map((_, index) =>
+      referenceProducts[(startIndex + index) % referenceProducts.length]
+    );
+    const generated = [];
+    const currentCount = establishedProducts.length + legacyGenerated.length;
+
+    for (let catalogIndex = 0; catalogIndex < rotatedProducts.length && currentCount + generated.length < 20; catalogIndex += 1) {
+      const name = rotatedProducts[catalogIndex];
+      if (seenNames.has(seenName(name))) continue;
+
+      const product = createDemoProductDetails(
+        business.categoryId,
+        name,
+        catalogIndex,
+        businessIndex,
+        business
+      );
+      if (isAnnapurnaKitchen) {
+        const exactPrice = ANNAPURNA_STEEL_HOUSE_PRICES[name];
+        if (exactPrice) {
+          product.price = exactPrice;
+          product.originalPrice = Math.ceil(exactPrice * 1.2);
+          product.formattedPrice = `₹${exactPrice.toLocaleString("en-IN")}`;
+        }
+      }
+
+      const id = 100000 + businessIndex * 100 + catalogIndex;
+      product.id = id;
+      product.productUrl = `/product/${id}`;
+      product.city = business.city;
+      product.district = business.district;
+      product.state = business.state;
+      product.pinCode = business.pincode;
+      generated.push(product);
+      addKnownName(name);
+    }
+
+    const products = [...establishedProducts, ...legacyGenerated, ...generated];
+    if (products.length < 20) {
+      throw new Error(`Expected at least 20 unique products for demo seller "${business.name}".`);
+    }
+    return products;
   });
 }

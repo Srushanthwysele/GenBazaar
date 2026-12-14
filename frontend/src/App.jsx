@@ -12,7 +12,6 @@ import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercen
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
 import Footer from "./components/navigation/Footer";
-import HomeHero from "./components/HomeHero";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
@@ -88,6 +87,19 @@ const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeatured
 const allProducts = createBusinessCatalog(businesses, products, demoFeaturedProducts);
 const getCatalogProduct = (product) => allProducts.find((entry) => entry.id === product.id) || product;
 const productImage = (product) => product?.image || allProducts.find((entry) => entry.id === product?.id)?.image || null;
+
+function ProductThumbnail({ product, placeholderClassName, imageClassName, loading = "lazy" }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const image = productImage(product);
+  if (image && !imageFailed) {
+    return <img className={imageClassName} src={image} alt={product.name} loading={loading} onError={() => setImageFailed(true)} />;
+  }
+  return (
+    <span className={placeholderClassName} role="img" aria-label={`${product.name}: ${product.imagePending ? "demo photo pending" : "product photo unavailable"}`}>
+      {product.imagePending ? "Demo photo pending" : "Product photo unavailable"}
+    </span>
+  );
+}
 
 const homeCampaigns = [
   {
@@ -1056,8 +1068,6 @@ function CategoryCard({ category }) {
 function Home({ onAdd, wishlist, onToggleWishlist }) {
   return (
     <main>
-      <HomeHero />
-
       <Reveal><section className="section categories-section">
         <div className="section-head">
           <div><span className="eyebrow">Find your next favourite</span><h2>Explore by Category</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
@@ -1068,7 +1078,7 @@ function Home({ onAdd, wishlist, onToggleWishlist }) {
 
       <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
-      <Reveal><FeaturedProducts categories={categories} products={products} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+      <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
 
     </main>
   );
@@ -1084,6 +1094,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   });
   const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
   const [sortOrder, setSortOrder] = useState("recommended");
+  const [priceRange, setPriceRange] = useState("all");
+  const [availability, setAvailability] = useState("all");
+  const [visibleCount, setVisibleCount] = useState(24);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -1092,17 +1105,48 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     setCategory(categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All"));
   }, [search]);
 
-  const visible = demoFeaturedProducts.filter((product) => {
+  useEffect(() => setVisibleCount(24), [category, search, priceRange, availability, sortOrder]);
+
+  const visible = allProducts.filter((product) => {
     const matchesCategory = category === "All" || product.category === category;
-    const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category}`.toLocaleLowerCase().includes(searchTerm);
-    return matchesCategory && matchesSearch;
+    const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category} ${product.description || ""}`.toLocaleLowerCase().includes(searchTerm);
+    const matchesPrice = priceRange === "all"
+      || (priceRange === "under1000" && product.price < 1000)
+      || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
+      || (priceRange === "over3000" && product.price > 3000);
+    const matchesAvailability = availability === "all"
+      || (availability === "in" && product.inStock !== false)
+      || (availability === "out" && product.inStock === false);
+    return matchesCategory && matchesSearch && matchesPrice && matchesAvailability;
   }).sort((a, b) => sortOrder === "price-low" ? a.price - b.price : sortOrder === "price-high" ? b.price - a.price : 0);
+
+  const visibleProducts = visible.slice(0, visibleCount);
+
   return (
     <main className="inner-page">
       <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>Shop Local</h1><p>Discover everyday essentials and unique finds from independent local sellers.</p></div><span>{visible.length} products</span></div>
       <div className="shop-layout">
-        <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}><button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button><div className="filters-list"><h2>Categories</h2><button className={category === "All" ? "active" : ""} onClick={() => setCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{demoFeaturedProducts.length}</small></button>{categories.map((item) => <button className={category === item.name ? "active" : ""} key={item.id} onClick={() => setCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{demoFeaturedProducts.filter((product) => product.category === item.name).length}</small></button>)}</div></aside>
-        <section className="shop-results"><div className="shop-results-heading"><div><span className="eyebrow">{category === "All" ? "Browse everything" : "Selected category"}</span><h2>{category === "All" ? "All products" : category}</h2></div><label className="sort-bar">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label></div><p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>{visible.length > 0 ? <div className="shop-product-grid">{visible.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={demoFeaturedSellers} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}</section>
+        <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
+          <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
+          <div className="filters-list">
+            <h2>Categories</h2>
+            <button className={category === "All" ? "active" : ""} onClick={() => setCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{allProducts.length}</small></button>
+            {categories.map((item) => <button className={category === item.name ? "active" : ""} key={item.id} onClick={() => setCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
+          </div>
+        </aside>
+        <section className="shop-results">
+          <div className="shop-results-heading">
+            <div><span className="eyebrow">{category === "All" ? "Browse everything" : "Selected category"}</span><h2>{category === "All" ? "All products" : category}</h2></div>
+            <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
+            <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
+            <label className="sort-bar">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
+          </div>
+          <p className="shop-result-count">Showing {visibleProducts.length} of {visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          {visible.length > 0 ? <>
+            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+            {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
+          </> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}
+        </section>
       </div>
     </main>
   );
@@ -1243,10 +1287,13 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   const product = allProducts.find((item) => item.id === Number(id)) || products[0];
   const sellerProfile = businesses.find((business) => business.name === product.seller);
   const [quantity, setQuantity] = useState(1);
+  const [imageFailed, setImageFailed] = useState(false);
   const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
   const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
   const addTimer = useRef(null);
   const galleryRef = useRef(null);
+  const isOutOfStock = product.inStock === false || product.stock <= 0;
+  const specifications = Object.entries(product.specifications || {});
   useEffect(() => () => window.clearTimeout(addTimer.current), []);
 
   function handleAdd() {
@@ -1259,7 +1306,9 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   return (
     <main className="inner-page product-detail">
       <div ref={galleryRef} className="detail-gallery" style={{ viewTransitionName: `product-image-${product.id}` }}>
-        {product.image ? <img src={product.image} alt={product.name} /> : <div className="detail-image-placeholder">Product photo unavailable</div>}
+        {product.image && !imageFailed
+          ? <img src={product.image} alt={product.name} loading="eager" onError={() => setImageFailed(true)} />
+          : <div className="detail-image-placeholder">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>}
         <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
       </div>
       <div className="detail-info">
@@ -1268,7 +1317,10 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
         <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
         <strong className="detail-price">₹{product.price.toLocaleString("en-IN")}</strong>
         <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: ₹{(product.price * quantity).toLocaleString("en-IN")}</span>
-        <p className="detail-description">Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller.</p>
+        <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
+        {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
+        {specifications.length > 0 && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
+        {product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
           <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
@@ -1276,7 +1328,9 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
         <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
-        <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={cartState?.changeQuantity || onAdd} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />
+        {isOutOfStock
+          ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Out of stock</button>
+          : <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={cartState?.changeQuantity || onAdd} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
     </main>
@@ -1294,7 +1348,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
     <label className="cart-item-checkbox">
       <input type="checkbox" checked={selected} onChange={(event) => onSelectionChange(item, event.target.checked)} aria-label={`Select ${item.name}`} />
     </label>
-    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><img src={productImage(item)} alt={item.name} /></Link>
+    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
     <div className="cart-item-main">
       <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>
       <h2><Link to={`/product/${item.id}`}>{item.name}</Link></h2>
@@ -1539,7 +1593,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     {savedItems.length > 0 && <section className="cart-extra-section">
       <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
       <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
-        <Link to={`/product/${item.id}`}><img src={productImage(item)} alt={item.name} /></Link>
+        <Link to={`/product/${item.id}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
         <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
         <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
       </article>)}</div>
@@ -1558,7 +1612,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
 function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
   const [feedback, setFeedback] = useState("");
   const { product, entry } = savedProduct;
-  const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: 10 };
+  const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: product.stock ?? 10 };
   const rating = WISHLIST_PRODUCT_DETAILS[product.id]?.rating ?? 4.5;
   const originalPrice = details.originalPrice || product.originalPrice || product.price;
   const isOutOfStock = details.stock <= 0;
@@ -1586,9 +1640,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
   return (
     <article className="wishlist-product-card">
       <Link className="wishlist-product-image" to={`/product/${product.id}`} aria-label={`View ${product.name}`}>
-        {product.image
-          ? <img src={product.image} alt={product.name} loading="lazy" />
-          : <div className="product-photo product-photo-placeholder">Product photo unavailable</div>}
+        <ProductThumbnail product={product} placeholderClassName="product-photo product-photo-placeholder" />
         {priceDropped && <span className="wishlist-price-drop">Price dropped</span>}
       </Link>
       <button type="button" className="featured-wishlist is-active" aria-label={`Remove ${product.name} from wishlist`} onClick={() => onRemove(savedProduct)}>
@@ -3090,7 +3142,7 @@ export default function App() {
   }
 
   function addToCart(product, quantity = 1, sourceElement) {
-    const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: 10, deliveryDays: 3, returnPolicy: "7-day returns" };
+    const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.originalPrice || product.price, stock: product.stock ?? 10, deliveryDays: 3, returnPolicy: "7-day returns" };
     const selectedOption = details.options?.defaultValue || "";
     const newItem = { ...product, ...details, selectedOption, quantity: Math.max(1, quantity), selected: true };
     setCart((items) => {

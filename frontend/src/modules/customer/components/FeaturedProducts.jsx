@@ -9,7 +9,7 @@ const demoCatalog = [
   ["Fashion – Women", [["Silk saree", 2499, 3499], ["Women's kurti", 799, 1199], ["Women's salwar suit", 1599, 2299], ["Women's dress", 1299, 1899]]],
   ["Kids & Baby", [["Baby clothing set", 699, 999], ["Kids school bag", 799, 1199], ["Baby care kit", 599, 899], ["Kidswear set", 999, 1499]]],
   ["Home & Furniture", [["Wooden chair", 3499, 4499], ["Table lamp", 1299, 1799], ["Cushion set", 899, 1299], ["Wall clock", 999, 1499]]],
-  ["Kitchen", [["Pressure cooker", 1799, 2499], ["Cookware set", 2499, 3499], ["Mixer grinder", 3299, 4499], ["Stainless steel utensils", 999, 1499]]],
+  ["Kitchen", [["Pressure cooker", 1499, 1899], ["Cookware set", 2499, 2999], ["Mixer grinder", 3299, 3999], ["Stainless steel utensils", 899, 1099]]],
   ["Beauty & Personal Care", [["Gentle face wash", 299, 449], ["Skincare kit", 999, 1499], ["Herbal shampoo", 349, 499], ["Makeup kit", 1199, 1799]]],
   ["Grocery & Essentials", [["Organic rice", 899, 1199], ["Indian spice selection", 499, 699], ["Organic honey", 399, 599], ["Assorted dry fruits", 799, 1099]]],
   ["Footwear", [["Sports shoes", 1799, 2499], ["Women's sandals", 999, 1499], ["Casual slippers", 399, 599], ["Casual shoes", 1499, 1999]]],
@@ -169,7 +169,7 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
               {hasAlternateImage && <img className="featured-product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" onError={() => setAlternateImageFailed(true)} />}
             </>
           ) : (
-            <div className="featured-image-missing">Product photo unavailable</div>
+            <div className="featured-image-missing">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>
           )}
         </div>
         <button type="button" className={`featured-wishlist ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={handleWishlist}>
@@ -201,13 +201,42 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
 
 export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist }) {
   const [activeCategory, setActiveCategory] = useState("all");
-  const [visibleCount, setVisibleCount] = useState(12);
+  const [visibleCount, setVisibleCount] = useState(categories.length);
+  const [gridColumnCount, setGridColumnCount] = useState(6);
   const filterTrack = useRef(null);
+  const productGrid = useRef(null);
+
+  useEffect(() => {
+    const grid = productGrid.current;
+    if (!grid) return undefined;
+
+    const updateGridColumns = () => {
+      const columns = window.getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
+      setGridColumnCount(columns);
+      setVisibleCount((count) => Math.ceil(Math.max(count, categories.length) / columns) * columns);
+    };
+
+    const resizeObserver = new ResizeObserver(updateGridColumns);
+    resizeObserver.observe(grid);
+    updateGridColumns();
+    window.addEventListener("resize", updateGridColumns);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", updateGridColumns);
+    };
+  }, [categories.length]);
+
   const catalog = useMemo(() => {
-    const categoryGroups = categories.map((category) => [
-      ...products.filter((product) => product.category === category.name && product.image && product.district && product.pinCode),
-      ...demoProducts.filter((product) => product.category === category.name),
-    ]);
+    const categoryGroups = categories.map((category) => {
+      const categoryProducts = products.filter((product) =>
+        product.category === category.name && product.image && product.district && product.pinCode
+      );
+      const productIds = new Set(categoryProducts.map((product) => product.id));
+      return [
+        ...categoryProducts,
+        ...demoProducts.filter((product) => product.category === category.name && !productIds.has(product.id)),
+      ];
+    });
     const maxProductsInCategory = Math.max(0, ...categoryGroups.map((group) => group.length));
     return Array.from({ length: maxProductsInCategory }, (_, productIndex) =>
       categoryGroups.flatMap((group) => group[productIndex] ? [group[productIndex]] : [])
@@ -216,9 +245,23 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
   const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.category === activeCategory);
   const visibleProducts = activeCategory === "all" ? filteredProducts.slice(0, visibleCount) : filteredProducts;
 
+  function getCurrentGridColumnCount() {
+    if (!productGrid.current) return gridColumnCount;
+    const columns = window.getComputedStyle(productGrid.current).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
+    return columns || gridColumnCount;
+  }
+
   function selectCategory(category) {
     setActiveCategory(category);
-    setVisibleCount(12);
+    const columns = getCurrentGridColumnCount();
+    setGridColumnCount(columns);
+    setVisibleCount(Math.ceil(categories.length / columns) * columns);
+  }
+
+  function showMoreProducts() {
+    const columns = getCurrentGridColumnCount();
+    setGridColumnCount(columns);
+    setVisibleCount((count) => Math.ceil(Math.max(count, categories.length) / columns) * columns + columns);
   }
 
   function scrollCategories(direction) {
@@ -242,7 +285,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         </div>
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories right" onClick={() => scrollCategories(1)}><FeaturedIcon name="chevronRight" /></button>
       </div>
-      <div className="featured-products-grid" key={activeCategory}>
+      <div className="featured-products-grid" key={activeCategory} ref={productGrid}>
         {visibleProducts.map((product) => (
           <FeaturedProductCard
             key={product.id}
@@ -255,7 +298,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         ))}
       </div>
       {activeCategory === "all" && visibleCount < filteredProducts.length && (
-        <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 8)}>View more products</button>
+        <button type="button" className="featured-view-more" onClick={showMoreProducts}>View more products</button>
       )}
     </section>
   );
