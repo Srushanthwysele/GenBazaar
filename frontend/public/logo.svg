@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 120" role="img" aria-label="GenBazaar">
+  <rect width="370" height="120" rx="15" fill="#F5D77B"/>
   <g>
     <path d="M26 10H48.67L44.67 32A15.33 15.33 0 0 1 14 32Z" fill="#4A5A3A"/>
     <path d="M48.67 10H71.33L75.33 32A15.33 15.33 0 0 1 44.67 32Z" fill="#C98D67"/>
@@ -7,11 +8,7 @@
     <path d="M37 64H100L91 84H43Z" fill="#121212" stroke="#121212" stroke-width="4" stroke-linejoin="round"/>
     <circle cx="50" cy="102" r="6" fill="#121212"/>
     <circle cx="78" cy="102" r="6" fill="#121212"/>
-    <path d="M68 67l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#C98D67"/>
+    <path d="m68 67 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#C98D67"/>
   </g>
-  <g font-family="Space Grotesk, sans-serif" font-weight="700" font-size="48" letter-spacing="-1.5">
-    <rect x="108" y="34" width="94" height="52" rx="10" fill="#4A5A3A"/>
-    <text x="114" y="72" textLength="82" lengthAdjust="spacingAndGlyphs" fill="#F4F5F0">Gen</text>
-    <text x="212" y="72" fill="#121212">Bazaar</text>
-  </g>
+  <text x="119" y="75" fill="#263321" font-family="DM Sans, Arial, sans-serif" font-size="43" font-style="italic" font-weight="800" letter-spacing="-1.2">GenBazaar</text>
 </svg>

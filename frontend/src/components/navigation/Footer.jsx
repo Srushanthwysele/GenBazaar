@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import Logo from "../Logo";
 import "./Footer.css";
 
 const socialLinks = [];
@@ -177,7 +178,7 @@ function SupportInformation() {
 function FooterLocale() {
   return (
     <div className="footer-locale">
-      <Link to="/" className="footer-locale-logo" aria-label="GenBazaar home"><span className="footer-brand-gen">Gen</span><span className="footer-brand-bazaar">Bazaar</span></Link>
+      <Logo className="footer-locale-logo" />
       <span className="footer-locale-item"><FooterIcon name="globe" size={18} /><span>English</span><small>only language configured</small></span>
       <span className="footer-locale-item"><IndiaFlag /><span>India</span></span>
     </div>
@@ -212,7 +213,7 @@ export default function Footer() {
         <BackToTop />
         <div className="footer-main">
           <section className="footer-brand" aria-label="About GenBazaar">
-            <Link to="/" className="footer-brand-logo" aria-label="GenBazaar home"><span className="footer-brand-gen">Gen</span><span className="footer-brand-bazaar">Bazaar</span></Link>
+            <Logo className="footer-brand-logo" />
             <p className="footer-tagline">Shop Local. Shop Trusted.</p>
             <p>GenBazaar connects local businesses across Hyderabad and Greater Hyderabad with nearby customers. Discover quality products and support independent neighbourhood stores.</p>
             {socialLinks.length > 0 && (

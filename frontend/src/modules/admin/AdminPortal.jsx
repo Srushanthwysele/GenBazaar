@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "../../components/Ui";
+import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
 import { clearDemoSession, registerDemoUser, signInDemoUser } from "../../services/demoAuth";
@@ -62,7 +63,7 @@ export function AdminLogin({ user, onAuthenticated }) {
   return <main className="admin-login-page">
     <section className="admin-login-visual" style={{ "--admin-login-photo": `url("${ADMIN_LOGIN_PHOTO}")` }}>
       <Link to="/" className="admin-login-home"><span aria-hidden="true">←</span> Back to Home</Link>
-      <div className="admin-login-branding"><h1>GenBazaar Admin Hub</h1><span className="admin-login-underline" /><p>Secure access to manage the marketplace.</p></div>
+      <div className="admin-login-branding"><Logo className="admin-login-logo" /><h1>Admin Hub</h1><span className="admin-login-underline" /><p>Secure access to manage the marketplace.</p></div>
     </section>
     <section className="admin-login-content">
       <div className="admin-login-form-wrap">
@@ -590,7 +591,7 @@ export function AdminInviteAcceptance({ onAuthenticated }) {
     finally { setBusy(false); }
   }
   return <main className="admin-invite-page"><section className="panel">
-    <Link to="/" className="workspace-brand">← GenBazaar marketplace</Link><span className="eyebrow">Admin invitation</span><h1>Accept your invitation</h1>
+    <Logo className="workspace-brand" /><span className="eyebrow">Admin invitation</span><h1>Accept your invitation</h1>
     <p className="admin-help">Admin access is invitation-only. This mock flow does not send email or provide production authentication.</p>
     {inviteError && <p role="alert" className="admin-error">{inviteError}</p>}
     {invitation && <>
@@ -647,7 +648,7 @@ export default function AdminPortal({ user, onSignOut }) {
     settings: <section className="panel"><h2>Admin settings</h2><p>Notification preferences, account security and marketplace policies are managed by the backend in production.</p><p className="admin-help">Demo account · {ADMIN_ROLE_LABELS[user.adminRole] || "Unassigned role"}. Frontend role checks are UX only, not a security boundary.</p></section>,
   }[section] || <section className="panel"><p>This Admin page is not available.</p></section>;
   return <main className="workspace admin">
-    <aside className="workspace-sidebar"><Link className="workspace-brand" to="/">← Marketplace</Link><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
+    <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
     <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>Marketplace operations · mock adapter</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
       <div className="admin-mock-banner" role="note">{adminService.adapterLabel}. Frontend checks do not replace backend authorization.</div>
       {feedback && <p className="admin-error" role="alert">{feedback}</p>}

@@ -757,32 +757,23 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   return (
     <>
-    <div className={`announcement${pickerOnly ? " delivery-picker-announcement" : ""}`}>
-      <p>Discover Amazing Deals <span aria-hidden="true">|</span> Supporting India's Local Businesses</p>
-      <nav aria-label="Quick links">
-        <Link to="/register/seller">Become a Seller</Link>
-        <Link to="/orders">Track Order</Link>
-        <Link to="/contact">Customer Support</Link>
-        <label className="announcement-language">
-          <span className="visually-hidden">Language</span>
-          <select aria-label="Language">
-            <option value="en">EN</option>
-            <option value="hi" disabled>हिन्दी (coming soon)</option>
-          </select>
-          <Icon name="chevron" size={12} />
-        </label>
-      </nav>
-    </div>
     <header className={`navbar ${location.pathname === "/" ? "is-home" : ""}${pickerOnly ? " delivery-picker-host" : ""}`}>
       <div className="nav-inner">
         <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
-        <Logo />
+        <Logo navbar />
+        <nav className="nav-categories" aria-label="Shop categories">
+          {[["MEN", "fashion-men"], ["WOMEN", "fashion-women"], ["KIDS", "kids-baby"], ["HOME", "home-furniture"], ["BEAUTY", "beauty-personal-care"], ["GROCERY", "grocery-essentials"], ["ELECTRONICS", "electronics"]].map(([label, id]) => {
+            const category = categories.find((item) => item.id === id);
+            return <Link key={id} className="nav-category-link" to={`/shop?category=${encodeURIComponent(category.name)}`}>{label}</Link>;
+          })}
+          <div className="nav-more-menu"><button type="button" className="nav-category-link nav-more-trigger" aria-haspopup="true">MORE <Icon name="chevron" size={13} /></button><div className="nav-more-dropdown" role="menu" aria-label="More categories">{categories.map((category) => <Link key={category.id} role="menuitem" to={`/shop?category=${encodeURIComponent(category.name)}`}>{category.name}</Link>)}<Link role="menuitem" to="/categories">All categories</Link></div></div>
+        </nav>
         <form className="nav-search" onSubmit={submit}>
           <Icon name="search" size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for products, brands and local stores..." aria-label="Search products, brands and local stores" />
-          <button className="search-submit" type="submit" aria-label="Search"><Icon name="arrow" size={18} /></button>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products..." aria-label="Search products, brands and local stores" />
         </form>
-        <div className="delivery-location" ref={deliveryRef}>
+        <div className="nav-right-controls">
+        <div className="delivery-control"><span className="delivery-control-label">DELIVERY</span><div className="delivery-location" ref={deliveryRef}>
           <button
             ref={deliveryTriggerRef}
             className={`delivery-location-trigger ${deliveryLocation ? "has-location" : ""}`}
@@ -796,7 +787,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             <Icon name="pin" size={18} />
             <span>
               <small>Deliver to</small>
-              <strong>{deliveryLocation ? `${deliveryLocation.city} – ${deliveryLocation.pinCode}` : "Hyderabad, Telangana"}</strong>
+              <strong>{deliveryLocation?.city || "Hyderabad"}</strong>
             </span>
             {deliveryLocation && <small className="delivery-change-label">Change</small>}
             <Icon name="chevron" size={14} />
@@ -877,7 +868,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             <button className="button primary delivery-save-button" type="submit">Save Location</button>
           </form>
           {deliveryNotice && <div className="delivery-success" role="status"><Icon name="check" size={16} />{deliveryNotice}</div>}
-        </div>
+        </div></div>
         <nav className="nav-actions" aria-label="Your account and shopping">
           <div
             className="profile-menu"
@@ -1009,6 +1000,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   </button>
                 </>
               )}
+              <hr className="profile-dropdown-divider" />
+              <div className="profile-dropdown-links">
+                <Link className="profile-dropdown-item" to="/register/seller" role="menuitem" onClick={closeProfileMenu}>Become a Seller</Link>
+                <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Track Order</Link>
+                <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
+              </div>
+              <label className="profile-language">Language<select aria-label="Language"><option value="en">English</option><option value="hi" disabled>Hindi (coming soon)</option></select></label>
             </div>
           </div>
           <NavLink className={({ isActive }) => `nav-action${isActive ? " is-active" : ""}`} to="/wishlist" aria-label={`Wishlist with ${wishlistCount} items`}>
@@ -1017,6 +1015,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           <NavLink className={({ isActive }) => `nav-action cart-btn${isActive ? " is-active" : ""}`} to="/cart" aria-label={`Cart with ${cartCount} items`}>
             <span className="nav-action-icon"><Icon name="cart" /><i>{cartCount}</i></span><span>Cart</span>
           </NavLink>
+        </nav>
+        </div>
+        <nav className="mobile-category-navigation" aria-label="Browse categories">
+          {categories.map((category) => <Link key={category.id} to={`/shop?category=${encodeURIComponent(category.name)}`}>{category.name}</Link>)}
+          <Link to="/categories">All categories</Link>
         </nav>
       </div>
     </header>
@@ -2610,7 +2613,7 @@ function Account({ user, orders = [], onSignOut, onUserUpdated }) {
 function Workspace({ title, subtitle, role, nav, children, user, onSignOut }) {
   const activeUser = user?.role === role ? user : null;
   return (
-    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Link className="workspace-brand" to="/">← Marketplace</Link><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
+    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
   );
 }
 

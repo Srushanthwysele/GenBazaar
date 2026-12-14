@@ -175,52 +175,6 @@
   gap: 28px;
 }
 
-.footer-brand-logo,
-.footer-locale-logo {
-  width: max-content;
-  max-width: 100%;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: baseline;
-  gap: 0;
-  white-space: nowrap;
-  font-family: inherit;
-  font-size: 25px;
-  font-weight: 700;
-  letter-spacing: -1.2px;
-  line-height: 1.1;
-  text-decoration: none;
-  transition: transform .25s ease, opacity .25s ease;
-}
-
-.footer-brand-logo {
-  transform-origin: left center;
-}
-
-.footer-locale-logo {
-  transform-origin: center;
-}
-
-.footer-brand-logo .footer-brand-gen,
-.footer-locale-logo .footer-brand-gen {
-  margin-right: 2px;
-  padding: 3px 8px 4px;
-  border-radius: 7px;
-  background: var(--olive);
-  color: #fff;
-}
-
-.footer-brand-logo .footer-brand-bazaar,
-.footer-locale-logo .footer-brand-bazaar {
-  color: #fff;
-}
-
-.footer-brand-logo:hover,
-.footer-locale-logo:hover {
-  opacity: .92;
-  transform: translateY(-2px) scale(1.015);
-}
-
 .genbazaar-footer .footer-brand p {
   max-width: 330px;
   margin: 13px 0 0;
