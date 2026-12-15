@@ -116,7 +116,7 @@ export function Modal({ open, onClose, title, children }) {
   );
 }
 
-export function Drawer({ open, onClose, title, children }) {
+export function Drawer({ open, onClose, title, children, className = "" }) {
   const ref = useRef(null);
   const { present, closing } = useDialogPresence(open, 240);
   useDialog(present, onClose, ref);
@@ -124,7 +124,7 @@ export function Drawer({ open, onClose, title, children }) {
   return (
     <dialog
       ref={ref}
-      className={`ui-drawer ${closing ? "is-closing" : ""}`}
+      className={`ui-drawer ${className} ${closing ? "is-closing" : ""}`.trim()}
       aria-labelledby="ui-drawer-title"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >

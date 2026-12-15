@@ -313,19 +313,19 @@ export const CATEGORY_NAVIGATION = [
   { label: "BEAUTY", groupIds: ["beauty-personal-care"] },
   { label: "GROCERY", groupIds: ["grocery-food-nutrition"] },
   { label: "ELECTRONICS", groupIds: ["electronics", "tv-home-appliances", "gaming-virtual-reality"] },
+  { label: "FOOTWEAR", groupIds: ["footwear"] },
+  { label: "HEALTHCARE", groupIds: ["medical-personal-care-supplies"] },
+  { label: "SPORTS", groupIds: ["sports-fitness-outdoors"] },
   {
     label: "MORE",
     groupIds: [
-      "sports-fitness-outdoors",
       "books-stationery-learning",
       "automotive",
       "industrial-scientific-safety",
-      "medical-personal-care-supplies",
       "music-movies-entertainment",
       "gaming-virtual-reality",
       "jewellery-accessories",
       "local-handmade-products",
-      "footwear",
     ],
   },
 ];

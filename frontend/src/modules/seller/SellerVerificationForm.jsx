@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
 import { sellerService } from "../../services/sellerService";
-import { GST_CONDITION_IDS, PRODUCT_TYPES, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
+import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES, PHARMACY_DOCUMENT_IDS, validatePharmacyDetails } from "./verificationConfig";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
@@ -19,6 +19,15 @@ function fileError(files) {
   return "";
 }
 
+function getTomorrowDateInputValue() {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const year = tomorrow.getFullYear();
+  const month = String(tomorrow.getMonth() + 1).padStart(2, "0");
+  const day = String(tomorrow.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function getInitialConditionalIds(initialSubmission, initialDraft) {
   const ids = Array.isArray(initialSubmission?.conditionalIds)
     ? initialSubmission.conditionalIds
@@ -30,7 +39,7 @@ function getInitialConditionalIds(initialSubmission, initialDraft) {
     : ids;
 }
 
-function DocumentUpload({ document, files, error, existing, approved, required, onChange, onRemove }) {
+function DocumentUpload({ document, files, error, existing, approved, required, complete, onChange, onRemove }) {
   const statusLabels = {
     not_uploaded: "Not uploaded",
     pending: "Pending review",
@@ -42,7 +51,7 @@ function DocumentUpload({ document, files, error, existing, approved, required, 
     <div className="seller-upload-item">
       <div className="seller-upload-heading">
         <label htmlFor={`seller-document-${document.id}`}>{document.label}</label>
-        {required && !approved && <Badge tone="required">Required</Badge>}
+        {required && <Badge tone="required">Required</Badge>}
         {approved && <Badge tone="approved">Approved (demo)</Badge>}
       </div>
       {approved && <p className="seller-approved-note">Already approved in this demo; it will be kept during resubmission. You may attach a replacement.</p>}
@@ -55,7 +64,7 @@ function DocumentUpload({ document, files, error, existing, approved, required, 
         type="file"
         accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
         multiple={Boolean(document.multiple)}
-        required={required && !approved && files.length === 0}
+        required={required && !approved && !complete && files.length === 0}
         hint={document.hint || `PDF, JPG or PNG · up to 5 MB per file${document.multiple ? " · multiple files allowed" : ""}`}
         error={error}
         onChange={onChange}
@@ -87,8 +96,15 @@ export default function SellerVerificationForm({
   onSubmit,
 }) {
   const [sellerType, setSellerType] = useState(initialSubmission?.sellerType || initialDraft?.sellerType || "");
-  const [selectedProductTypes, setSelectedProductTypes] = useState(initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []);
+  const [selectedProductTypes, setSelectedProductTypes] = useState(() => (initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []).filter((id) => Object.hasOwn(PRODUCT_TYPES, id)));
+  const [selectedHealthTypes, setSelectedHealthTypes] = useState(() => (initialSubmission?.selectedHealthTypes || initialDraft?.selectedHealthTypes || []).filter((id) => Object.hasOwn(HEALTH_TYPES, id)));
   const [conditionalIds, setConditionalIds] = useState(() => getInitialConditionalIds(initialSubmission, initialDraft));
+  const [healthFields, setHealthFields] = useState(initialSubmission?.healthFields || initialDraft?.healthFields || {});
+  const [healthFieldTouched, setHealthFieldTouched] = useState({});
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const formRef = useRef(null);
+  const [healthLegalDeclaration, setHealthLegalDeclaration] = useState(Boolean(initialSubmission?.healthLegalDeclaration || initialDraft?.healthLegalDeclaration));
+  const [restrictedDrugDeclaration, setRestrictedDrugDeclaration] = useState(Boolean(initialSubmission?.restrictedDrugDeclaration || initialDraft?.restrictedDrugDeclaration));
   const [email, setEmail] = useState(initialSubmission?.email || initialDraft?.account?.email || "");
   const [verifiedEmail, setVerifiedEmail] = useState(
     initialSubmission?.emailVerified ? initialSubmission.email.trim().toLowerCase() : ""
@@ -122,15 +138,19 @@ export default function SellerVerificationForm({
 
   const profile = SELLER_TYPES[sellerType];
   const configuredDocuments = useMemo(
-    () => sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes),
-    [sellerType, conditionalIds, selectedProductTypes]
+    () => sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes),
+    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes]
+  );
+  const computedRequiredDocuments = useMemo(
+    () => requiredDocs(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes),
+    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes]
   );
   const previousDocuments = initialSubmission?.documents || [];
   const approvedIds = new Set(previousDocuments.filter((document) => document.status === "approved").map((document) => document.id));
   const additionalDocuments = previousDocuments.filter((document) => document.additional);
   const required = [
-    ...configuredDocuments.filter((document) => document.required),
-    ...additionalDocuments.map((document) => ({
+    ...computedRequiredDocuments.map((document) => ({ ...document, required: true })),
+    ...additionalDocuments.filter((document) => !computedRequiredDocuments.some((requiredDocument) => requiredDocument.id === document.id)).map((document) => ({
       id: document.id,
       label: document.documentName || document.label,
       required: true,
@@ -140,6 +160,18 @@ export default function SellerVerificationForm({
   ];
   const optional = configuredDocuments.filter((document) => !document.required);
   const requiredIds = new Set(required.map((document) => document.id));
+  const coreDocumentIds = new Set([...(profile?.required || []).map((document) => document.id), ...additionalDocuments.map((document) => document.id)]);
+  const coreRequiredDocuments = required.filter((document) => coreDocumentIds.has(document.id));
+  const healthcareSelected = selectedProductTypes.includes("healthcare");
+  const pharmacySelected = healthcareSelected && selectedHealthTypes.includes("medicines");
+  const requiredHealthFields = HEALTH_TYPES.medicines.fields;
+  const pharmacyValidation = validatePharmacyDetails(healthFields, {
+    ...uploadedFiles,
+    ...Object.fromEntries(PHARMACY_DOCUMENT_IDS.map((id) => [id, hasSubmittedDocument({ id }) ? [true] : uploadedFiles[id] || []])),
+  });
+  const healthFieldErrors = pharmacyValidation.fieldErrors;
+  const healthFieldsComplete = !pharmacySelected || Object.keys(healthFieldErrors).length === 0;
+  const licenceDateError = healthFieldErrors.licenceValidityDate || "";
   function hasSubmittedDocument(document) {
     const existing = previousDocuments.find((item) => item.id === document.id);
     const mustReplace = ["changes_requested", "rejected"].includes(existing?.status);
@@ -159,8 +191,9 @@ export default function SellerVerificationForm({
   ));
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
-  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && emailIsVerified);
-  const declarationsComplete = sellerChecklistAcknowledged && sellerDeclarationAccepted && Boolean(agreementAcceptance);
+  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || selectedHealthTypes.length > 0) && healthFieldsComplete && emailIsVerified);
+  const declarationsComplete = sellerChecklistAcknowledged && sellerDeclarationAccepted && Boolean(agreementAcceptance)
+    && (!healthcareSelected || (healthLegalDeclaration && restrictedDrugDeclaration));
   const progressIndex = !accountDetailsComplete
     ? 0
     : !sellerDetailsComplete
@@ -245,10 +278,11 @@ export default function SellerVerificationForm({
         key={document.id}
         document={document}
         files={files}
-        error={fileErrors[document.id]}
+        error={fileErrors[document.id] || (attemptedSubmit && pharmacySelected ? pharmacyValidation.uploadErrors[document.id] : "")}
         existing={previousDocuments.find((item) => item.id === document.id)}
         approved={approvedIds.has(document.id) && files.length === 0}
-        required={isRequired && requiredIds.has(document.id) && !hasSubmittedDocument(document)}
+      required={isRequired && requiredIds.has(document.id)}
+      complete={hasSubmittedDocument(document)}
         onChange={(event) => {
           const nextFiles = Array.from(event.currentTarget.files || []);
           const error = fileError(nextFiles);
@@ -271,9 +305,41 @@ export default function SellerVerificationForm({
 
   function toggleProductType(id) {
     setDraftMessage("");
-    setSelectedProductTypes((current) => current.includes(id)
-      ? current.filter((value) => value !== id)
-      : [...current, id]);
+    const nextProductTypes = selectedProductTypes.includes(id)
+      ? selectedProductTypes.filter((value) => value !== id)
+      : [...selectedProductTypes, id];
+    const removedProductConditions = (PRODUCT_TYPES[id]?.conditional || []).map((condition) => condition.id);
+    const removingHealthcare = id === "healthcare" && selectedProductTypes.includes(id);
+    const nextHealthTypes = removingHealthcare ? [] : selectedHealthTypes;
+    const healthConditionIds = removingHealthcare ? Object.values(HEALTH_TYPES).flatMap((healthType) => (healthType.conditional || []).map((condition) => condition.id)) : [];
+    const nextConditionalIds = selectedProductTypes.includes(id)
+      ? conditionalIds.filter((value) => !removedProductConditions.includes(value) && !healthConditionIds.includes(value))
+      : conditionalIds;
+    setSelectedProductTypes(nextProductTypes);
+    setSelectedHealthTypes(nextHealthTypes);
+    setConditionalIds(nextConditionalIds);
+    if (removingHealthcare) {
+      setHealthFields({});
+      setHealthFieldTouched({});
+      setHealthLegalDeclaration(false);
+      setRestrictedDrugDeclaration(false);
+    }
+    clearInactiveFiles(sellerType, nextConditionalIds, nextProductTypes, nextHealthTypes);
+  }
+
+  function toggleHealthType(id) {
+    setDraftMessage("");
+    const removing = selectedHealthTypes.includes(id);
+    const nextHealthTypes = removing ? selectedHealthTypes.filter((value) => value !== id) : [...selectedHealthTypes, id];
+    const conditionIds = (HEALTH_TYPES[id]?.conditional || []).map((condition) => condition.id);
+    const nextConditionalIds = removing ? conditionalIds.filter((value) => !conditionIds.includes(value)) : conditionalIds;
+    setSelectedHealthTypes(nextHealthTypes);
+    setConditionalIds(nextConditionalIds);
+    if (removing && id === "medicines") {
+      setHealthFields({});
+      setHealthFieldTouched({});
+    }
+    clearInactiveFiles(sellerType, nextConditionalIds, selectedProductTypes, nextHealthTypes);
   }
 
   function toggleConditional(id) {
@@ -281,21 +347,43 @@ export default function SellerVerificationForm({
     const condition = [
       ...(profile?.conditional || []),
       ...Object.values(PRODUCT_TYPES).flatMap((product) => product.conditional || []),
+      ...selectedHealthTypes.flatMap((healthTypeId) => HEALTH_TYPES[healthTypeId]?.conditional || []),
     ].find((item) => item.id === id);
-    setConditionalIds((current) => {
-      if (current.includes(id)) return current.filter((value) => value !== id);
-      if (condition?.group === "gst") {
-        return [...current.filter((value) => !GST_CONDITION_IDS.includes(value)), id];
-      }
-      return [...current, id];
-    });
+    let nextConditionalIds = conditionalIds.includes(id)
+      ? conditionalIds.filter((value) => value !== id)
+      : condition?.group === "gst"
+        ? [...conditionalIds.filter((value) => !GST_CONDITION_IDS.includes(value)), id]
+        : [...conditionalIds, id];
+    setConditionalIds(nextConditionalIds);
+    clearInactiveFiles(sellerType, nextConditionalIds, selectedProductTypes, selectedHealthTypes);
+  }
+
+  function clearInactiveFiles(nextSellerType, nextConditionalIds, nextProductTypes, nextHealthTypes = selectedHealthTypes) {
+    const activeIds = new Set([
+      ...requiredDocs(nextSellerType, nextConditionalIds, nextProductTypes, nextHealthTypes).map((document) => document.id),
+      ...(SELLER_TYPES[nextSellerType]?.optional || []).map((document) => document.id),
+    ]);
+    setUploadedFiles((current) => Object.fromEntries(Object.entries(current).filter(([id]) => activeIds.has(id))));
+    setFileErrors((current) => Object.fromEntries(Object.entries(current).filter(([id]) => activeIds.has(id))));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     if (submitting) return;
+    setAttemptedSubmit(true);
     setFormError("");
     setSuccessMessage("");
+    if (pharmacySelected && pharmacyValidation.firstInvalidField) {
+      setHealthFieldTouched(Object.fromEntries(requiredHealthFields.map((field) => [field.id, true])));
+      setFormError("Complete the required pharmacy licence details and uploads.");
+      requestAnimationFrame(() => formRef.current?.querySelector(`#health-field-${pharmacyValidation.firstInvalidField}`)?.focus());
+      return;
+    }
+    if (pharmacySelected && Object.keys(pharmacyValidation.uploadErrors).length > 0) {
+      setFormError("Upload all five required pharmacy documents.");
+      formRef.current?.querySelector(`#seller-document-${PHARMACY_DOCUMENT_IDS.find((id) => pharmacyValidation.uploadErrors[id])}`)?.focus();
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const submittedEmail = String(formData.get("email") || email).trim().toLowerCase();
     if (!verifiedEmail || verifiedEmail !== submittedEmail) {
@@ -308,6 +396,14 @@ export default function SellerVerificationForm({
     }
     if (selectedProductTypes.length === 0) {
       setFormError("Select at least one product type.");
+      return;
+    }
+    if (healthcareSelected && selectedHealthTypes.length === 0) {
+      setFormError("Select at least one healthcare product type.");
+      return;
+    }
+    if (!healthFieldsComplete) {
+      setFormError(licenceDateError || "Complete all required healthcare licence and pharmacist fields.");
       return;
     }
     const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
@@ -343,7 +439,11 @@ export default function SellerVerificationForm({
       const result = await onSubmit({
         sellerType,
         selectedProductTypes,
+        selectedHealthTypes,
         conditionalIds,
+        healthFields: pharmacySelected ? healthFields : {},
+        healthLegalDeclaration: healthcareSelected && healthLegalDeclaration,
+        restrictedDrugDeclaration: healthcareSelected && restrictedDrugDeclaration,
         uploadedFiles: activeUploads,
         optionalDocuments: optional,
         agreementAcceptance,
@@ -376,7 +476,11 @@ export default function SellerVerificationForm({
       sellerService.saveDraft({
         sellerType,
         selectedProductTypes,
+        selectedHealthTypes,
         conditionalIds,
+        healthFields: pharmacySelected ? healthFields : {},
+        healthLegalDeclaration,
+        restrictedDrugDeclaration,
         sellerChecklistAcknowledged,
         sellerDeclarationAccepted,
         agreementAcceptance,
@@ -396,7 +500,9 @@ export default function SellerVerificationForm({
 
   return (
     <form
+      ref={formRef}
       className="seller-verification-form"
+      noValidate
       onInput={updateAccountProgress}
       onChange={() => setDraftMessage("")}
       onSubmit={handleSubmit}
@@ -429,8 +535,12 @@ export default function SellerVerificationForm({
           onChange={(event) => {
             const nextType = event.target.value;
             const supportedConditions = new Set((SELLER_TYPES[nextType]?.conditional || []).map((condition) => condition.id));
+            Object.values(PRODUCT_TYPES).filter((item) => selectedProductTypes.some((id) => PRODUCT_TYPES[id] === item)).forEach((item) => (item.conditional || []).forEach((condition) => supportedConditions.add(condition.id)));
+            selectedHealthTypes.forEach((healthTypeId) => (HEALTH_TYPES[healthTypeId]?.conditional || []).forEach((condition) => supportedConditions.add(condition.id)));
+            const nextConditionalIds = conditionalIds.filter((id) => supportedConditions.has(id));
             setSellerType(nextType);
-            setConditionalIds((current) => current.filter((id) => supportedConditions.has(id)));
+            setConditionalIds(nextConditionalIds);
+            clearInactiveFiles(nextType, nextConditionalIds, selectedProductTypes, selectedHealthTypes);
             setFormError("");
           }}
         />
@@ -438,14 +548,90 @@ export default function SellerVerificationForm({
           <legend>What will you sell?</legend>
           <div className="seller-product-type-grid">
             {Object.entries(PRODUCT_TYPES).map(([id, productType]) => (
-              <label key={id} className="seller-choice">
-                <input type="checkbox" checked={selectedProductTypes.includes(id)} onChange={() => toggleProductType(id)} />
-                <span>{productType.label}</span>
-              </label>
+              <div key={id} className="seller-product-type-option">
+                <label className="seller-choice">
+                  <input type="checkbox" checked={selectedProductTypes.includes(id)} onChange={() => toggleProductType(id)} />
+                  <span>{productType.label}</span>
+                </label>
+                {selectedProductTypes.includes(id) && <div className="seller-option-documents">
+                  {productType.docs.length
+                    ? productType.docs.map((document) => renderDocument(document))
+                    : id !== "healthcare" && <p className="seller-form-hint">No additional document for this product type.</p>}
+                  {(productType.conditional || []).map((condition) => {
+                    const checked = conditionalIds.includes(condition.id);
+                    const rows = checked ? condition.docs.map((document) => renderDocument(document)).filter(Boolean) : [];
+                    return <fieldset key={condition.id} className="seller-condition seller-product-condition">
+                      <label className="seller-choice">
+                        <input type="checkbox" checked={checked} onChange={() => toggleConditional(condition.id)} />
+                        <span>{condition.when}</span>
+                      </label>
+                      {checked && (rows.length
+                        ? <div className="seller-option-documents">{rows}</div>
+                        : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>)}
+                    </fieldset>;
+                  })}
+                </div>}
+              </div>
             ))}
           </div>
           <p className="seller-form-hint">Select every product type that applies. Applicable category documents become required.</p>
         </fieldset>
+        {healthcareSelected && <section className="seller-healthcare-section" aria-labelledby="seller-health-types-heading">
+          <fieldset className="seller-health-types">
+            <legend id="seller-health-types-heading">What kind of health products?</legend>
+            <div className="seller-health-type-grid">
+              {Object.entries(HEALTH_TYPES).map(([healthTypeId, healthType]) => <label className="seller-health-type-option seller-choice" key={healthTypeId}>
+                <input type="checkbox" checked={selectedHealthTypes.includes(healthTypeId)} onChange={() => toggleHealthType(healthTypeId)} />
+                <span>{healthType.label}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          {selectedHealthTypes.map((healthTypeId) => {
+            const healthType = HEALTH_TYPES[healthTypeId];
+            if (!healthType) return null;
+            const healthDocuments = healthType.docs.map((document) => renderDocument(document)).filter(Boolean);
+            return <section className="seller-health-panel" key={healthTypeId} aria-labelledby={`health-panel-${healthTypeId}`}>
+              <h3 id={`health-panel-${healthTypeId}`}>{healthTypeId === "medicines" ? "Medicines — pharmacy / medical shop" : healthType.label}</h3>
+              {healthDocuments.length > 0 && <div className="seller-health-upload-grid">{healthDocuments}</div>}
+              {(healthType.conditional || []).map((condition) => {
+                const checked = conditionalIds.includes(condition.id);
+                const rows = checked ? condition.docs.map((document) => renderDocument(document)).filter(Boolean) : [];
+                return <fieldset className="seller-condition seller-product-condition" key={condition.id}>
+                  <label className="seller-choice"><input type="checkbox" checked={checked} onChange={() => toggleConditional(condition.id)} /><span>{condition.when}</span></label>
+                  {checked && (rows.length ? <div className="seller-health-upload-grid">{rows}</div> : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>)}
+                </fieldset>;
+              })}
+              {healthTypeId === "medicines" && <section className="seller-health-fields" aria-labelledby="health-fields-heading">
+                <h4 id="health-fields-heading">Pharmacy licence details</h4>
+                <p className="seller-form-hint">All fields are required. Enter the address exactly as it appears on the licence.</p>
+                <div className="seller-health-field-grid">
+                  {healthType.fields.map((field) => {
+                    const fieldError = (healthFieldTouched[field.id] || attemptedSubmit) ? healthFieldErrors[field.id] : "";
+                    const errorId = `health-field-error-${field.id}`;
+                    const common = {
+                      id: `health-field-${field.id}`,
+                      name: `health_${field.id}`,
+                      value: healthFields[field.id] || "",
+                      required: true,
+                      "aria-required": "true",
+                      "aria-invalid": Boolean(fieldError),
+                      "aria-describedby": fieldError ? errorId : undefined,
+                      onBlur: () => setHealthFieldTouched((current) => ({ ...current, [field.id]: true })),
+                      onChange: (event) => setHealthFields((current) => ({ ...current, [field.id]: event.target.value })),
+                    };
+                    return <label className={`ui-field seller-health-field${field.id === "shopAddress" ? " seller-health-address" : ""}`} htmlFor={common.id} key={field.id}>
+                      <span>{field.label}<Badge tone="required">Required</Badge></span>
+                      {field.type === "textarea"
+                        ? <textarea {...common} rows={3} />
+                        : <input {...common} type={field.type} min={field.id === "licenceValidityDate" ? getTomorrowDateInputValue() : undefined} minLength={field.id === "drugLicenceNumber" ? 5 : undefined} />}
+                      {fieldError && <small id={errorId} className="seller-form-error" role="alert">{fieldError}</small>}
+                    </label>;
+                  })}
+                </div>
+              </section>}
+            </section>;
+          })}
+        </section>}
         <section className="seller-email-verification" aria-labelledby="seller-email-verification-heading">
           <div className="seller-email-verification-head">
             <h3 id="seller-email-verification-heading">Verify your email</h3>
@@ -496,7 +682,7 @@ export default function SellerVerificationForm({
             <section className="seller-upload-section" aria-labelledby="required-documents-heading">
               <h3 id="required-documents-heading">Upload required documents</h3>
               <div className="seller-upload-grid">
-                {required.map((document) => renderDocument(document))}
+                {coreRequiredDocuments.map((document) => renderDocument(document))}
               </div>
             </section>
             {optional.length > 0 && (
@@ -518,30 +704,17 @@ export default function SellerVerificationForm({
                         <input type="checkbox" checked={checked} onChange={() => toggleConditional(condition.id)} />
                         <span>{condition.when}</span>
                       </label>
+                      {checked && (() => {
+                        const rows = condition.docs.map((document) => renderDocument(document)).filter(Boolean);
+                        return rows.length
+                          ? <div className="seller-option-documents">{rows}</div>
+                          : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>;
+                      })()}
                       {condition.hint && <p className="seller-form-hint">{condition.hint}</p>}
                     </fieldset>
                   );
                 })}
               </div>
-              {Object.entries(PRODUCT_TYPES)
-                .filter(([id]) => selectedProductTypes.includes(id))
-                .flatMap(([, productType]) => productType.conditional || [])
-                .length > 0 && (
-                <div className="seller-condition-list">
-                  {Object.entries(PRODUCT_TYPES)
-                    .filter(([id]) => selectedProductTypes.includes(id))
-                    .flatMap(([, productType]) => productType.conditional || [])
-                    .map((condition) => (
-                      <fieldset key={condition.id} className="seller-condition">
-                        <label className="seller-choice">
-                          <input type="checkbox" checked={conditionalIds.includes(condition.id)} onChange={() => toggleConditional(condition.id)} />
-                          <span>{condition.when}</span>
-                        </label>
-                        {conditionalIds.includes(condition.id) && <p className="seller-form-hint">The applicable document will appear in the required upload list above.</p>}
-                      </fieldset>
-                    ))}
-                </div>
-              )}
             </section>
           </>
         )}
@@ -566,8 +739,18 @@ export default function SellerVerificationForm({
               onChange={(event) => setSellerDeclarationAccepted(event.target.checked)}
               required
             />
-            <span>I confirm that products are genuine, lawful, accurately described and not prohibited, and that ownership/compliance evidence can be provided on request. Medicines and medical devices cannot be sold on GenBazaar.</span>
+            <span>I confirm that products are genuine, lawful, accurately described and not prohibited, and that ownership/compliance evidence can be provided on request.</span>
           </label>
+          {healthcareSelected && <>
+            <label className="seller-choice">
+              <input type="checkbox" checked={healthLegalDeclaration} onChange={(event) => setHealthLegalDeclaration(event.target.checked)} required />
+              <span>I will list only products I am legally allowed to sell.</span>
+            </label>
+            <label className="seller-choice">
+              <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => setRestrictedDrugDeclaration(event.target.checked)} required />
+              <span>I will not list narcotics, psychotropic or prescription-restricted drugs on GenBazaar.</span>
+            </label>
+          </>}
         </fieldset>
 
         <fieldset className="seller-agreement">
@@ -599,7 +782,7 @@ export default function SellerVerificationForm({
             <p className="seller-form-hint">Drafts exclude passwords, filenames and document contents.</p>
           </>
         )}
-        <Button type="submit" className="wide" disabled={submitting}>{submitting ? "Submitting…" : submitLabel}</Button>
+        <Button type="submit" className="wide" disabled={submitting || !accountDetailsComplete || !sellerDetailsComplete || !documentsComplete || !declarationsComplete}>{submitting ? "Submitting…" : submitLabel}</Button>
         <Modal open={agreementOpen} onClose={() => setAgreementOpen(false)} title="Seller Agreement / Marketplace Terms">
           <div className="seller-agreement-content">
             <p><strong>Demo terms · version {SELLER_AGREEMENT_VERSION}</strong></p>
