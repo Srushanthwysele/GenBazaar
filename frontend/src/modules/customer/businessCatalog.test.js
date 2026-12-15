@@ -90,9 +90,9 @@ test("healthcare catalog stays demo-only and keeps regulated medicines unavailab
 
   assert.equal(healthcareCategory.category, HEALTHCARE_CATEGORY_NAME);
   assert.deepEqual(HEALTHCARE_SUBCATEGORIES.map(({ name }) => name), [
-    "Medicines", "Vitamins & Supplements", "Ayurvedic & Herbal Care", "Medical Devices", "First Aid Supplies",
-    "Diabetes Care", "Mother & Baby Healthcare", "Elderly Care", "Orthopaedic Care", "Oral Care", "Personal Hygiene",
-    "Health & Wellness", "Masks & Sanitizers", "Healthcare Accessories", "Prescription Medicines",
+    "Prescription Medicines", "Non-Prescription Medicines", "Vitamins & Supplements", "Medical Devices & Equipment",
+    "Ayurvedic & Herbal Care", "First Aid Supplies", "Diabetes Care", "Mother & Baby Healthcare", "Elderly Care",
+    "Orthopaedic Care", "Personal Hygiene", "Health & Wellness",
   ]);
   assert.ok(HEALTHCARE_DEMO_PRODUCTS.every((product) => product.name.startsWith("Demo") && product.image));
   const rxSamples = HEALTHCARE_DEMO_PRODUCTS.filter((product) => product.prescriptionRequired);

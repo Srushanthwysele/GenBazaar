@@ -1,4 +1,5 @@
 import { GST_CONDITION_IDS, HEALTH_TYPES, SELLER_AGREEMENT_VERSION, isFutureLicenceDate, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { repairMojibakeData } from "../utils/textEncoding";
 
 let submissions = [];
 const listeners = new Set();
@@ -30,9 +31,13 @@ function readDraft() {
   try {
     const stored = localStorage.getItem(DRAFT_KEY);
     if (!stored) return null;
-    const draft = JSON.parse(stored);
+    const parsed = JSON.parse(stored);
+    const draft = repairMojibakeData(parsed);
     if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
       throw new Error("The saved draft has an invalid format.");
+    }
+    if (JSON.stringify(draft) !== JSON.stringify(parsed)) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     }
     return draft;
   } catch (error) {
@@ -63,7 +68,7 @@ function saveDraft(draft) {
     savedAt: new Date().toISOString(),
   };
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(savedDraft));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(repairMojibakeData(savedDraft)));
     return savedDraft;
   } catch (error) {
     throw new Error(`Could not save the seller draft: ${error.message}`);

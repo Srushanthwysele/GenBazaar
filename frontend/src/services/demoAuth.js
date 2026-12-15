@@ -1,6 +1,7 @@
 import { normalizeSellerType, SELLER_AGREEMENT_VERSION, SELLER_TYPES, VERIFICATION_STATUSES } from "../modules/seller/verificationConfig";
 import { adminService } from "../modules/admin/adminService";
 import { isEmailVerified } from "./authService";
+import { repairMojibakeData } from "../utils/textEncoding";
 
 const USERS_KEY = "genbazaar:demo-users";
 const SESSION_KEY = "genbazaar:demo-session";
@@ -13,8 +14,12 @@ function readUsers() {
   if (!stored) return [];
 
   try {
-    const users = JSON.parse(stored);
+    const parsed = JSON.parse(stored);
+    const users = repairMojibakeData(parsed);
     if (!Array.isArray(users)) throw new Error("Stored accounts are invalid.");
+    if (JSON.stringify(users) !== JSON.stringify(parsed)) {
+      writeStorage(USERS_KEY, JSON.stringify(users));
+    }
     return users;
   } catch (error) {
     throw new Error(`Could not read demo accounts: ${error.message}`);
@@ -291,7 +296,7 @@ export function getDemoSession() {
   if (!stored) return null;
 
   try {
-    const session = JSON.parse(stored);
+    const session = repairMojibakeData(JSON.parse(stored));
     const user = readUsers().find((account) => account.id === session.id && account.role === session.role);
     return user ? asPublicUser(user) : null;
   } catch (error) {

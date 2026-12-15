@@ -794,7 +794,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     isDemoListing: true,
     ...(categoryId === "medicines-healthcare" ? {
       isHealthcareDemo: true,
-      isMedicine: healthcareProduct?.subcategory === "Medicines" || healthcareProduct?.prescriptionRequired === true,
+      isMedicine: healthcareProduct?.subcategory === "Non-Prescription Medicines" || healthcareProduct?.prescriptionRequired === true,
       prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
       classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
       manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",

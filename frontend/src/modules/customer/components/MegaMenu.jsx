@@ -6,7 +6,7 @@ import {
   getProductTypesForSubcategory,
 } from "../categoryNavigation";
 
-export default function MegaMenu({ groups, products, heading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, uniformAppearance = false }) {
+export default function MegaMenu({ groups, products, heading, departmentHeading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, viewAllHref }) {
   const panelRef = useRef(null);
   const isDialog = variant === "category";
 
@@ -66,7 +66,7 @@ export default function MegaMenu({ groups, products, heading, variant = "navigat
       >
         <header className="mega-menu-header">
           <div className="mega-menu-header-copy">
-            <span className="eyebrow">{isDialog ? "Explore by category" : "Shop by category"}</span>
+            <span className="eyebrow">{departmentHeading || (isDialog ? "Explore by category" : "Shop by category")}</span>
             <h2 id="mega-menu-heading">{heading}</h2>
           </div>
           <button type="button" className="mega-menu-back" onClick={onClose}>
@@ -75,20 +75,22 @@ export default function MegaMenu({ groups, products, heading, variant = "navigat
           <button type="button" className="mega-menu-close" aria-label="Close category menu" onClick={onClose}>×</button>
         </header>
 
-        <div className={`mega-menu-groups${uniformAppearance ? " is-uniform" : ""}`}>
-          {groups.map((categoryGroup) => (
+        <div className={`mega-menu-groups${groups.every((group) => group.subcategories.every((item) => item.href)) ? " is-link-only" : ""}`}>
+          {groups.map((categoryGroup, groupIndex) => (
             <section
-              className={`mega-menu-group${groups.length === 1 ? " is-wide" : groups.length <= 3 ? " is-double" : ""}`}
+              className={`mega-menu-group${groups.length === 1 ? " is-wide" : ""}`}
               key={categoryGroup.id}
               aria-labelledby={`mega-group-${categoryGroup.id}`}
             >
               <div className="mega-menu-group-heading">
                 <h3 id={`mega-group-${categoryGroup.id}`}>{categoryGroup.name}</h3>
-                {categoryGroup.viewAllHref ? (
+                {viewAllHref && groupIndex === 0 ? (
+                  <Link to={viewAllHref} onClick={onClose}>View All Products</Link>
+                ) : !viewAllHref && categoryGroup.viewAllHref ? (
                   <Link to={categoryGroup.viewAllHref} onClick={onClose}>{categoryGroup.viewAllLabel || "View All Products"}</Link>
-                ) : categoryGroup.listingsEnabled && categoryGroup.categoryIds.length > 0 && !categoryGroup.hideViewAll ? (
+                ) : !viewAllHref && categoryGroup.listingsEnabled && categoryGroup.categoryIds.length > 0 && !categoryGroup.hideViewAll ? (
                   <Link to={buildCategoryBrowseUrl(categoryGroup.id)} onClick={onClose}>View All Products</Link>
-                ) : !categoryGroup.hideViewAll ? (
+                ) : !viewAllHref && !categoryGroup.hideViewAll ? (
                   <span className="mega-menu-disabled-label">Unavailable</span>
                 ) : null}
               </div>

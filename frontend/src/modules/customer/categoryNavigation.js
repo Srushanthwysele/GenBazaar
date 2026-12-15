@@ -228,19 +228,13 @@ export const CATEGORY_NAVIGATION = [
   {
     label: "MORE",
     groupIds: [
-      "electronics",
-      "home-kitchen-furniture",
-      "jewellery-accessories",
       "books-stationery-learning",
-      "kids-baby-toys",
       "automotive",
-      "home-kitchen-furniture",
-      "medical-personal-care-supplies",
+      "industrial-scientific-safety",
       "music-movies-entertainment",
       "gaming-virtual-reality",
+      "jewellery-accessories",
       "local-handmade-products",
-      "footwear",
-      "sports-fitness-outdoors",
     ],
   },
 ];

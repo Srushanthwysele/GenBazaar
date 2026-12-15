@@ -319,7 +319,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         isDemoListing: true,
         ...(business.categoryId === "medicines-healthcare" ? {
           isHealthcareDemo: true,
-          isMedicine: healthcareProduct?.subcategory === "Medicines" || healthcareProduct?.prescriptionRequired === true,
+          isMedicine: healthcareProduct?.subcategory === "Non-Prescription Medicines" || healthcareProduct?.prescriptionRequired === true,
           prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
           classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
           manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",
