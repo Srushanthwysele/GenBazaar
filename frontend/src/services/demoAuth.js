@@ -1,6 +1,7 @@
 import { normalizeSellerType, SELLER_AGREEMENT_VERSION, SELLER_TYPES, VERIFICATION_STATUSES } from "../modules/seller/verificationConfig";
 import { adminService } from "../modules/admin/adminService";
 import { isEmailVerified } from "./authService";
+import { apiRequest, clearApiTokens, getRefreshToken, hasApiSession, saveApiSession, updateApiSessionUser } from "./api";
 import { repairMojibakeData } from "../utils/textEncoding";
 
 const USERS_KEY = "genbazaar:demo-users";
@@ -162,6 +163,28 @@ export async function registerDemoUser({
     throw new Error("Admin accounts can only be created from a valid Super Admin invitation.");
   }
 
+  if (role !== "admin") {
+    const result = await apiRequest("/auth/register", {
+      method: "POST",
+      body: {
+        name: cleanName,
+        email: cleanEmail,
+        password,
+        role,
+        phoneNumber,
+        ...(role === "seller" ? {
+          businessName: businessName.trim(),
+          sellerType,
+          selectedProductTypes,
+          sellerChecklistAcknowledged,
+          sellerDeclarationAccepted,
+          agreementAcceptance,
+        } : {}),
+      },
+    });
+    return saveApiSession(result);
+  }
+
   const users = readUsers();
   if (users.some((user) => user.email === cleanEmail)) {
     throw new Error("An account with this email already exists. Sign in instead.");
@@ -266,18 +289,11 @@ export async function signInDemoUser({ email, password, role }) {
     }
   }
 
-  const user = readUsers().find((account) => account.email === cleanEmail && account.role === role);
-  if (!user) {
-    throw new Error(role === "admin" ? "Email or password is incorrect." : `No ${role} account exists for this email. Create an account first.`);
-  }
-
-  const actualHash = await hashPassword(password, Uint8Array.from(
-    user.salt.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16))
-  ));
-  if (actualHash !== user.passwordHash) {
-    throw new Error(role === "admin" ? "Email or password is incorrect." : "The password is incorrect.");
-  }
-  return saveSession(user);
+  const result = await apiRequest("/auth/login", {
+    method: "POST",
+    body: { email: cleanEmail, password, role },
+  });
+  return saveApiSession(result);
 }
 
 export function updateDemoSellerVerificationStatus(userId, verificationStatus, verificationReason = "", profileUpdates = {}) {
@@ -297,6 +313,9 @@ export function getDemoSession() {
 
   try {
     const session = repairMojibakeData(JSON.parse(stored));
+    if (session.mode === "api") {
+      return hasApiSession() ? session.user : null;
+    }
     const user = readUsers().find((account) => account.id === session.id && account.role === session.role);
     return user ? asPublicUser(user) : null;
   } catch (error) {
@@ -304,10 +323,36 @@ export function getDemoSession() {
   }
 }
 
-export function clearDemoSession() {
+export async function restoreDemoSession() {
+  const user = getDemoSession();
+  if (!user || !hasApiSession()) return user;
+  const currentUser = await apiRequest("/auth/me", { authenticated: true });
+  updateApiSessionUser(currentUser);
+  return currentUser;
+}
+
+export async function clearDemoSession() {
+  const refreshToken = getRefreshToken();
+  let logoutError;
+  try {
+    if (refreshToken) {
+      await apiRequest("/auth/logout", {
+        method: "POST",
+        body: { refreshToken },
+      });
+    }
+  } catch (error) {
+    logoutError = error;
+  }
+
   try {
     localStorage.removeItem(SESSION_KEY);
+    clearApiTokens();
   } catch (error) {
     throw new Error(`Could not sign out: ${error.message}`);
+  }
+
+  if (logoutError) {
+    throw new Error(`Signed out locally, but the backend session could not be revoked: ${logoutError.message}`);
   }
 }

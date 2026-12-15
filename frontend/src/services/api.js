@@ -1,0 +1,117 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
+).replace(/\/+$/, "");
+const SESSION_KEY = "genbazaar:demo-session";
+const ACCESS_TOKEN_KEY = "genbazaar:access-token";
+const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
+
+function readStoredSession() {
+  try {
+    const stored = localStorage.getItem(SESSION_KEY);
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeTokens(result) {
+  sessionStorage.setItem(ACCESS_TOKEN_KEY, result.accessToken);
+  sessionStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken);
+  const session = readStoredSession();
+  localStorage.setItem(SESSION_KEY, JSON.stringify({
+    ...(session?.mode === "api" ? session : {}),
+    mode: "api",
+    id: result.user.id,
+    role: result.user.role,
+    user: result.user,
+  }));
+}
+
+function removeApiTokens() {
+  sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+async function send(path, { method = "GET", body, accessToken } = {}) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 204) return null;
+
+  const contentType = response.headers.get("content-type") || "";
+  const payload = contentType.includes("application/json")
+    ? await response.json()
+    : await response.text();
+  if (!response.ok) {
+    const message = Array.isArray(payload?.message)
+      ? payload.message.join(" ")
+      : payload?.message || payload?.detail || `Request failed (${response.status}).`;
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+export async function apiRequest(path, { method, body, authenticated = false, retry = true } = {}) {
+  const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+  try {
+    return await send(path, { method, body, accessToken });
+  } catch (error) {
+    if (
+      !(error instanceof Error)
+      || error.status !== 401
+      || !authenticated
+      || !retry
+      || path === "/auth/refresh"
+      || path === "/auth/logout"
+      || !sessionStorage.getItem(REFRESH_TOKEN_KEY)
+    ) {
+      throw error;
+    }
+
+    try {
+      const refreshed = await send("/auth/refresh", {
+        method: "POST",
+        body: { refreshToken: sessionStorage.getItem(REFRESH_TOKEN_KEY) },
+      });
+      writeTokens(refreshed);
+    } catch (refreshError) {
+      removeApiTokens();
+      throw refreshError;
+    }
+    return apiRequest(path, { method, body, authenticated, retry: false });
+  }
+}
+
+export function saveApiSession(result) {
+  writeTokens(result);
+  return result.user;
+}
+
+export function hasApiSession() {
+  return Boolean(
+    readStoredSession()?.mode === "api"
+    && sessionStorage.getItem(REFRESH_TOKEN_KEY),
+  );
+}
+
+export function updateApiSessionUser(user) {
+  const session = readStoredSession();
+  if (session?.mode !== "api") return;
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, user }));
+}
+
+export function clearApiTokens() {
+  removeApiTokens();
+}
+
+export function getRefreshToken() {
+  return sessionStorage.getItem(REFRESH_TOKEN_KEY);
+}

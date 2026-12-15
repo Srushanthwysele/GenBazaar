@@ -1,14 +1,10 @@
 import { GST_CONDITION_IDS, HEALTH_TYPES, SELLER_AGREEMENT_VERSION, isFutureLicenceDate, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { isEmailVerified, requestEmailOtp, verifyEmailOtp } from "./authService";
 import { repairMojibakeData } from "../utils/textEncoding";
 
 let submissions = [];
 const listeners = new Set();
 const DRAFT_KEY = "genbazaar:seller-registration-draft";
-const EMAIL_OTP_TTL_MS = 5 * 60 * 1000;
-const EMAIL_OTP_MAX_ATTEMPTS = 5;
-const emailOtpChallenges = new Map();
-const verifiedEmails = new Set();
-
 function normalizeEmail(email) {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
@@ -233,49 +229,19 @@ submissions = [
 ];
 
 const mockSellerVerificationAdapter = {
-  label: "Mock adapter — email OTPs are not sent; files are not uploaded or stored",
+  label: "Backend email verification; seller files are not uploaded or stored",
 
   async requestDemoEmailOtp(email) {
-    if (!import.meta.env.DEV) {
-      throw new Error("Seller email verification is not configured. No email was sent.");
-    }
-    const normalizedEmail = normalizeEmail(email);
-    if (!isValidEmail(normalizedEmail)) throw new Error("Enter a valid email address.");
-    const [randomValue] = crypto.getRandomValues(new Uint32Array(1));
-    const code = String(randomValue % 1000000).padStart(6, "0");
-    emailOtpChallenges.set(normalizedEmail, {
-      code,
-      expiresAt: Date.now() + EMAIL_OTP_TTL_MS,
-      attempts: 0,
-    });
-    verifiedEmails.delete(normalizedEmail);
-    return { email: normalizedEmail, code };
+    const result = await requestEmailOtp(email);
+    return { email: result.email, code: result.testCode || "" };
   },
 
   async verifyDemoEmailOtp(email, code) {
-    const normalizedEmail = normalizeEmail(email);
-    const challenge = emailOtpChallenges.get(normalizedEmail);
-    if (!challenge) throw new Error("Request a new demo OTP for this email address.");
-    if (Date.now() > challenge.expiresAt) {
-      emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("This OTP has expired. Request a new one.");
-    }
-    if (challenge.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
-      emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("Too many incorrect attempts. Request a new OTP.");
-    }
-    challenge.attempts += 1;
-    if (code !== challenge.code) {
-      if (challenge.attempts >= EMAIL_OTP_MAX_ATTEMPTS) emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("The OTP is incorrect. Check the code and try again.");
-    }
-    emailOtpChallenges.delete(normalizedEmail);
-    verifiedEmails.add(normalizedEmail);
-    return { email: normalizedEmail, verifiedAt: new Date().toISOString() };
+    return verifyEmailOtp(email, code);
   },
 
   isDemoEmailVerified(email) {
-    return verifiedEmails.has(normalizeEmail(email));
+    return isEmailVerified(email);
   },
 
   async submitVerification(input) {
@@ -288,7 +254,7 @@ const mockSellerVerificationAdapter = {
     }
     const previous = submissions.find((submission) => submission.sellerId === input.sellerId);
     const previousEmailVerified = previous?.emailVerified && normalizeEmail(previous.email) === email;
-    if (!verifiedEmails.has(email) && !previousEmailVerified) {
+    if (!isEmailVerified(email) && !previousEmailVerified) {
       throw new Error("Verify your account email with an OTP before submitting.");
     }
     const previousDocuments = new Map((previous?.documents || []).map((document) => [document.id, document]));

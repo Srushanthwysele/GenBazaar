@@ -638,7 +638,7 @@ export default function SellerVerificationForm({
             {emailIsVerified && <Badge tone="approved">Verified (demo)</Badge>}
           </div>
           <p className="seller-form-hint">Account email: <strong>{email || "Enter your email above"}</strong></p>
-          <p className="seller-form-hint">Demo only: no email is sent. A secure email service is required for real OTP verification.</p>
+          <p className="seller-form-hint">Development OTP verification is handled by the backend. No email is sent until an email provider is configured.</p>
           <Button
             type="button"
             variant="secondary"

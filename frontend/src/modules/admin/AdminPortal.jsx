@@ -48,7 +48,7 @@ export function AdminLogin({ user, onAuthenticated }) {
       });
       const isSuperAdmin = account.adminRole === "super_admin";
       if ((selectedRole === "super_admin") !== isSuperAdmin) {
-        clearDemoSession();
+        await clearDemoSession();
         setError("The selected account type does not match this account's role.");
         return;
       }

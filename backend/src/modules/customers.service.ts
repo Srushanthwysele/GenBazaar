@@ -1,0 +1,199 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import type { AuthUser, CustomerAddress } from './auth/auth-user.interface';
+import { CustomerAddressDto } from './dto/customer-address.dto';
+import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
+import { PrismaService } from '../database/prisma.service';
+
+@Injectable()
+export class CustomersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getProfile(userId: string): Promise<AuthUser> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        roles: { include: { role: true } },
+        addresses: { orderBy: { id: 'asc' } },
+      },
+    });
+    if (!user || !user.roles.some(({ role }) => role.name === 'CUSTOMER')) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    return this.mapProfile(user);
+  }
+
+  async updateProfile(
+    userId: string,
+    input: UpdateCustomerProfileDto,
+  ): Promise<AuthUser> {
+    const current = await this.getProfile(userId);
+    const email = input.email?.trim().toLowerCase() ?? current.email;
+    const name = input.name?.trim() ?? current.name;
+    const phoneNumber = input.phoneNumber ?? current.phoneNumber ?? '';
+    if (!name) {
+      throw new UnprocessableEntityException('Full name is required.');
+    }
+
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (email !== current.email) {
+          const challenge = await tx.emailVerificationChallenge.findUnique({
+            where: { email },
+          });
+          if (!challenge?.verifiedAt || challenge.expiresAt <= new Date()) {
+            throw new UnprocessableEntityException(
+              'Verify the new email address before saving it.',
+            );
+          }
+        }
+
+        const user = await tx.user.update({
+          where: { id: userId },
+          data: {
+            name,
+            email,
+            phone: phoneNumber,
+            ...(email !== current.email ? { emailVerified: true } : {}),
+          },
+          include: {
+            roles: { include: { role: true } },
+            addresses: { orderBy: { id: 'asc' } },
+          },
+        });
+
+        if (email !== current.email) {
+          await tx.emailVerificationChallenge.delete({ where: { email } });
+        }
+        return user;
+      });
+      return this.mapProfile(updated);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'An account with this email already exists.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async listAddresses(userId: string): Promise<CustomerAddress[]> {
+    const profile = await this.getProfile(userId);
+    return profile.addresses ?? [];
+  }
+
+  async createAddress(
+    userId: string,
+    input: CustomerAddressDto,
+  ): Promise<CustomerAddress> {
+    await this.getProfile(userId);
+    const address = await this.prisma.address.create({
+      data: {
+        userId,
+        line1: input.house.trim(),
+        line2: input.street.trim(),
+        landmark: input.landmark?.trim() || null,
+        city: input.city.trim(),
+        state: input.state.trim(),
+        postalCode: input.pinCode,
+      },
+    });
+    return this.mapAddress(address);
+  }
+
+  async updateAddress(
+    userId: string,
+    addressId: string,
+    input: CustomerAddressDto,
+  ): Promise<CustomerAddress> {
+    const address = await this.prisma.address.findFirst({
+      where: { id: addressId, userId },
+    });
+    if (!address) {
+      throw new NotFoundException('Delivery address not found.');
+    }
+
+    const updated = await this.prisma.address.update({
+      where: { id: addressId },
+      data: {
+        line1: input.house.trim(),
+        line2: input.street.trim(),
+        landmark: input.landmark?.trim() || null,
+        city: input.city.trim(),
+        state: input.state.trim(),
+        postalCode: input.pinCode,
+      },
+    });
+    return this.mapAddress(updated);
+  }
+
+  async deleteAddress(userId: string, addressId: string): Promise<void> {
+    const address = await this.prisma.address.findFirst({
+      where: { id: addressId, userId },
+    });
+    if (!address) {
+      throw new NotFoundException('Delivery address not found.');
+    }
+    await this.prisma.address.delete({ where: { id: addressId } });
+  }
+
+  private mapProfile(user: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    emailVerified: boolean;
+    status: string;
+    roles: { role: { name: string } }[];
+    addresses: {
+      id: string;
+      line1: string;
+      line2: string | null;
+      landmark: string | null;
+      city: string;
+      state: string;
+      postalCode: string;
+    }[];
+  }): AuthUser {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: 'customer',
+      status: user.status.toLowerCase(),
+      emailVerified: user.emailVerified,
+      phoneNumber: user.phone ?? '',
+      addresses: user.addresses.map((address) => this.mapAddress(address)),
+    };
+  }
+
+  private mapAddress(address: {
+    id: string;
+    line1: string;
+    line2: string | null;
+    landmark: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+  }): CustomerAddress {
+    return {
+      id: address.id,
+      house: address.line1,
+      street: address.line2 ?? '',
+      landmark: address.landmark ?? '',
+      city: address.city,
+      state: address.state,
+      pinCode: address.postalCode,
+    };
+  }
+}
