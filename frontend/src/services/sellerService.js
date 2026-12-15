@@ -1,4 +1,4 @@
-import { GST_CONDITION_IDS, SELLER_AGREEMENT_VERSION, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { GST_CONDITION_IDS, HEALTH_TYPES, SELLER_AGREEMENT_VERSION, isFutureLicenceDate, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
 
 let submissions = [];
 const listeners = new Set();
@@ -44,7 +44,11 @@ function saveDraft(draft) {
   const savedDraft = {
     sellerType: draft.sellerType || "",
     selectedProductTypes: [...(draft.selectedProductTypes || [])],
+    selectedHealthTypes: [...(draft.selectedHealthTypes || [])],
     conditionalIds: [...(draft.conditionalIds || [])],
+    healthFields: { ...(draft.healthFields || {}) },
+    healthLegalDeclaration: Boolean(draft.healthLegalDeclaration),
+    restrictedDrugDeclaration: Boolean(draft.restrictedDrugDeclaration),
     sellerChecklistAcknowledged: Boolean(draft.sellerChecklistAcknowledged),
     sellerDeclarationAccepted: Boolean(draft.sellerDeclarationAccepted),
     agreementAcceptance: draft.agreementAcceptance
@@ -95,6 +99,9 @@ function describeFiles(files) {
 }
 
 function calculateOverallStatus(submission) {
+  if (submission.selectedProductTypes?.includes("healthcare") && submission.healthcareReview?.status !== "approved") {
+    return submission.healthcareReview?.status || "pending";
+  }
   const required = submission.documents.filter((document) => document.required);
   if (required.some((document) => document.status === "rejected")) return "rejected";
   if (submission.gstEligibilityStatus === "rejected") return "rejected";
@@ -280,7 +287,18 @@ const mockSellerVerificationAdapter = {
       throw new Error("Verify your account email with an OTP before submitting.");
     }
     const previousDocuments = new Map((previous?.documents || []).map((document) => [document.id, document]));
-    const configuredDocuments = sellerDocumentRequirements(input.sellerType, conditionalIds, input.selectedProductTypes);
+    const selectedHealthTypes = input.selectedHealthTypes || [];
+    const healthFields = input.healthFields || {};
+    const healthcareSelected = (input.selectedProductTypes || []).includes("healthcare");
+    if (healthcareSelected && (!selectedHealthTypes.length || !input.healthLegalDeclaration || !input.restrictedDrugDeclaration)) {
+      throw new Error("Choose a healthcare product type and accept both healthcare declarations.");
+    }
+    if (healthcareSelected && selectedHealthTypes.includes("medicines")) {
+      const missingField = HEALTH_TYPES.medicines.fields.find((field) => !String(healthFields[field.id] || "").trim());
+      if (missingField) throw new Error(`Complete the required field: ${missingField.label}.`);
+      if (!isFutureLicenceDate(healthFields.licenceValidityDate)) throw new Error("Drug licence validity date must be in the future.");
+    }
+    const configuredDocuments = sellerDocumentRequirements(input.sellerType, conditionalIds, input.selectedProductTypes, selectedHealthTypes);
     const optionalWithSubmission = configuredDocuments.filter((document) => !document.required && (
       getFilesByDocumentId(input.uploadedFiles, document.id).length > 0
       || previousDocuments.get(document.id)?.files?.length > 0
@@ -379,6 +397,10 @@ const mockSellerVerificationAdapter = {
       emailVerified: true,
       sellerType: input.sellerType,
       selectedProductTypes: [...(input.selectedProductTypes || [])],
+      selectedHealthTypes: [...selectedHealthTypes],
+      healthFields: healthcareSelected && selectedHealthTypes.includes("medicines") ? { ...healthFields } : {},
+      healthLegalDeclaration: healthcareSelected && Boolean(input.healthLegalDeclaration),
+      restrictedDrugDeclaration: healthcareSelected && Boolean(input.restrictedDrugDeclaration),
       conditionalIds: [...conditionalIds],
       gstEligibilityStatus,
       sellerChecklistAcknowledged: Boolean(input.sellerChecklistAcknowledged),
@@ -526,6 +548,23 @@ const mockSellerVerificationAdapter = {
     return updated;
   },
 
+  reviewHealthcareVerification(sellerId, action, reason = "", checklist = {}) {
+    if (!["approved", "rejected", "changes_requested"].includes(action)) throw new Error("Choose a valid healthcare verification decision.");
+    if (action !== "approved" && !reason.trim()) throw new Error("A reason is required for rejection or requested changes.");
+    const submission = submissions.find((item) => item.sellerId === sellerId);
+    if (!submission || !submission.selectedProductTypes?.includes("healthcare")) throw new Error("Healthcare seller submission not found.");
+    if (action === "approved") {
+      if (!Object.values(checklist).every(Boolean)) throw new Error("Complete all three healthcare verification checks before approving.");
+      if (submission.selectedHealthTypes?.includes("medicines") && !isFutureLicenceDate(submission.healthFields?.licenceValidityDate)) throw new Error("The drug licence is expired or has no valid future date.");
+      if (submission.documents.some((document) => document.required && document.status !== "approved")) throw new Error("Approve every required document before approving healthcare verification.");
+    }
+    const now = new Date().toISOString();
+    const updated = { ...submission, status: action, reviewReason: reason.trim(), healthcareReview: { status: action, reason: reason.trim(), checklist: { ...checklist }, reviewedAt: now }, updatedAt: now };
+    submissions = submissions.map((item) => item.sellerId === sellerId ? updated : item);
+    notify();
+    return updated;
+  },
+
   updateAdminStatus(sellerId, action, details = {}, adminName = "Admin") {
     const submission = submissions.find((item) => item.sellerId === sellerId);
     if (!submission) throw new Error("Seller record not found.");
@@ -585,6 +624,7 @@ export const sellerService = {
   isDemoEmailVerified: (email) => mockSellerVerificationAdapter.isDemoEmailVerified(email),
   submitVerification: (input) => mockSellerVerificationAdapter.submitVerification(input),
   reviewSubmission: (submissionId, action, reason) => mockSellerVerificationAdapter.reviewSubmission(submissionId, action, reason),
+  reviewHealthcareVerification: (sellerId, action, reason, checklist) => mockSellerVerificationAdapter.reviewHealthcareVerification(sellerId, action, reason, checklist),
   reviewDocument: (sellerId, documentId, decision, reason, reviewedBy) => mockSellerVerificationAdapter.reviewDocument(sellerId, documentId, decision, reason, reviewedBy),
   requestAdditionalDocument: (sellerId, documentName, reason, requestedBy) => mockSellerVerificationAdapter.requestAdditionalDocument(sellerId, documentName, reason, requestedBy),
   reviewGstEligibility: (sellerId, approved, reason, reviewedBy) => mockSellerVerificationAdapter.reviewGstEligibility(sellerId, approved, reason, reviewedBy),

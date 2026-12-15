@@ -90,6 +90,7 @@ export const ADMIN_NAVIGATION = [
   { id: "verification", label: "Verification", path: "/admin/verification", roles: ["super_admin", "verification_admin"] },
   { id: "products", label: "Products", path: "/admin/products", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "categories", label: "Categories", path: "/admin/categories", roles: ["super_admin", "operations_admin"] },
+  { id: "healthcare", label: "Healthcare", path: "/admin/healthcare", roles: ["super_admin", "verification_admin"] },
   { id: "orders", label: "Orders", path: "/admin/orders", roles: ["super_admin", "operations_admin"] },
   { id: "subscriptions", label: "Subscriptions", path: "/admin/subscriptions", roles: ["super_admin", "operations_admin"] },
   { id: "complaints", label: "Complaints", path: "/admin/complaints", roles: ["super_admin", "operations_admin"] },
@@ -220,6 +221,12 @@ export const adminService = {
     audit(actor, `Seller document ${decision}`, `${sellerId} / ${documentId}`, reason.trim() || "Document approved.");
     return submission;
   },
+  reviewHealthcareVerification(sellerId, decision, reason, checklist, actor) {
+    assertRole(actor, ["super_admin", "verification_admin"]);
+    const submission = sellerService.reviewHealthcareVerification(sellerId, decision, reason, checklist);
+    audit(actor, `Healthcare verification ${decision}`, sellerId, reason.trim() || "Healthcare verification approved after checklist.");
+    return submission;
+  },
   requestSellerDocument(sellerId, label, reason, actor) {
     assertRole(actor, ["super_admin", "verification_admin"]);
     const document = sellerService.requestAdditionalDocument(sellerId, label, reason, actor.name);
@@ -236,7 +243,7 @@ export const adminService = {
   getProducts(actor) { assertRole(actor, ["super_admin", "verification_admin", "operations_admin"]); return [...data.products]; },
   moderateProduct(id, decision, reason, actor) {
     assertRole(actor, ["super_admin", "verification_admin", "operations_admin"]);
-    if (!["approved", "rejected", "inactive"].includes(decision)) throw new Error("Choose a valid product action.");
+    if (!["approved", "rejected", "inactive", "restricted"].includes(decision)) throw new Error("Choose a valid product action.");
     if (decision !== "approved" && !reason.trim()) throw new Error("A reason is required for this action.");
     const product = data.products.find((item) => item.id === id);
     if (!product) throw new Error("Product record not found.");
@@ -247,7 +254,9 @@ export const adminService = {
       }
     }
     product.status = decision;
+    product.restricted = decision === "restricted";
     product.moderationReason = reason.trim();
+    product.restrictionReason = decision === "restricted" ? reason.trim() : "";
     audit(actor, `Product ${decision}`, id, reason.trim() || "Product approved.");
     return { ...product };
   },
