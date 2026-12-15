@@ -2615,7 +2615,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
             </div>
             {filteredStoreProducts.length ? (
               <div className="product-grid store-product-grid">{filteredStoreProducts.map((product, index) => (
-                <Reveal key={product.id} className="product-reveal" style={{ "--reveal-delay": `${(index % 4) * 70}ms` }}>
+                <Reveal key={product.id} className="product-reveal" style={{ "--reveal-delay": `${(index % 6) * 70}ms` }}>
                   <FeaturedProductCard product={product} businesses={demoFeaturedSellers} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
                 </Reveal>
               ))}</div>
