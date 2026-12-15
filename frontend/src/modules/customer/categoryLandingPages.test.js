@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  CATEGORY_LANDING_PAGES,
+  CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
+} from "./categoryLandingPages.js";
+import { DEMO_PRODUCT_CATALOG } from "./demoProductCatalog.js";
+import {
+  getCategorySubcategory,
+  matchesCategorySubcategoryProduct,
+} from "./categoryNavigation.js";
+
+const publicDirectory = fileURLToPath(new URL("../../../public/", import.meta.url));
+const catalogProducts = Object.entries(DEMO_PRODUCT_CATALOG).flatMap(([categoryId, catalog]) =>
+  catalog.products.map((productType) => ({ categoryId, productType }))
+);
+
+test("category landing pages define unique routes and navigation links", () => {
+  const routes = CATEGORY_LANDING_PAGES.map((page) => page.route);
+  assert.equal(new Set(routes).size, routes.length);
+  assert.deepEqual(routes, ["/men", "/women", "/kids", "/home-living", "/beauty", "/grocery", "/electronics"]);
+
+  for (const page of CATEGORY_LANDING_PAGES) {
+    assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[page.navLabel], page.route);
+    assert.ok(page.viewAllHref.startsWith("/shop?"));
+    for (const groupId of page.productGroupIds) {
+      assert.ok(new URLSearchParams(page.viewAllHref.split("?")[1]).getAll("browseGroup").includes(groupId));
+    }
+  }
+});
+
+test("category landing pages reference existing local images", () => {
+  for (const page of CATEGORY_LANDING_PAGES) {
+    const images = [
+      ...page.hero.images.map((image) => image.src),
+      ...page.sections.flatMap((section) => section.items.map((item) => item.image).filter(Boolean)),
+    ];
+    for (const imagePath of images) {
+      assert.ok(existsSync(path.join(publicDirectory, imagePath.slice(1))), `Missing landing image: ${imagePath}`);
+    }
+  }
+});
+
+test("every active category card filters to an existing product type", () => {
+  for (const page of CATEGORY_LANDING_PAGES) {
+    for (const section of page.sections) {
+      for (const item of section.items) {
+        if (item.comingSoon) continue;
+        const groupId = item.groupId || section.groupId || page.groupId;
+        const subcategoryId = item.subcategoryId || section.subcategoryId || section.id;
+        const subcategory = getCategorySubcategory(groupId, subcategoryId);
+        const productTypes = Array.isArray(item.filter) ? item.filter : item.filter ? [item.filter] : [];
+        assert.ok(subcategory, `Missing subcategory for ${page.route}: ${item.name}`);
+        assert.ok(
+          catalogProducts.some((product) => matchesCategorySubcategoryProduct(subcategory, product, productTypes)),
+          `No matching product for active card ${page.route}: ${item.name}`
+        );
+      }
+    }
+  }
+});

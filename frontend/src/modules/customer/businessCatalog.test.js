@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { createBusinessCatalog, createMarketplaceBusinesses, FEATURED_SELLER_DETAILS } from "./businessCatalog.js";
 import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
@@ -9,6 +11,17 @@ const categories = Object.entries(DEMO_PRODUCT_CATALOG).map(([id, catalog]) => (
   id,
   name: catalog.category,
 }));
+const publicDirectory = fileURLToPath(new URL("../../../public/", import.meta.url));
+
+test("demo business profile photos reference existing local images", () => {
+  const businesses = createMarketplaceBusinesses(categories);
+  for (const business of businesses) {
+    assert.ok(
+      existsSync(path.join(publicDirectory, business.image.slice(1))),
+      `Missing business photo: ${business.image}`
+    );
+  }
+});
 
 function createFeaturedProductFixtures() {
   return categories.flatMap((category, categoryIndex) => {
