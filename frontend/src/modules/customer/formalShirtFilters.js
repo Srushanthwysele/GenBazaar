@@ -204,6 +204,9 @@ function getProductValues(product, key) {
     collar: product.collar ?? spec.collar,
     pack: product.packOf ?? spec.packOf,
     offer: product.offers ?? product.offer ?? spec.offers ?? spec.offer,
+    sareeType: product.sareeType ?? spec.sareeType,
+    sareeStyle: product.sareeStyle ?? spec.sareeStyle,
+    blouseIncluded: product.blouseIncluded ?? spec.blouseIncluded,
   };
   if (key === "size") return getSizeValues(product);
   const value = directValues[key];
@@ -265,6 +268,10 @@ function hasOffer(product, offer) {
 }
 
 export function matchesFormalShirtFilterOption(product, key, optionValue, now = Date.now()) {
+  if (key === "blouseIncluded" && optionValue === "without-blouse-piece") {
+    const value = product.blouseIncluded ?? specifications(product).blouseIncluded;
+    return value === false || normalized(value) === "without blouse piece";
+  }
   if (key === "occasion") {
     const target = normalized(optionValue);
     const occasion = normalized(product.occasion ?? specifications(product).occasion);

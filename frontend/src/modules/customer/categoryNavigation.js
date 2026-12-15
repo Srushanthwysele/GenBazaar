@@ -1,8 +1,17 @@
-const subcategory = (id, name, categoryIds, productTypePattern = /.*/i) => ({
+const subcategory = (id, name, categoryIds, productTypePattern = /.*/i, menuItems = [], menuHidden = false) => ({
   id,
   name,
   categoryIds,
   productTypePattern,
+  ...(menuItems.length ? { menuItems } : {}),
+  ...(menuHidden ? { menuHidden } : {}),
+});
+
+const menuItem = (name, productType = name, children = [], subcategoryId = "") => ({
+  name,
+  productType,
+  children,
+  subcategoryId,
 });
 
 const group = (id, name, subcategories, { listingsEnabled = true, disabledReason = "" } = {}) => ({
@@ -52,19 +61,19 @@ function isMensAccessory(product) {
 function isWomensFootwear(product) {
   const type = productTypeText(product);
   return !/\b(men|boys?|girls?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(women|woman|sandals?|flats?|heels?|juttis|mojari|kolhapuri|ballet)\b/i.test(type);
+    && /\b(women|woman|sandals?|flats?|heels?|shoes?|sneakers?|boots?|ballerinas?|slippers?|flip-flops?|juttis|mojari|kolhapuri|ballet)\b/i.test(type);
 }
 
 function isWomensJewellery(product) {
   const type = productTypeText(product);
   return !/\b(men|man|boys?|girls?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(necklace|earring|bangle|bracelet|ring|anklet|jewellery|jewelry|jhumka|tikka|nose pin)\b/i.test(type);
+    && /\b(necklace|earring|bangle|bracelet|ring|anklet|jewellery|jewelry|jhumka|tikka|nose pin|coins?|bars?)\b/i.test(type);
 }
 
 function isWomensAccessory(product) {
   const type = productTypeText(product);
   return !/\b(men|man|boys?|girls?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(hair|handbag|bag|clips|keychain|accessory|sunglasses|cap|watch(?:es)?)\b|smart\s?watch/i.test(type);
+    && /\b(hair|handbag|bag|clips|keychain|accessory|sunglasses|frames?|eyeglasses|luggage|cap|watch(?:es)?)\b|smart\s?watch/i.test(type);
 }
 
 function isKidsFootwear(product) {
@@ -102,13 +111,95 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("mens-accessories", "Accessories", ["jewellery-accessories"], isMensAccessory),
   ]),
   group("womens-fashion", "Women's Fashion", [
-    subcategory("western-wear", "Western Wear", ["fashion-women"], /dress|maxi|gown|top|co-ord|palazzo|legging|skirt|tunic/i),
-    subcategory("ethnic-wear", "Ethnic Wear", ["fashion-women"], /saree|kurti|salwar|churidar|dupatta|lehenga|blouse|anarkali|chikankari/i),
-    subcategory("lingerie", "Lingerie", ["fashion-women"], /lingerie|innerwear|bra|nightwear/i),
-    subcategory("womens-footwear", "Footwear", ["footwear"], isWomensFootwear),
-    subcategory("womens-beauty", "Beauty", ["beauty-personal-care"], /face|skin|serum|cream|sunscreen|lipstick|kajal|makeup|nail polish/i),
-    subcategory("womens-jewellery", "Jewellery", ["jewellery-accessories"], isWomensJewellery),
-    subcategory("womens-accessories", "Accessories", ["jewellery-accessories", "electronics", "local-handmade-products"], isWomensAccessory),
+    subcategory("western-wear", "Clothing", ["fashion-women"], /./i, [
+      menuItem("Women Western & Maternity Wear", null, [
+        menuItem("Topwear"),
+        menuItem("Dresses"),
+        menuItem("Jeans"),
+        menuItem("Shorts"),
+        menuItem("Skirts"),
+        menuItem("Jeggings & Tights"),
+        menuItem("Trousers & Capris"),
+        menuItem("Lingerie & Sleepwear", null, [
+          menuItem("Bras"),
+          menuItem("Panties"),
+          menuItem("Lingerie Sets"),
+          menuItem("Night Dresses & Nighties"),
+          menuItem("Shapewear"),
+          menuItem("Camisoles & Slips"),
+        ], "lingerie"),
+        menuItem("Swim & Beachwear"),
+        menuItem("Party Dresses"),
+        menuItem("Sports Wear"),
+        menuItem("Winter Wear"),
+      ]),
+    ]),
+    subcategory("ethnic-wear", "Ethnic Wear", ["fashion-women"], /saree|kurti|salwar|churidar|dupatta|lehenga|blouse|anarkali|chikankari|palazzo/i, [
+      menuItem("Sarees"),
+      menuItem("Kurtas & Kurtis"),
+      menuItem("Dress Material"),
+      menuItem("Lehenga Choli"),
+      menuItem("Blouse"),
+      menuItem("Kurta Sets & Salwar Suits"),
+      menuItem("Gowns"),
+      menuItem("Dupattas"),
+      menuItem("Ethnic Bottoms", "Ethnic Bottoms", [
+        menuItem("Leggings & Churidars"),
+        menuItem("Palazzos"),
+        menuItem("Shararas"),
+        menuItem("Salwars & Patiala"),
+        menuItem("Dhoti Pants"),
+        menuItem("Ethnic Trousers"),
+        menuItem("Saree Shapewear & Petticoats"),
+      ]),
+    ]),
+    subcategory("lingerie", "Lingerie & Sleepwear", ["fashion-women"], /lingerie|innerwear|bra|panty|nightwear|shapewear|camisole|sleepwear|swimwear/i, [], true),
+    subcategory("womens-footwear", "Footwear", ["footwear"], isWomensFootwear, [
+      menuItem("Sandals"),
+      menuItem("Flats"),
+      menuItem("Heels"),
+      menuItem("Wedges"),
+      menuItem("Shoes", "Shoes", [
+        menuItem("Sports Shoes"),
+        menuItem("Casual Shoes"),
+        menuItem("Boots"),
+        menuItem("Ballerinas"),
+        menuItem("Slippers & Flip-Flops"),
+      ]),
+    ]),
+    subcategory("womens-watches", "Watches", ["electronics", "jewellery-accessories"], /smart\s?watch|\bwatch(?:es)?\b/i, [
+      menuItem("Smart Watches"),
+    ]),
+    subcategory("personal-care-appliances", "Personal Care Appliances", ["electronics", "beauty-personal-care"], /hair straightener|hair dryer|epilator/i, [
+      menuItem("Hair Straighteners"),
+      menuItem("Hair Dryers"),
+      menuItem("Epilators"),
+    ]),
+    subcategory("womens-beauty", "Beauty & Grooming", ["beauty-personal-care"], /makeup|lipstick|kajal|skin|face|serum|cream|sunscreen|hair|shampoo|conditioner|soap|bath|deodorant|perfume|nail polish/i, [
+      menuItem("Make Up"),
+      menuItem("Skin Care"),
+      menuItem("Hair Care"),
+      menuItem("Bath & Spa"),
+      menuItem("Deodorants & Perfumes"),
+    ]),
+    subcategory("womens-jewellery", "Jewellery", ["jewellery-accessories"], isWomensJewellery, [
+      menuItem("Artificial Jewellery"),
+      menuItem("Silver Jewellery"),
+      menuItem("Precious Jewellery"),
+      menuItem("Coins and Bars"),
+    ]),
+    subcategory("womens-accessories", "Accessories", ["jewellery-accessories", "electronics", "local-handmade-products"], isWomensAccessory, [
+      menuItem("Handbags", "Handbags", [
+        menuItem("Shoulder Bags"),
+        menuItem("Totes"),
+        menuItem("Sling Bags"),
+        menuItem("Clutches"),
+      ]),
+      menuItem("Wallets & Belts"),
+      menuItem("Luggage & Travel"),
+      menuItem("Sunglasses"),
+      menuItem("Frames"),
+    ]),
   ]),
   group("kids-baby-toys", "Kids, Baby & Toys", [
     subcategory("kids-clothing", "Kids Clothing", ["kids-baby"], /kids|baby|newborn|toddler|girls|boys|infant/i),
@@ -311,13 +402,48 @@ export function matchesCategoryGroupProduct(categoryGroup, product, requestedPro
 }
 
 const PRODUCT_TYPE_FILTER_ALIASES = new Map([
+  ["topwear", ["Women's Casual Top", "Women's Tunic Top", "Co-ord Set", "Linen Co-ord Set"]],
+  ["dresses", ["Long Gown", "Maxi Dress", "Party Wear Gown", "Printed Maxi Dress"]],
+  ["party dresses", ["Party Wear Gown", "Printed Maxi Dress"]],
+  ["skirts", ["Ethnic Skirt"]],
+  ["jeggings & tights", ["Leggings"]],
+  ["sarees", ["Silk Saree", "Cotton Saree", "Linen Saree", "Chiffon Saree", "Printed Georgette Saree"]],
+  ["kurtas & kurtis", ["Cotton Kurti", "Anarkali Kurti", "Printed Kurti", "Embroidered Kurti", "Chikankari Kurti"]],
+  ["lehenga choli", ["Designer Lehenga"]],
+  ["blouse", ["Designer Blouse", "Festive Blouse"]],
+  ["kurta sets & salwar suits", ["Salwar Suit", "Churidar Set", "Cotton Anarkali Suit", "Embroidered Salwar Suit"]],
+  ["gowns", ["Long Gown", "Party Wear Gown"]],
+  ["dupattas", ["Embroidered Dupatta"]],
+  ["leggings & churidars", ["Leggings", "Churidar Set"]],
+  ["palazzos", ["Palazzo Pants", "Cotton Palazzo Set"]],
+  ["salwars & patiala", ["Salwar Suit", "Embroidered Salwar Suit"]],
+  ["ethnic bottoms", ["Leggings", "Churidar Set", "Palazzo Pants", "Cotton Palazzo Set", "Salwar Suit", "Embroidered Salwar Suit"]],
+  ["sandals", ["Women's Sandals", "Wedge Sandals"]],
+  ["flats", ["Women's Flats", "Ballet Flats", "Women's Ballet Flats", "Women's Ethnic Flats"]],
+  ["heels", ["Block Heels"]],
+  ["wedges", ["Wedge Sandals"]],
+  ["ballerinas", ["Ballet Flats", "Women's Ballet Flats"]],
+  ["slippers & flip-flops", ["Flip-Flops", "House Slippers"]],
+  ["shoes", ["Women's Casual Sneakers", "Running Shoes", "Sports Shoes", "Waterproof Rain Boots", "Ballet Flats", "Women's Ballet Flats", "Flip-Flops", "House Slippers"]],
+  ["smart watches", ["Smartwatch"]],
+  ["make up", ["Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set", "Nail Polish Set"]],
+  ["skin care", ["Aloe Vera Face Wash", "Vitamin C Face Serum", "Moisturizing Face Cream", "Sunscreen Lotion", "Rose Water Toner", "Face Scrub", "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "SPF 50 Sunscreen", "Sheet Face Mask Pack"]],
+  ["hair care", ["Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Hair Comb Set", "Herbal Hair Mask", "Anti-Dandruff Shampoo", "Hair Styling Brush"]],
+  ["bath & spa", ["Herbal Bath Soap", "Handmade Natural Soap", "Body Lotion", "Body Wash", "Hand Cream"]],
+  ["artificial jewellery", ["Jhumka Earrings", "Stud Earrings", "Hoop Earrings", "Chandbali Earrings", "Traditional Bangles", "Gold-Plated Bangle Set"]],
+  ["silver jewellery", ["Silver-Plated Bracelet", "Silver Anklets", "Oxidised Silver Ring"]],
+  ["precious jewellery", ["Gold-Plated Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Kundan Pendant Set", "Gold-Plated Bangle Set", "Bridal Earring Set"]],
+  ["sling bags", ["Sling Bag"]],
+  ["handbags", ["Crochet Handbag", "Hand-Block-Printed Tote Bag"]],
+  ["totes", ["Hand-Block-Printed Tote Bag"]],
+  ["boots", ["Waterproof Rain Boots"]],
   ["men's cotton shirt", ["Cotton Casual Shirt", "Formal Shirt", "Checked Shirt", "Linen Shirt", "Oxford Casual Shirt", "Checked Casual Shirt"]],
   ["men's t-shirt", ["Polo T-Shirt", "Printed T-Shirt", "Graphic T-Shirt"]],
   ["men's jeans", ["Slim Fit Jeans", "Regular Fit Jeans"]],
   ["men's kurta", ["Men's Kurta", "Kurta Pajama Set", "Cotton Printed Kurta"]],
   ["men's formal shoes", ["Men's Formal Shoes", "Leather Derby Shoes"]],
   ["sports shoes", ["Running Shoes", "Sports Shoes", "Cushioned Running Shoes"]],
-  ["casual shoes", ["Men's Casual Sneakers", "Men's Loafers", "Slip-On Shoes", "Canvas Walking Shoes", "Men's Driving Loafers"]],
+  ["casual shoes", ["Women's Casual Sneakers", "Men's Casual Sneakers", "Men's Loafers", "Slip-On Shoes", "Canvas Walking Shoes", "Men's Driving Loafers"]],
   ["casual slippers", ["Flip-Flops", "House Slippers"]],
   ["sneakers", ["Men's Casual Sneakers", "Slip-On Shoes"]],
   ["gentle face wash", ["Aloe Vera Face Wash", "Neem Face Cleanser"]],

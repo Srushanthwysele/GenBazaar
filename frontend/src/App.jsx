@@ -33,6 +33,12 @@ import {
   readFormalShirtFilters,
 } from "./modules/customer/formalShirtFilters";
 import {
+  SAREE_FILTER_SECTIONS,
+  getSareeFilterSections,
+  getSareePricePresets,
+  getSareeProducts,
+} from "./modules/customer/sareeFilters";
+import {
   CATEGORY_NAVIGATION,
   buildCategoryBrowseUrl,
   getCategoryGroup,
@@ -226,6 +232,23 @@ const salesSlides = [
     alt: "Beauty & Personal Care promotional photograph with a model and beauty products",
     imagePosition: "58% 50%",
   },
+  {
+    category: "SareeCrafts",
+    headline: "Designer sarees and ethnic wear",
+    image: "/images/sales/sareecrafts-model-photo.png",
+    logo: "/images/sales/sareecrafts-logo.png",
+    alt: "SareeCrafts. Shop designer sarees and ethnic wear online, including sarees, lehengas, suits, dresses and customized wear. Shop Now.",
+    link: "https://sareecrafts.com/",
+    isExternal: true,
+  },
+];
+
+const SAREECRAFTS_FEATURES = [
+  { label: "Designer Sarees", icon: <><path d="M7 3c2 2 4 5 5 8l5 9H5l1-9c1-3 1-6 1-8Z"/><path d="M7 3c2 1 4 1 6 0"/></> },
+  { label: "Lehengas", icon: <><path d="M9 3h6l-1 5 5 12H5l5-12-1-5Z"/><path d="M8 15h8"/></> },
+  { label: "Dresses", icon: <><path d="M9 3h6l-1 6 4 11H6l4-11-1-6Z"/><path d="M9 4c1 2 5 2 6 0"/></> },
+  { label: "Suits", icon: <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></> },
+  { label: "Customized Wear", icon: <><path d="M4 20h17M6 20v-7h4l2-4h3l3 4v7M15 5h4v4h-4z"/><path d="m15 9-3 4"/></> },
 ];
 
 function preloadSalesImage(src) {
@@ -249,11 +272,13 @@ function SalesCarousel() {
   const [imagesReady, setImagesReady] = useState(false);
   const [imageError, setImageError] = useState(false);
   const touchStartRef = useRef(null);
+  const suppressTouchClickUntilRef = useRef(0);
   const slide = salesSlides[activeIndex];
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all(salesSlides.map((item) => preloadSalesImage(item.image)))
+    const images = [...new Set(salesSlides.flatMap((item) => [item.image, item.logo].filter(Boolean)))];
+    Promise.all(images.map(preloadSalesImage))
       .then(() => {
         if (!cancelled) setImagesReady(true);
       })
@@ -280,11 +305,35 @@ function SalesCarousel() {
   function handleTouchEnd(event) {
     if (touchStartRef.current !== null) {
       const distance = event.changedTouches[0].clientX - touchStartRef.current;
-      if (Math.abs(distance) > 45) showSlide(distance < 0 ? 1 : -1);
+      if (Math.abs(distance) > 45) {
+        suppressTouchClickUntilRef.current = Date.now() + 700;
+        showSlide(distance < 0 ? 1 : -1);
+      }
     }
     touchStartRef.current = null;
     setPaused(false);
   }
+
+  function handleBannerClickCapture(event) {
+    if (Date.now() >= suppressTouchClickUntilRef.current) return;
+    event.preventDefault();
+    suppressTouchClickUntilRef.current = 0;
+  }
+
+  const bannerInteractionProps = {
+    onMouseEnter: () => setPaused(true),
+    onMouseLeave: () => setPaused(false),
+    onTouchStart: (event) => {
+      touchStartRef.current = event.touches[0].clientX;
+      setPaused(true);
+    },
+    onTouchEnd: handleTouchEnd,
+    onTouchCancel: () => {
+      touchStartRef.current = null;
+      setPaused(false);
+    },
+    onClickCapture: handleBannerClickCapture,
+  };
 
   if (imageError) {
     return (
@@ -304,39 +353,62 @@ function SalesCarousel() {
 
   return (
     <section className="sales-carousel" aria-label="Promotional sales carousel">
-      <div
-        className="sales-carousel-banner"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onTouchStart={(event) => {
-          touchStartRef.current = event.touches[0].clientX;
-          setPaused(true);
-        }}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={() => {
-          touchStartRef.current = null;
-          setPaused(false);
-        }}
-      >
-        <div className="sales-carousel-copy" key={`sales-copy-${activeIndex}`}>
-          <span className="sales-carousel-category">{slide.category}</span>
-          <h3>{slide.headline}</h3>
-          <strong className="sales-carousel-discount">{slide.discount}</strong>
-          <small>Sample demonstration offer</small>
-          <Link className="button primary" to={`/shop?category=${encodeURIComponent(slide.category)}`}>
-            Shop Now <Icon name="arrow" size={18} />
-          </Link>
+      {slide.isExternal ? (
+        <a
+          className="sales-carousel-banner sales-carousel-banner--partner"
+          href={slide.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={slide.alt}
+          {...bannerInteractionProps}
+        >
+          <div className="sales-carousel-partner-copy">
+            <img className="sales-carousel-partner-logo" src={slide.logo} alt="" loading="eager" decoding="async" />
+            <h3 className="sales-carousel-partner-title">Shop Designer Sarees &amp; Ethnic Wear Online</h3>
+            <strong className="sales-carousel-partner-ribbon">Sarees, Lehengas, Suits &amp; More</strong>
+            <div className="sales-carousel-partner-features">
+              {SAREECRAFTS_FEATURES.map((feature) => (
+                <span className="sales-carousel-partner-feature" key={feature.label}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {feature.icon}
+                  </svg>
+                  <span>{feature.label}</span>
+                </span>
+              ))}
+            </div>
+            <p className="sales-carousel-partner-tagline">
+              Empowering Women <span>|</span> Supporting Dreams <span>|</span> Building Businesses
+            </p>
+            <span className="sales-carousel-partner-cta" aria-hidden="true">
+              Shop Now <Icon name="arrow" size={18} />
+            </span>
+          </div>
+          <div className="sales-carousel-partner-photo">
+            <img src={slide.image} alt="" loading="eager" decoding="async" />
+          </div>
+        </a>
+      ) : (
+        <div className="sales-carousel-banner" {...bannerInteractionProps}>
+          <div className="sales-carousel-copy" key={`sales-copy-${activeIndex}`}>
+            <span className="sales-carousel-category">{slide.category}</span>
+            <h3>{slide.headline}</h3>
+            <strong className="sales-carousel-discount">{slide.discount}</strong>
+            <small>Sample demonstration offer</small>
+            <Link className="button primary" to={`/shop?category=${encodeURIComponent(slide.category)}`}>
+              Shop Now <Icon name="arrow" size={18} />
+            </Link>
+          </div>
+          <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
+            <img
+              src={slide.image}
+              alt={slide.alt}
+              loading="eager"
+              decoding="async"
+              style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+            />
+          </div>
         </div>
-        <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
-          <img
-            src={slide.image}
-            alt={slide.alt}
-            loading="eager"
-            decoding="async"
-            style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
-          />
-        </div>
-      </div>
+      )}
       <div className="sales-carousel-controls">
         <div className="sales-carousel-pagination" aria-label="Choose a promotional sale">
           {salesSlides.map((item, index) => (
@@ -1095,7 +1167,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                 if (event.pointerType !== "touch") openCategoryNavigation(item, true);
               }}
               onClick={() => {
-                if (landingRoute) {
+                if (landingRoute && item.label !== "WOMEN") {
                   window.clearTimeout(navCloseTimerRef.current);
                   setActiveNavigation("");
                   navigate(landingRoute);
@@ -1371,7 +1443,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
               aria-current={location.pathname === landingRoute ? "page" : undefined}
               className={location.pathname === landingRoute ? "is-current" : ""}
               onClick={() => {
-                if (landingRoute) {
+                if (landingRoute && item.label !== "WOMEN") {
                   setActiveNavigation("");
                   navigate(landingRoute);
                   return;
@@ -1388,11 +1460,12 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         {activeNavigation && !pickerOnly && (
           <MegaMenu
             panelId="category-mega-menu-panel"
-            heading={activeNavigation}
+            heading={activeNavigation === "WOMEN" ? "Women's Fashion" : activeNavigation}
             groups={getCategoryGroupsForNavigation(CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation))}
             products={allProducts}
             onClose={() => setActiveNavigation("")}
             onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
+            landingRoute={activeNavigation === "WOMEN" ? CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.WOMEN : undefined}
           />
         )}
       </div>
@@ -1515,6 +1588,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
       : "";
   const expandedRequestedProductTypes = expandProductTypeFilters(requestedProductTypeValues);
   const expandedRequestedProductTypeSet = new Set(expandedRequestedProductTypes.map((type) => type.toLocaleLowerCase()));
+  const isSareeListing = browseGroupId === "womens-fashion"
+    && browseSubcategoryId === "ethnic-wear"
+    && expandedRequestedProductTypes.some((type) => /\bsarees?\b/i.test(type));
   const subcategoryProductTypes = browseSubcategory
     ? getProductTypesForSubcategory(browseSubcategory, allProducts)
     : [];
@@ -1525,21 +1601,43 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     : [];
   const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
   const sortOrder = searchParams.get("sort") || "recommended";
+  const categoryProducts = (categoryId === "fashion-men"
+    ? getProductsForMenCategoryPath(allProducts, categoryPath)
+    : allProducts.filter((product) => category === "All" || product.category === category))
+    .filter((product) => {
+      const productType = product.productType || product.name;
+      const matchesNavigationGroup = !browseGroupIds.length || browseGroups.some((group) =>
+        matchesCategoryGroupProduct(group, product, requestedProductTypeValues)
+      );
+      const matchesNavigationSubcategory = !browseSubcategoryId || Boolean(
+        browseSubcategory
+        && matchesCategorySubcategoryProduct(browseSubcategory, product, requestedProductTypeValues)
+      );
+      const matchesRequestedProductType = !requestedProductTypeValues.length
+        || expandedRequestedProductTypeSet.has(productType.toLocaleLowerCase());
+      return matchesNavigationGroup && matchesNavigationSubcategory && matchesRequestedProductType;
+    });
   const shirtFilterSections = getMenShirtFilterSections(categoryPath);
   const formalShirtProducts = getProductsForMenCategoryPath(allProducts, "formal-shirts");
-  const filterProducts = isTopwearListing
-    ? getProductsForMenCategoryPath(allProducts, categoryPath)
-    : formalShirtProducts;
-  const activeFilterSections = isTopwearListing
-    ? getTopwearFilterSections(filterProducts, categoryPath)
-    : shirtFilterSections;
+  const filterProducts = isSareeListing
+    ? categoryProducts
+    : isTopwearListing
+      ? getProductsForMenCategoryPath(allProducts, categoryPath)
+      : formalShirtProducts;
+  const activeFilterSections = isSareeListing
+    ? getSareeFilterSections(filterProducts)
+    : isTopwearListing
+      ? getTopwearFilterSections(filterProducts, categoryPath)
+      : shirtFilterSections;
   const formalFilters = readFormalShirtFilters(searchParams, activeFilterSections);
-  const pricePresets = (isTopwearListing
-    ? getTopwearPricePresets(filterProducts)
-    : getFormalShirtPricePresets(filterProducts)).map((preset) => ({
-    ...preset,
-    selected: formalFilters.pricePreset === preset.value,
-  }));
+  const pricePresets = isSareeListing
+    ? getSareePricePresets(filterProducts, formalFilters)
+    : (isTopwearListing
+      ? getTopwearPricePresets(filterProducts)
+      : getFormalShirtPricePresets(filterProducts)).map((preset) => ({
+      ...preset,
+      selected: formalFilters.pricePreset === preset.value,
+    }));
   const [priceRange, setPriceRange] = useState("all");
   const [availability, setAvailability] = useState("all");
   const [visibleCount, setVisibleCount] = useState(24);
@@ -1555,9 +1653,10 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     }, { replace });
   }
 
-  function clearFormalFilterParams(params) {
+  function clearShopFilterParams(params) {
     new Set([
       ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
+      ...SAREE_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
       "filter_brand", "minPrice", "maxPrice", "pricePreset",
     ]).forEach((key) => params.delete(key));
@@ -1565,7 +1664,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
 
   function selectCategory(nextCategory) {
     updateSearchParams((params) => {
-      clearFormalFilterParams(params);
+      clearShopFilterParams(params);
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -1627,33 +1726,26 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     });
   }
 
-  function clearAllFormalFilters() {
-    updateSearchParams(clearFormalFilterParams);
+  function selectSareePricePreset(value) {
+    const preset = pricePresets.find((item) => item.value === value);
+    if (!preset) return;
+    const selected = preset.selected;
+    updatePriceRange(selected ? "" : preset.min, selected ? "" : preset.max);
   }
 
-  const categoryProducts = (categoryId === "fashion-men"
-    ? getProductsForMenCategoryPath(allProducts, categoryPath)
-    : allProducts.filter((product) => category === "All" || product.category === category))
-    .filter((product) => {
-      const productType = product.productType || product.name;
-      const matchesNavigationGroup = !browseGroupIds.length || browseGroups.some((group) =>
-        matchesCategoryGroupProduct(group, product, requestedProductTypeValues)
-      );
-      const matchesNavigationSubcategory = !browseSubcategoryId || Boolean(
-        browseSubcategory
-        && matchesCategorySubcategoryProduct(browseSubcategory, product, requestedProductTypeValues)
-      );
-      const matchesRequestedProductType = !requestedProductTypeValues.length
-        || expandedRequestedProductTypeSet.has(productType.toLocaleLowerCase());
-      return matchesNavigationGroup && matchesNavigationSubcategory && matchesRequestedProductType;
-    });
+  function clearAllShopFilters() {
+    updateSearchParams(clearShopFilterParams);
+  }
+
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
   const matchingSearch = categoryProducts.filter((product) =>
     !searchTerm || `${product.name} ${product.seller} ${product.category} ${product.description || ""}`.toLocaleLowerCase().includes(searchTerm)
   );
-  const filteredProducts = isTopwearListing
-    ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
-    : matchingSearch.filter((product) => {
+  const filteredProducts = isSareeListing
+    ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
+    : isTopwearListing
+      ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
+      : matchingSearch.filter((product) => {
       const matchesPrice = priceRange === "all"
         || (priceRange === "under1000" && product.price < 1000)
         || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
@@ -1678,7 +1770,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     return 0;
   });
   const visibleProducts = visible.slice(0, visibleCount);
-  const filterChips = isTopwearListing
+  const filterChips = isTopwearListing || isSareeListing
     ? activeFilterSections
       .filter((section) => !["brand", "price"].includes(section.key))
       .flatMap((section) => (formalFilters[section.key] || []).map((value) => ({
@@ -1690,8 +1782,11 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   if (isTopwearListing && formalFilters.brand.length) {
     filterChips.push(...formalFilters.brand.map((value) => ({ key: "brand", value, label: value })));
   }
-  if (isTopwearListing && (formalFilters.pricePreset || formalFilters.minPrice || formalFilters.maxPrice)) {
-    const preset = pricePresets.find((item) => item.value === formalFilters.pricePreset);
+  if ((isTopwearListing && (formalFilters.pricePreset || formalFilters.minPrice || formalFilters.maxPrice))
+    || (isSareeListing && (formalFilters.minPrice || formalFilters.maxPrice))) {
+    const preset = isSareeListing
+      ? pricePresets.find((item) => item.selected)
+      : pricePresets.find((item) => item.value === formalFilters.pricePreset);
     filterChips.push({
       key: "price",
       value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
@@ -1741,7 +1836,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   }
 
   return (
-    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : ""}`}>
+    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isSareeListing ? " saree-listing" : ""}`}>
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
@@ -1755,18 +1850,19 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
       )}
       {!isTopwearListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {categoryId === "fashion-men" ? (
+        {categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
             onToggle={toggleFilter}
-            onClearAll={clearAllFormalFilters}
+            onClearAll={clearAllShopFilters}
             onPriceChange={updatePriceRange}
-            onPricePreset={selectPricePreset}
+            onPricePreset={isSareeListing ? selectSareePricePreset : selectPricePreset}
             pricePresets={pricePresets}
             categoryPath={categoryPath}
             onCategoryPathChange={selectMenCategoryPath}
-            showFormalFilters={isTopwearListing}
+            showFormalFilters={isTopwearListing || isSareeListing}
+            showCategoryHierarchy={!isSareeListing}
             filterSections={activeFilterSections}
           />
         ) : (
@@ -1792,8 +1888,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
           <div className="shop-results-heading">
             <div><span className="eyebrow">{isTopwearListing ? "Clothing and Accessories" : browseGroup ? (browseSubcategory ? browseGroup.name : "Browse categories") : category === "All" ? "Browse everything" : "Selected category"}</span>{isTopwearListing ? <h1>{categoryTitle}</h1> : <h2>{shopHeading}</h2>}</div>
             {availableProductTypeFilters.length > 0 && <label className="sort-bar">Product type <select aria-label="Filter products by type" value={selectedProductTypeFilter} onChange={(event) => selectProductType(event.target.value)}><option value="all">All types</option>{selectedProductTypeFilter === "selected" && <option value="selected" disabled>Selected collection</option>}{availableProductTypeFilters.map((type) => <option value={type} key={type}>{type}</option>)}</select></label>}
-            {!isTopwearListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
-            {!isTopwearListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
+            {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
+            {!isTopwearListing && !isSareeListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
             <label className="sort-bar">Sort By
               <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
                 <option value="recommended">Recommended</option>
@@ -1806,7 +1902,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
             </label>
           </div>
           <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
-          {isTopwearListing && filterChips.length > 0 && (
+          {(isTopwearListing || isSareeListing) && filterChips.length > 0 && (
             <div className="applied-filter-bar">
               <div className="applied-filter-chips" aria-label="Applied filters">
                 {filterChips.map((chip) => (
@@ -1823,13 +1919,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
                   </button>
                 ))}
               </div>
-              <button type="button" className="clear-all-filters" onClick={clearAllFormalFilters}>CLEAR ALL</button>
+              <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
           {visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing ? <button type="button" className="button primary" onClick={clearAllFormalFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
     </main>

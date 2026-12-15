@@ -227,11 +227,10 @@ function CategoryHierarchy({ selectedPath, onSelect }) {
           <button
             type="button"
             key={category.value}
-            className={`${index ? "is-nested" : ""}${selectedPath === category.value ? " is-selected" : ""}`}
+            className={`${index ? "is-nested" : ""}${index > 1 ? " is-deep-nested" : ""}${selectedPath === category.value ? " is-selected" : ""}`}
             aria-current={selectedPath === category.value ? "page" : undefined}
             onClick={() => onSelect(category.value)}
           >
-            {index > 1 && <span aria-hidden="true">└</span>}
             <span>{category.label}</span>
           </button>
         ))}
@@ -251,6 +250,7 @@ export default function ProductFilters({
   categoryPath,
   onCategoryPathChange,
   showFormalFilters,
+  showCategoryHierarchy = true,
   filterSections = FORMAL_SHIRT_FILTER_SECTIONS,
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -263,6 +263,7 @@ export default function ProductFilters({
     onPreset: onPricePreset,
   };
   const sections = filterSections.some((section) => section.key === "brand")
+    || filterSections.some((section) => section.key === "price")
     ? filterSections.map((section) => section.key === "price" ? { ...section, props: priceProps } : section)
     : [
       ...filterSections.slice(0, 2).map((section) => (
@@ -295,10 +296,12 @@ export default function ProductFilters({
             <button type="button" className="formal-filter-close" aria-label="Close filters" onClick={() => setFiltersOpen(false)}>×</button>
           </div>
         </header>
-        <CategoryHierarchy selectedPath={categoryPath} onSelect={(path) => {
-          onCategoryPathChange(path);
-          setFiltersOpen(false);
-        }} />
+        {showCategoryHierarchy && (
+          <CategoryHierarchy selectedPath={categoryPath} onSelect={(path) => {
+            onCategoryPathChange(path);
+            setFiltersOpen(false);
+          }} />
+        )}
         {showFormalFilters && sections.map((section) => (
           <FilterSection
             key={section.key}
