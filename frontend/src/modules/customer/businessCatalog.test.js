@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { createBusinessCatalog, createMarketplaceBusinesses, FEATURED_SELLER_DETAILS } from "./businessCatalog.js";
+import { createBusinessCatalog, createMarketplaceBusinesses, FEATURED_SELLER_DETAILS, getNearestHyderabadLocality } from "./businessCatalog.js";
 import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
 
 const categories = Object.entries(DEMO_PRODUCT_CATALOG).map(([id, catalog]) => ({
@@ -528,4 +528,17 @@ test("catalogues vary between stores while retaining supplied listings", () => {
     firstStore.map((product) => product.name),
     products.filter((product) => product.categoryId === "mobiles" && product.sellerId === secondStore.sellerId).map((product) => product.name)
   );
+});
+
+test("GPS coordinates resolve to the nearest supported Hyderabad locality", () => {
+  assert.deepEqual(getNearestHyderabadLocality(17.440, 78.349), {
+    city: "Gachibowli",
+    pinCode: "500032",
+    distanceKm: 0,
+  });
+});
+
+test("GPS coordinates outside the mapped service area do not select a delivery PIN", () => {
+  assert.equal(getNearestHyderabadLocality(0, 0), null);
+  assert.equal(getNearestHyderabadLocality(Number.NaN, 78.4), null);
 });

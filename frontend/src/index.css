@@ -111,7 +111,8 @@ button { cursor: pointer; }
 .product-delivery-estimate p { margin: 0; color: var(--muted); font-size: 13px; }
 .product-delivery-estimate .cart-text-action { justify-self: start; }
 .checkout-location-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.checkout-location-fields input[readonly] { background: #f6f6f1; color: var(--ink); }
+.checkout-location-fields input[readonly] { background: #f6f6f1; color: var(--ink); cursor: pointer; }
+.checkout-location-fields input[readonly]:hover { border-color: var(--peach); }
 .checkout-location-action { justify-self: start; }
 @media (max-width: 560px) { .checkout-location-fields { grid-template-columns: 1fr; gap: 10px; } }
 .delivery-popover-heading { display: flex; align-items: flex-start; gap: 11px; }
@@ -2043,7 +2044,7 @@ button { cursor: pointer; }
   .mobile-category-navigation { grid-column: 1 / -1; grid-row: 4; }
 }
 .delivery-picker-host .nav-inner > *:not(.nav-right-controls) { display: none !important; }
-.delivery-picker-host .nav-right-controls { display: contents !important; }
+.delivery-picker-host .nav-inner > .nav-right-controls { display: contents !important; }
 .delivery-picker-host .nav-right-controls > *:not(.delivery-control) { display: none !important; }
 /* Keep the delivery overlay within the viewport at every responsive width. */
 @media (min-width: 701px) {

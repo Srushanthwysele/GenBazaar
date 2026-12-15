@@ -6,7 +6,8 @@ import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification
 import AdminPortal, { AdminInviteAcceptance, AdminLogin } from "./modules/admin/AdminPortal";
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
-import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, signInDemoUser, updateDemoCustomerProfile, updateDemoSellerVerificationStatus } from "./services/demoAuth";
+import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
+import { deleteCustomerAddress, getCustomerAddresses, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
@@ -16,7 +17,7 @@ import CategoryLandingPage from "./modules/customer/components/CategoryLandingPa
 import Footer from "./components/navigation/Footer";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
-import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
+import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, getNearestHyderabadLocality, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
 import ProductFilters from "./components/product/ProductFilters";
 import {
   FORMAL_SHIRT_FILTER_SECTIONS,
@@ -1016,29 +1017,62 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryError("");
     setDeliveryInfo("");
     setSearchedLocation(null);
+    if (!window.isSecureContext) {
+      setDeliveryInfo("Location access requires HTTPS (localhost is also supported). Search a Hyderabad locality or PIN code instead.");
+      return;
+    }
     if (!navigator.geolocation) {
-      setDeliveryInfo("Location detection is unavailable. Search a Hyderabad locality or PIN code instead.");
+      setDeliveryInfo("This browser does not support location access. Search a Hyderabad locality or PIN code instead.");
       return;
     }
 
     setDetectingLocation(true);
     try {
       navigator.geolocation.getCurrentPosition(
-        () => {
+        (position) => {
           setDetectingLocation(false);
-          setDeliveryInfo("GPS coordinates are not converted to a locality here. Search a Hyderabad area or PIN code instead.");
+          const { latitude, longitude, accuracy } = position.coords;
+          const nearest = getNearestHyderabadLocality(latitude, longitude);
+          if (!nearest) {
+            setDeliveryInfo(
+              "GPS was detected, but it is outside our mapped Hyderabad delivery areas. Choose a locality or PIN code manually. Your coordinates stay on this device.",
+            );
+            return;
+          }
+
+          const accuracyText = Number.isFinite(accuracy) && accuracy > 0
+            ? ` (accuracy about ${Math.round(accuracy)} m)`
+            : "";
+          const location = {
+            city: nearest.city,
+            pinCode: nearest.pinCode,
+            distanceKm: nearest.distanceKm,
+          };
+          setCity(location.city);
+          setPinCode(location.pinCode);
+          setSearchedLocation(location);
+          setDeliveryInfo(
+            `Location detected${accuracyText}. The nearest supported locality is approximate; confirm it before saving. Your coordinates stay on this device.`,
+          );
         },
         (error) => {
           setDetectingLocation(false);
-          setDeliveryInfo(error.code === 1
-            ? "Location permission was denied. Search a Hyderabad locality or PIN code instead."
-            : "We could not detect your location. Search a Hyderabad locality or PIN code instead.");
+          const message = error.code === 1
+            ? "Location permission was denied. Allow location access in your browser settings, or search a locality or PIN code."
+            : error.code === 2
+              ? "Your location is unavailable. Try again or search a Hyderabad locality or PIN code."
+              : error.code === 3
+                ? "Location detection timed out. Try again or search a Hyderabad locality or PIN code."
+                : "We could not detect your location. Search a Hyderabad locality or PIN code instead.";
+          setDeliveryInfo(message);
         },
-        { timeout: 10000, maximumAge: 60000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
       );
     } catch (error) {
       setDetectingLocation(false);
-      setDeliveryInfo(`Could not detect your location: ${error instanceof Error ? error.message : String(error)}`);
+      setDeliveryInfo(
+        `Could not access location. Check browser permission or search manually. ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -1201,7 +1235,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             {searchedLocation && (
               <div className="delivery-search-result" role="status">
                 <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
-                <span><strong>{searchedLocation.city} – {searchedLocation.pinCode}</strong><small>Hyderabad service area</small></span>
+                <span><strong>{searchedLocation.city} – {searchedLocation.pinCode}</strong><small>{searchedLocation.distanceKm === undefined ? "Hyderabad service area" : `Nearest area · about ${searchedLocation.distanceKm} km from its center`}</small></span>
                 <Icon name="check" size={17} />
               </div>
             )}
@@ -2497,6 +2531,12 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder }) {
   const formattedAddress = firstAddress
     ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
     : "";
+  function handleLocationKeyDown(event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      requestDeliveryPicker();
+    }
+  }
   if (!cart.length) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">No items selected</span><h1>Select items for checkout</h1><p>Choose at least one item in your cart to continue.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
   if (user?.role !== "customer") {
     return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account required</span><h1>Sign in to place your order</h1><p>You can browse GenBazaar without an account. Sign in or create a customer account when you are ready to order.</p><Link className="button primary" to="/login/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Customer sign in</Link><Link className="text-link" to="/register/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Create customer account</Link></div></main>;
@@ -2528,8 +2568,8 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder }) {
         <label htmlFor="checkout-mobile">Mobile number<input id="checkout-mobile" name="mobile" required type="tel" autoComplete="tel" defaultValue={user.phoneNumber} /></label>
         <label htmlFor="checkout-address">Delivery address<textarea id="checkout-address" name="address" required autoComplete="street-address" defaultValue={formattedAddress} placeholder="House, street and area" /></label>
         <div className="checkout-location-fields">
-          <label htmlFor="checkout-city">City<input id="checkout-city" name="city" autoComplete="address-level2" value={deliveryLocation?.city || ""} readOnly placeholder="Choose your location" /></label>
-          <label htmlFor="checkout-pincode">PIN code<input id="checkout-pincode" name="pincode" autoComplete="postal-code" value={deliveryLocation?.pinCode || ""} readOnly placeholder="Choose your location" /></label>
+          <label htmlFor="checkout-city">City<input id="checkout-city" name="city" autoComplete="address-level2" value={deliveryLocation?.city || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery city" /></label>
+          <label htmlFor="checkout-pincode">PIN code<input id="checkout-pincode" name="pincode" autoComplete="postal-code" value={deliveryLocation?.pinCode || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery PIN code" /></label>
         </div>
         <button type="button" className="cart-text-action checkout-location-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change delivery location" : "Choose delivery location"}</button>
         <fieldset><legend>Delivery option</legend>
@@ -2962,7 +3002,7 @@ function AuthPage({ mode, onAuthenticated }) {
           ? developmentAdminLogin
             ? "Temporary mock Super Admin authentication is enabled on localhost development only. This is not production authentication."
             : "Admin access requires a provisioned account. This browser-only demo is not production authentication."
-          : "Demo authentication: accounts stay in this browser only. Do not use a real password. This is not secure for production."}</p>
+          : "Customer and seller accounts use the LocalKart backend. Never reuse a password from another service."}</p>
         <div className="role-picker" aria-label="Choose account type">
           {Object.entries(roleNames).filter(([key]) => key !== "admin").map(([key, label]) => (
             <Link key={key} className={role === key ? "selected" : ""} to={`/${register ? "register" : "login"}/${key}`} state={location.state} aria-current={role === key ? "page" : undefined}>
@@ -3122,7 +3162,7 @@ function CustomerRegistrationForm({ onSubmit }) {
       <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />
       <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating account…" : "Create customer account"}</button>
       {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
-      <p className="auth-privacy-note">Your customer details stay private in this local demo. Email delivery and account security require backend integration.</p>
+      <p className="auth-privacy-note">Your account is stored by the backend. Development OTP codes are for local testing only; configure email delivery before production.</p>
     </form>
   );
 }
@@ -3157,14 +3197,33 @@ function AddressBookSection({ user, onUserUpdated }) {
   const [addressError, setAddressError] = useState("");
 
   useEffect(() => {
-    setAddresses(user?.addresses || []);
-  }, [user?.addresses]);
+    let active = true;
+    getCustomerAddresses()
+      .then((savedAddresses) => {
+        if (active) setAddresses(savedAddresses);
+      })
+      .catch((error) => {
+        if (active) setAddressError(error instanceof Error ? error.message : "Could not load delivery addresses.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
-  function persistAddresses(nextAddresses) {
+  async function persistAddress(address, deleting = false) {
     try {
-      const updated = updateDemoCustomerProfile(user.id, { addresses: nextAddresses });
-      setAddresses(updated.addresses);
-      onUserUpdated(updated);
+      let nextAddresses;
+      if (deleting) {
+        await deleteCustomerAddress(address.id);
+        nextAddresses = addresses.filter((item) => item.id !== address.id);
+      } else {
+        const savedAddress = await saveCustomerAddress(address);
+        nextAddresses = address.id
+          ? addresses.map((item) => item.id === savedAddress.id ? savedAddress : item)
+          : [...addresses, savedAddress];
+      }
+      setAddresses(nextAddresses);
+      onUserUpdated({ ...user, addresses: nextAddresses });
       setEditingAddress(null);
       setAddressError("");
       setAddressFeedback("Delivery addresses saved.");
@@ -3177,7 +3236,7 @@ function AddressBookSection({ user, onUserUpdated }) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const address = {
-      id: editingAddress?.id || crypto.randomUUID(),
+      ...(editingAddress?.id ? { id: editingAddress.id } : {}),
       house: String(formData.get("house") || "").trim(),
       street: String(formData.get("street") || "").trim(),
       landmark: String(formData.get("landmark") || "").trim(),
@@ -3185,10 +3244,7 @@ function AddressBookSection({ user, onUserUpdated }) {
       state: String(formData.get("state") || "").trim(),
       pinCode: String(formData.get("pinCode") || "").trim(),
     };
-    const nextAddresses = editingAddress
-      ? addresses.map((item) => item.id === editingAddress.id ? address : item)
-      : [...addresses, address];
-    persistAddresses(nextAddresses);
+    persistAddress(address);
   }
 
   return (
@@ -3201,7 +3257,7 @@ function AddressBookSection({ user, onUserUpdated }) {
           {addresses.map((address) => (
             <li className="address-card" key={address.id}>
               <div><strong>{address.house}</strong><p>{address.street}{address.landmark ? ` · Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
-              <div className="address-actions"><button type="button" className="text-link" onClick={() => setEditingAddress(address)}>Edit</button><button type="button" className="text-link address-delete" onClick={() => persistAddresses(addresses.filter((item) => item.id !== address.id))}>Delete</button></div>
+              <div className="address-actions"><button type="button" className="text-link" onClick={() => setEditingAddress(address)}>Edit</button><button type="button" className="text-link address-delete" onClick={() => persistAddress(address, true)}>Delete</button></div>
             </li>
           ))}
         </ul>
@@ -3237,7 +3293,7 @@ function Account({ user, orders = [], onSignOut, onUserUpdated }) {
     return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account</span><h1>Sign in to manage your profile</h1><p>Your profile and delivery addresses are available after signing in.</p><Link className="button primary" to="/login/customer">Customer sign in</Link><Link className="text-link" to="/register/customer">Create customer account</Link></div></main>;
   }
 
-  function saveProfile(event) {
+  async function saveProfile(event) {
     event.preventDefault();
     setProfileError("");
     setProfileFeedback("");
@@ -3246,17 +3302,16 @@ function Account({ user, orders = [], onSignOut, onUserUpdated }) {
       return;
     }
     try {
-      const updated = updateDemoCustomerProfile(user.id, {
+      const updated = await updateCustomerProfile({
         name,
         email: normalizedEmail,
         phoneNumber: `+91${phoneDigits}`,
-        profilePhoto,
       });
       setName(updated.name);
       setEmail(updated.email);
       setPhoneDigits(updated.phoneNumber.replace(/^\+91/, ""));
       setVerifiedEmail("");
-      onUserUpdated(updated);
+      onUserUpdated({ ...user, ...updated, profilePhoto });
       setProfileFeedback("Profile updated.");
     } catch (error) {
       setProfileError(error instanceof Error ? error.message : "Could not update your profile.");
@@ -3270,7 +3325,7 @@ function Account({ user, orders = [], onSignOut, onUserUpdated }) {
           <h2>Profile details</h2>
           <div className="profile-photo-control">
             {profilePhoto ? <img src={profilePhoto} alt={`${name || "Customer"} profile`} /> : <span aria-hidden="true">{(name || "C").slice(0, 1).toUpperCase()}</span>}
-            <label htmlFor="customer-profile-photo">Profile photo <small>Optional · JPG, PNG or WebP up to 2 MB</small></label>
+            <label htmlFor="customer-profile-photo">Profile photo <small>Optional · JPG, PNG or WebP up to 2 MB · saved in this browser</small></label>
             <input id="customer-profile-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
               const file = event.target.files?.[0];
               setPhotoError("");
@@ -3789,6 +3844,25 @@ export default function App() {
 
   useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
 
+  useEffect(() => {
+    let active = true;
+    restoreDemoSession()
+      .then((user) => {
+        if (active && user) setAuthState({ user, error: "" });
+      })
+      .catch((error) => {
+        if (active) {
+          setAuthState({
+            user: null,
+            error: error instanceof Error ? error.message : "Could not restore your account session.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function showActionToast(message) {
     window.clearTimeout(actionToastTimer.current);
     setActionToast(message);
@@ -3841,13 +3915,14 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  function signOut() {
+  async function signOut() {
     try {
-      clearDemoSession();
+      await clearDemoSession();
       setAuthState({ user: null, error: "" });
       navigate("/");
     } catch (error) {
-      setAuthState((current) => ({ ...current, error: error instanceof Error ? error.message : "Could not sign out." }));
+      setAuthState({ user: null, error: error instanceof Error ? error.message : "Could not sign out." });
+      navigate("/");
     }
   }
 

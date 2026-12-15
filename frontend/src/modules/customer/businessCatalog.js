@@ -31,6 +31,83 @@ export const HYDERABAD_LOCALITIES = [
   ["Shilparamam", "500081"],
 ];
 
+// Approximate area centers for local, offline nearest-locality suggestions.
+const HYDERABAD_LOCALITY_COORDINATES = {
+  Kukatpally: [17.493, 78.399],
+  KPHB: [17.485, 78.392],
+  Madhapur: [17.448, 78.392],
+  Gachibowli: [17.440, 78.349],
+  Kondapur: [17.461, 78.356],
+  "Jubilee Hills": [17.433, 78.407],
+  "Banjara Hills": [17.413, 78.448],
+  Ameerpet: [17.438, 78.448],
+  "SR Nagar": [17.444, 78.448],
+  Begumpet: [17.443, 78.468],
+  Secunderabad: [17.440, 78.498],
+  Dilsukhnagar: [17.369, 78.525],
+  "LB Nagar": [17.346, 78.552],
+  Uppal: [17.401, 78.559],
+  Miyapur: [17.497, 78.364],
+  Chandanagar: [17.494, 78.316],
+  Abids: [17.385, 78.475],
+  Koti: [17.385, 78.487],
+  Charminar: [17.362, 78.475],
+  Nampally: [17.391, 78.467],
+  Mehdipatnam: [17.394, 78.443],
+  Tolichowki: [17.401, 78.416],
+  Manikonda: [17.406, 78.373],
+  Nizampet: [17.519, 78.385],
+  Kompally: [17.540, 78.487],
+  Malkajgiri: [17.450, 78.536],
+  ECIL: [17.477, 78.555],
+  Somajiguda: [17.424, 78.458],
+  "Begum Bazaar": [17.384, 78.474],
+  "General Bazaar": [17.442, 78.497],
+  Ranigunj: [17.438, 78.498],
+  "Laad Bazaar": [17.362, 78.475],
+  Shilparamam: [17.453, 78.381],
+};
+
+const MAX_LOCALITY_MATCH_DISTANCE_KM = 15;
+
+function getDistanceInKm(latitude, longitude, targetLatitude, targetLongitude) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(targetLatitude - latitude);
+  const longitudeDelta = radians(targetLongitude - longitude);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(latitude))
+    * Math.cos(radians(targetLatitude))
+    * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+export function getNearestHyderabadLocality(latitude, longitude) {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+
+  let nearest = null;
+  for (const [city, pinCode] of HYDERABAD_LOCALITIES) {
+    const coordinates = HYDERABAD_LOCALITY_COORDINATES[city];
+    if (!coordinates) continue;
+
+    const distanceKm = getDistanceInKm(latitude, longitude, coordinates[0], coordinates[1]);
+    if (!nearest || distanceKm < nearest.distanceKm) {
+      nearest = { city, pinCode, distanceKm };
+    }
+  }
+
+  if (!nearest || nearest.distanceKm > MAX_LOCALITY_MATCH_DISTANCE_KM) return null;
+  return { ...nearest, distanceKm: Math.round(nearest.distanceKm * 10) / 10 };
+}
+
 const categoryLocalities = {
   mobiles: ["Ameerpet", "Kukatpally", "KPHB", "Secunderabad", "Abids", "Madhapur", "Koti", "Dilsukhnagar", "Begumpet", "LB Nagar", "Mehdipatnam"],
   electronics: ["Ameerpet", "Kukatpally", "Madhapur", "Dilsukhnagar", "Secunderabad", "Begumpet", "Uppal", "LB Nagar", "Abids", "KPHB"],

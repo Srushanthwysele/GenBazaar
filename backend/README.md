@@ -1,44 +1,64 @@
-# GenMart API
+# LocalKart Backend
 
-FastAPI foundation for customer and seller accounts, role-based access, and MySQL persistence.
+NestJS modular-monolith backend for the existing LocalKart React frontend.
+
+## Stack
+
+- NestJS 11 and TypeScript
+- PostgreSQL and Prisma 6
+- JWT and Passport
+- Argon2
+- Swagger
+- Redis/BullMQ readiness
+- Jest and Supertest
+- Docker and Docker Compose
 
 ## Setup
 
-From this directory, create and activate a virtual environment, then install dependencies:
-
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
 Copy-Item .env.example .env
+docker compose up -d postgres redis
+npm install
+npm run prisma:generate
+npm run prisma:migrate
+npm run prisma:seed
+npm run start:dev
 ```
 
-Set `GENMART_JWT_SECRET` in `.env` to a unique random value of at least 32 characters. Create the MySQL database named in `GENMART_DATABASE_URL` before starting the API.
+API base: `http://localhost:3000/api/v1`
 
-For local development without MySQL, set `GENMART_DATABASE_URL=sqlite:///./genmart.db` in `.env`.
+Swagger: `http://localhost:3000/docs`
 
-Run the API:
+Health: `http://localhost:3000/api/v1/health`
+
+## Tests
 
 ```powershell
-uvicorn src.main:app --reload
+npm test
+npm run build
+npm run test:e2e
 ```
 
-Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
+## Authentication
 
-## Authentication API
+- `POST /api/v1/auth/email-verifications/request`
+- `POST /api/v1/auth/email-verifications/verify`
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me` (Bearer access token)
+- `GET /api/v1/customers/me` and `PATCH /api/v1/customers/me` (Bearer customer token)
+- `GET /api/v1/customers/me/addresses`
+- `POST /api/v1/customers/me/addresses`
+- `PATCH /api/v1/customers/me/addresses/:id`
+- `DELETE /api/v1/customers/me/addresses/:id`
 
-- `POST /api/v1/auth/register` — create a customer or seller account and receive a bearer token.
-- `POST /api/v1/auth/login` — authenticate with email and password.
-- `GET /api/v1/auth/me` — return the authenticated account.
-- `GET /api/v1/sellers/me` — example seller-only endpoint.
-- `GET /health` — API health check.
+Email codes are returned in API responses only when `NODE_ENV=development`; no email delivery provider is configured. Production OTP requests fail explicitly until email delivery is integrated. Admin account creation is not public; provision admins separately.
 
-Registration and login accept camelCase or snake_case field names. Seller registration requires `businessName` and `phoneNumber`. Passwords are hashed with Argon2; tokens are signed using the configured JWT secret.
+## Frontend compatibility
 
-Tables are initialized from SQLAlchemy metadata at application startup for this initial slice. Use versioned migrations before deploying schema changes to production.
-
-Run tests with:
-
-```powershell
-pytest
-```
+- CORS defaults to `http://localhost:5173`.
+- Customer and seller login/registration use the backend. The frontend stores access and refresh tokens in `sessionStorage`.
+- Customer profile details and delivery addresses are stored in PostgreSQL; email changes require a verified email code.
+- Other marketplace services remain scaffolded and are not yet integrated.
