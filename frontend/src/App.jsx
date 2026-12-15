@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
@@ -15,6 +15,21 @@ import Footer from "./components/navigation/Footer";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
+import ProductFilters from "./components/product/ProductFilters";
+import {
+  FORMAL_SHIRT_FILTER_SECTIONS,
+  TOPWEAR_FILTER_KEYS,
+  getMenCategoryBreadcrumbs,
+  getMenCategoryPathLabel,
+  getMenShirtFilterSections,
+  getTopwearFilterSections,
+  getTopwearPricePresets,
+  getTopwearProducts,
+  getFormalShirtPricePresets,
+  isMenTopwearPath,
+  getProductsForMenCategoryPath,
+  readFormalShirtFilters,
+} from "./modules/customer/formalShirtFilters";
 
 const MarketplaceDemoContext = createContext(null);
 const DELIVERY_LOCATION_STORAGE_KEY = "genbazaar:delivery-location";
@@ -1234,67 +1249,263 @@ function Home({ onAdd, wishlist, onToggleWishlist }) {
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist }) {
-  const { search } = useLocation();
-  const searchParams = new URLSearchParams(search);
-  const [category, setCategory] = useState(() => {
-    const requestedCategory = searchParams.get("category");
-    const requestedId = searchParams.get("categoryId");
-    return categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All");
-  });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const requestedCategory = searchParams.get("category");
+  const requestedId = searchParams.get("categoryId");
+  const categoryItem = categories.find((item) => item.id === requestedId)
+    || categories.find((item) => item.name === requestedCategory);
+  const category = categoryItem?.name || "All";
+  const categoryId = categoryItem?.id || "";
+  const categoryPath = categoryId === "fashion-men" ? searchParams.get("categoryPath") || "men" : "";
+  const categoryPathLabel = getMenCategoryPathLabel(categoryPath);
+  const isFormalShirtListing = categoryId === "fashion-men" && categoryPath === "formal-shirts";
+  const isMenShirtsListing = categoryId === "fashion-men" && ["shirts", "mens-shirts", "formal-shirts"].includes(categoryPath);
+  const isTopwearListing = categoryId === "fashion-men" && isMenTopwearPath(categoryPath);
   const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
-  const [sortOrder, setSortOrder] = useState("recommended");
+  const sortOrder = searchParams.get("sort") || "recommended";
+  const shirtFilterSections = getMenShirtFilterSections(categoryPath);
+  const formalShirtProducts = getProductsForMenCategoryPath(allProducts, "formal-shirts");
+  const filterProducts = isTopwearListing
+    ? getProductsForMenCategoryPath(allProducts, categoryPath)
+    : formalShirtProducts;
+  const activeFilterSections = isTopwearListing
+    ? getTopwearFilterSections(filterProducts, categoryPath)
+    : shirtFilterSections;
+  const formalFilters = readFormalShirtFilters(searchParams, activeFilterSections);
+  const pricePresets = (isTopwearListing
+    ? getTopwearPricePresets(filterProducts)
+    : getFormalShirtPricePresets(filterProducts)).map((preset) => ({
+    ...preset,
+    selected: formalFilters.pricePreset === preset.value,
+  }));
   const [priceRange, setPriceRange] = useState("all");
   const [availability, setAvailability] = useState("all");
   const [visibleCount, setVisibleCount] = useState(24);
-  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  useEffect(() => {
-    const requestedCategory = searchParams.get("category");
-    const requestedId = searchParams.get("categoryId");
-    setCategory(categories.find((item) => item.id === requestedId)?.name || (categories.some((item) => item.name === requestedCategory) ? requestedCategory : "All"));
-  }, [search]);
+  useEffect(() => setVisibleCount(24), [searchKey, priceRange, availability]);
 
-  useEffect(() => setVisibleCount(24), [category, search, priceRange, availability, sortOrder]);
+  function updateSearchParams(update, replace = true) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      update(next);
+      return next;
+    }, { replace });
+  }
 
-  const visible = allProducts.filter((product) => {
-    const matchesCategory = category === "All" || product.category === category;
-    const matchesSearch = !searchTerm || `${product.name} ${product.seller} ${product.category} ${product.description || ""}`.toLocaleLowerCase().includes(searchTerm);
-    const matchesPrice = priceRange === "all"
-      || (priceRange === "under1000" && product.price < 1000)
-      || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
-      || (priceRange === "over3000" && product.price > 3000);
-    const matchesAvailability = availability === "all"
-      || (availability === "in" && product.inStock !== false)
-      || (availability === "out" && product.inStock === false);
-    return matchesCategory && matchesSearch && matchesPrice && matchesAvailability;
-  }).sort((a, b) => sortOrder === "price-low" ? a.price - b.price : sortOrder === "price-high" ? b.price - a.price : 0);
+  function clearFormalFilterParams(params) {
+    new Set([
+      ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
+      ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
+      "filter_brand", "minPrice", "maxPrice", "pricePreset",
+    ]).forEach((key) => params.delete(key));
+  }
 
+  function selectCategory(nextCategory) {
+    updateSearchParams((params) => {
+      clearFormalFilterParams(params);
+      if (nextCategory === "All") {
+        params.delete("category");
+        params.delete("categoryId");
+        params.delete("categoryPath");
+      } else {
+        const selected = categories.find((item) => item.name === nextCategory);
+        if (!selected) return;
+        params.set("category", selected.name);
+        params.set("categoryId", selected.id);
+        if (selected.id === "fashion-men") params.set("categoryPath", "men");
+        else params.delete("categoryPath");
+      }
+    });
+  }
+
+  function selectMenCategoryPath(path) {
+    updateSearchParams((params) => {
+      params.delete("filter_occasion");
+      params.delete("filter_type");
+      params.set("category", "Fashion – Men");
+      params.set("categoryId", "fashion-men");
+      params.set("categoryPath", path);
+    });
+  }
+
+  function toggleFilter(key, value, checked) {
+    updateSearchParams((params) => {
+      const parameter = `filter_${key}`;
+      const values = params.getAll(parameter).filter((item) => item !== value);
+      params.delete(parameter);
+      values.forEach((item) => params.append(parameter, item));
+      if (checked) params.append(parameter, value);
+    });
+  }
+
+  function updatePriceRange(minimum, maximum) {
+    updateSearchParams((params) => {
+      params.delete("pricePreset");
+      if (minimum === "" || minimum == null) params.delete("minPrice");
+      else params.set("minPrice", String(minimum));
+      if (maximum === "" || maximum == null) params.delete("maxPrice");
+      else params.set("maxPrice", String(maximum));
+    });
+  }
+
+  function selectPricePreset(value) {
+    updateSearchParams((params) => {
+      const nextValue = params.get("pricePreset") === value ? "" : value;
+      params.delete("minPrice");
+      params.delete("maxPrice");
+      if (nextValue) params.set("pricePreset", nextValue);
+      else params.delete("pricePreset");
+    });
+  }
+
+  function clearAllFormalFilters() {
+    updateSearchParams(clearFormalFilterParams);
+  }
+
+  const categoryProducts = categoryId === "fashion-men"
+    ? getProductsForMenCategoryPath(allProducts, categoryPath)
+    : allProducts.filter((product) => category === "All" || product.category === category);
+  const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
+  const matchingSearch = categoryProducts.filter((product) =>
+    !searchTerm || `${product.name} ${product.seller} ${product.category} ${product.description || ""}`.toLocaleLowerCase().includes(searchTerm)
+  );
+  const filteredProducts = isTopwearListing
+    ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
+    : matchingSearch.filter((product) => {
+      const matchesPrice = priceRange === "all"
+        || (priceRange === "under1000" && product.price < 1000)
+        || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
+        || (priceRange === "over3000" && product.price > 3000);
+      const matchesAvailability = availability === "all"
+        || (availability === "in" && product.inStock !== false)
+        || (availability === "out" && product.inStock === false);
+      return matchesPrice && matchesAvailability;
+    });
+  const visible = [...filteredProducts].sort((a, b) => {
+    if (sortOrder === "price-low") return a.price - b.price;
+    if (sortOrder === "price-high") return b.price - a.price;
+    if (sortOrder === "popularity") {
+      const popularity = (product) => product.popularity || product.salesCount || product.orderCount || product.ratingCount || 0;
+      return popularity(b) - popularity(a);
+    }
+    if (sortOrder === "newest") {
+      const listingDate = (product) => new Date(product.createdAt || product.listedAt || product.created_at || product.listed_at || 0);
+      return listingDate(b) - listingDate(a);
+    }
+    if (sortOrder === "rating") return (b.rating || 0) - (a.rating || 0);
+    return 0;
+  });
   const visibleProducts = visible.slice(0, visibleCount);
+  const filterChips = isTopwearListing
+    ? activeFilterSections
+      .filter((section) => !["brand", "price"].includes(section.key))
+      .flatMap((section) => (formalFilters[section.key] || []).map((value) => ({
+      key: section.key,
+      value,
+      label: section.options.find((option) => option.value === value)?.label || value,
+      })))
+    : [];
+  if (isTopwearListing && formalFilters.brand.length) {
+    filterChips.push(...formalFilters.brand.map((value) => ({ key: "brand", value, label: value })));
+  }
+  if (isTopwearListing && (formalFilters.pricePreset || formalFilters.minPrice || formalFilters.maxPrice)) {
+    const preset = pricePresets.find((item) => item.value === formalFilters.pricePreset);
+    filterChips.push({
+      key: "price",
+      value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
+      label: preset?.label || `₹${formalFilters.minPrice || "0"} – ₹${formalFilters.maxPrice || "Any"}`,
+    });
+  }
+  const categoryTitle = isFormalShirtListing
+    ? "Men's Formal Shirts"
+    : isMenShirtsListing
+      ? "Men's Shirts"
+    : isTopwearListing && categoryPath === "topwear"
+      ? "Men's Topwear"
+    : isTopwearListing
+      ? categoryPathLabel || "Men's Topwear"
+    : categoryId === "fashion-men" && categoryPath !== "men"
+      ? categoryPathLabel || "Men's Fashion"
+      : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
 
   return (
-    <main className="inner-page">
-      <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>Shop Local</h1><p>Discover everyday essentials and unique finds from independent local sellers.</p></div><span>{visible.length} products</span></div>
+    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : ""}`}>
+      {!isTopwearListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>Shop Local</h1><p>Discover everyday essentials and unique finds from independent local sellers.</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
-          <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
-          <div className="filters-list">
-            <h2>Categories</h2>
-            <button className={category === "All" ? "active" : ""} onClick={() => setCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{allProducts.length}</small></button>
-            {categories.map((item) => <button className={category === item.name ? "active" : ""} key={item.id} onClick={() => setCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
-          </div>
-        </aside>
+        {categoryId === "fashion-men" ? (
+          <ProductFilters
+            products={filterProducts}
+            filters={formalFilters}
+            onToggle={toggleFilter}
+            onClearAll={clearAllFormalFilters}
+            onPriceChange={updatePriceRange}
+            onPricePreset={selectPricePreset}
+            pricePresets={pricePresets}
+            categoryPath={categoryPath}
+            onCategoryPathChange={selectMenCategoryPath}
+            showFormalFilters={isTopwearListing}
+            filterSections={activeFilterSections}
+          />
+        ) : (
+          <aside className="filters shop-filters">
+            <div className="filters-list">
+              <h2>Categories</h2>
+              <button type="button" className={category === "All" ? "active" : ""} onClick={() => selectCategory("All")}><Icon name="package" size={16} /><span>All</span><small>{allProducts.length}</small></button>
+              {categories.map((item) => <button type="button" className={category === item.name ? "active" : ""} key={item.id} onClick={() => selectCategory(item.name)}><ShopCategoryIcon id={item.id} /><span>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
+            </div>
+          </aside>
+        )}
         <section className="shop-results">
+          {isTopwearListing && (
+            <nav className="shop-breadcrumb" aria-label="Breadcrumb">
+              <Link to="/shop">Shop</Link>
+              {getMenCategoryBreadcrumbs(categoryPath).map((item) => {
+                const path = `/shop?category=Fashion%20%E2%80%93%20Men&categoryId=fashion-men&categoryPath=${item.value}`;
+                return <span key={item.value}><span aria-hidden="true">/</span><Link to={path} aria-current={item.value === categoryPath ? "page" : undefined}>{item.label}</Link></span>;
+              })}
+            </nav>
+          )}
           <div className="shop-results-heading">
-            <div><span className="eyebrow">{category === "All" ? "Browse everything" : "Selected category"}</span><h2>{category === "All" ? "All products" : category}</h2></div>
-            <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
-            <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
-            <label className="sort-bar">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
+            <div><span className="eyebrow">{isTopwearListing ? "Clothing and Accessories" : category === "All" ? "Browse everything" : "Selected category"}</span>{isTopwearListing ? <h1>{categoryTitle}</h1> : <h2>{categoryTitle}</h2>}</div>
+            {!isTopwearListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
+            {!isTopwearListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
+            <label className="sort-bar">Sort By
+              <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
+                <option value="recommended">Recommended</option>
+                <option value="popularity">Popularity</option>
+                <option value="price-low">Price Low to High</option>
+                <option value="price-high">Price High to Low</option>
+                <option value="newest" disabled={!hasListingDates}>Newest First</option>
+                <option value="rating">Customer Rating</option>
+              </select>
+            </label>
           </div>
-          <p className="shop-result-count">Showing {visibleProducts.length} of {visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          {isTopwearListing && filterChips.length > 0 && (
+            <div className="applied-filter-bar">
+              <div className="applied-filter-chips" aria-label="Applied filters">
+                {filterChips.map((chip) => (
+                  <button
+                    type="button"
+                    className="applied-filter-chip"
+                    key={`${chip.key}-${chip.value}`}
+                    onClick={() => chip.key === "price"
+                      ? updatePriceRange("", "")
+                      : toggleFilter(chip.key, chip.value, false)}
+                    aria-label={`Remove ${chip.label} filter`}
+                  >
+                    {chip.label}<span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="clear-all-filters" onClick={clearAllFormalFilters}>CLEAR ALL</button>
+            </div>
+          )}
           {visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>No matching products found</h2><p>Try a different product, seller or category name.</p><Link className="button primary" to="/shop">Browse all products</Link></div>}
+          </> : <div className="empty-state compact"><h2>No matching products found</h2><p>{isTopwearListing ? "Try removing a filter or choose another available product option." : "Try a different product, seller or category name."}</p>{isTopwearListing ? <button type="button" className="button primary" onClick={clearAllFormalFilters}>Clear filters</button> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
     </main>
