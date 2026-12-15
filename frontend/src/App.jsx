@@ -969,6 +969,17 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     }
   }
 
+  function navigateToCategoryLanding(item, landingRoute) {
+    if (!landingRoute) {
+      toggleCategoryNavigation(item);
+      return;
+    }
+    window.clearTimeout(navCloseTimerRef.current);
+    setActiveNavigation("");
+    navigate(landingRoute);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
   useEffect(() => {
     if (!profileOpen) return undefined;
     function handlePointerDown(event) {
@@ -1239,13 +1250,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                 if (event.pointerType !== "touch") openCategoryNavigation(item, true);
               }}
               onClick={() => {
-                if (landingRoute && item.label !== "WOMEN") {
-                  window.clearTimeout(navCloseTimerRef.current);
-                  setActiveNavigation("");
-                  navigate(landingRoute);
-                  return;
-                }
-                toggleCategoryNavigation(item);
+                navigateToCategoryLanding(item, landingRoute);
               }}
               onKeyDown={(event) => handleCategoryNavigationKeyDown(event, item, index)}
             >
@@ -1515,12 +1520,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
               aria-current={location.pathname === landingRoute ? "page" : undefined}
               className={location.pathname === landingRoute ? "is-current" : ""}
               onClick={() => {
-                if (landingRoute && item.label !== "WOMEN") {
-                  setActiveNavigation("");
-                  navigate(landingRoute);
-                  return;
-                }
-                toggleCategoryNavigation(item);
+                navigateToCategoryLanding(item, landingRoute);
               }}
             >
               {item.label}
