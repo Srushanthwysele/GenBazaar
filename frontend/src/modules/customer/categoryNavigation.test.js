@@ -7,6 +7,7 @@ import {
   buildCategoryBrowseUrl,
   expandProductTypeFilters,
   getCategoryGroup,
+  getCategorySubcategory,
   getCanonicalCategoryIds,
   getProductTypesForSubcategory,
   matchesCategoryGroupProduct,
@@ -38,11 +39,14 @@ test("all requested navigation groups and subcategories are configured", () => {
 
 test("navigation labels preserve the requested mappings and all canonical categories remain mapped", () => {
   assert.deepEqual(CATEGORY_NAVIGATION.map((item) => item.label), [
-    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "MORE",
+    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTHCARE", "SPORTS", "MORE",
   ]);
   for (const groupId of CATEGORY_NAVIGATION.flatMap((item) => item.groupIds)) {
     assert.ok(CATEGORY_GROUPS.some((item) => item.id === groupId), `Missing category group: ${groupId}`);
   }
+  assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("medical-personal-care-supplies"));
+  assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("footwear"));
+  assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("sports-fitness-outdoors"));
   assert.deepEqual(getCanonicalCategoryIds().sort(), [
     "automotive", "beauty-personal-care", "books-stationery", "electronics", "fashion-men",
     "fashion-women", "footwear", "grocery-essentials", "home-furniture", "jewellery-accessories",
@@ -77,6 +81,68 @@ test("product browse links encode group, subcategory and product type filters", 
     buildCategoryBrowseUrl(["electronics", "tv-home-appliances"]),
     "/shop?browseGroup=electronics&browseGroup=tv-home-appliances"
   );
+});
+
+test("women's fashion menu exposes the requested hierarchy through shared browse categories", () => {
+  const women = getCategoryGroup("womens-fashion");
+  const visibleCategories = women.subcategories.filter((item) => !item.menuHidden);
+  assert.deepEqual(visibleCategories.map((item) => item.name), [
+    "Clothing",
+    "Ethnic Wear",
+    "Footwear",
+    "Watches",
+    "Personal Care Appliances",
+    "Beauty & Grooming",
+    "Jewellery",
+    "Accessories",
+  ]);
+
+  const labels = new Set();
+  function collectLabels(items) {
+    for (const item of items) {
+      labels.add(item.name);
+      collectLabels(item.children || []);
+    }
+  }
+  visibleCategories.forEach((item) => collectLabels(item.menuItems || []));
+
+  for (const label of [
+    "Women Western & Maternity Wear", "Topwear", "Dresses", "Jeans", "Shorts", "Skirts",
+    "Jeggings & Tights", "Trousers & Capris", "Lingerie & Sleepwear", "Bras", "Panties",
+    "Lingerie Sets", "Night Dresses & Nighties", "Shapewear", "Camisoles & Slips",
+    "Swim & Beachwear", "Party Dresses", "Sports Wear", "Winter Wear", "Sarees",
+    "Kurtas & Kurtis", "Dress Material", "Lehenga Choli", "Blouse", "Kurta Sets & Salwar Suits",
+    "Gowns", "Dupattas", "Ethnic Bottoms", "Leggings & Churidars", "Palazzos", "Shararas",
+    "Salwars & Patiala", "Dhoti Pants", "Ethnic Trousers", "Saree Shapewear & Petticoats",
+    "Sandals", "Flats", "Heels", "Wedges", "Shoes", "Sports Shoes", "Casual Shoes", "Boots",
+    "Ballerinas", "Slippers & Flip-Flops", "Smart Watches", "Hair Straighteners", "Hair Dryers",
+    "Epilators", "Make Up", "Skin Care", "Hair Care", "Bath & Spa", "Deodorants & Perfumes",
+    "Artificial Jewellery", "Silver Jewellery", "Precious Jewellery", "Coins and Bars",
+    "Handbags", "Shoulder Bags", "Totes", "Sling Bags", "Clutches", "Wallets & Belts",
+    "Luggage & Travel", "Sunglasses", "Frames",
+  ]) {
+    assert.ok(labels.has(label), `Missing women's menu category: ${label}`);
+  }
+
+  assert.ok(getCategorySubcategory("womens-fashion", "lingerie"));
+});
+
+test("women's menu aliases resolve to existing product types where available", () => {
+  const women = getCategoryGroup("womens-fashion");
+  const clothing = women.subcategories.find((item) => item.id === "western-wear");
+  const footwear = women.subcategories.find((item) => item.id === "womens-footwear");
+
+  assert.deepEqual(expandProductTypeFilters(["Dresses"]), [
+    "Long Gown", "Maxi Dress", "Party Wear Gown", "Printed Maxi Dress",
+  ]);
+  assert.equal(matchesCategorySubcategoryProduct(clothing, {
+    categoryId: "fashion-women",
+    productType: "Maxi Dress",
+  }, ["Dresses"]), true);
+  assert.equal(matchesCategorySubcategoryProduct(footwear, {
+    categoryId: "footwear",
+    productType: "Women's Casual Sneakers",
+  }, ["Casual Shoes"]), true);
 });
 
 test("men's fashion filters exclude women's, kids', sports and unrelated electronics products", () => {

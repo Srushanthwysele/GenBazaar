@@ -531,8 +531,51 @@ export const CATEGORY_LANDING_PAGES = [
     sections: electronicsSections,
     viewAllLabel: "View All Electronics Products",
   }),
+  landingPage({
+    folder: "men",
+    route: "/footwear",
+    navLabel: "FOOTWEAR",
+    title: "Footwear",
+    groupId: "footwear",
+    productGroupIds: ["footwear"],
+    hero: {
+      eyebrow: "Everyday comfort. Local favourites.",
+      title: "Find Your Next Pair",
+      subtitle: "Footwear for every step.",
+      description: "Browse footwear from local sellers, with styles for adults and kids.",
+    },
+    heroSources: [
+      { path: "footwear/boys-sports-shoes.webp", alt: "Sports shoes" },
+      { path: "footwear/cricket-shoes.webp", alt: "Cricket shoes" },
+      { path: "footwear/football-boots.webp", alt: "Football boots" },
+    ],
+    sections: [],
+    viewAllLabel: "Explore All Footwear",
+  }),
+  landingPage({
+    folder: "kids",
+    route: "/sports",
+    navLabel: "SPORTS",
+    title: "Sports & Fitness",
+    groupId: "sports-fitness-outdoors",
+    productGroupIds: ["sports-fitness-outdoors"],
+    hero: {
+      eyebrow: "Move more. Shop local.",
+      title: "Sports & Fitness",
+      subtitle: "Gear up for your next activity.",
+      description: "Explore sports, exercise, yoga and outdoor essentials from local sellers.",
+    },
+    heroSources: [
+      { path: "sports-fitness/basketball.webp", alt: "Basketball" },
+      { path: "sports-fitness/badminton-set.webp", alt: "Badminton set" },
+      { path: "sports-fitness/yoga-mat.webp", alt: "Yoga mat" },
+    ],
+    sections: [],
+    viewAllLabel: "Explore All Sports & Fitness Products",
+  }),
 ];
 
 export const CATEGORY_LANDING_ROUTE_BY_NAV_LABEL = Object.fromEntries(
   CATEGORY_LANDING_PAGES.map((page) => [page.navLabel, page.route])
 );
+CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.HEALTHCARE = "/healthcare";

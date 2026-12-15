@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
+import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS } from "../healthcareCatalog";
+import PrescriptionRequestControl from "../PrescriptionRequestControl";
 
 const demoCatalog = [
   ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
@@ -19,6 +21,7 @@ const demoCatalog = [
   ["Automotive", [["Motorcycle helmet", 1799, 2499], ["Bike cover", 799, 1199], ["Car cleaning kit", 699, 999], ["Car phone holder", 399, 599]]],
   ["Jewellery & Accessories", [["Traditional earrings", 599, 899], ["Traditional bangles", 699, 999], ["Necklace set", 1499, 2199], ["Fashion bracelet", 399, 599]]],
   ["Local & Handmade Products", [["Handmade clay pot", 899, 1299], ["Handmade basket", 499, 749], ["Wooden crafts", 1299, 1799], ["Handloom products", 1599, 2299]]],
+  [HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS.map(({ name, price, originalPrice }) => [name, price, originalPrice])],
 ];
 
 function toSellerSlug(name) {
@@ -50,7 +53,10 @@ export function createDemoSellerProfiles(categories, businesses) {
 
 export function createDemoFeaturedProducts(categories, sellers) {
   return demoCatalog.flatMap(([category, items], categoryIndex) => {
-    const seller = sellers.find((business) => business.category === category);
+    const categoryRecord = categories.find((item) => item.name === category) || categories[categoryIndex];
+    const categoryName = categoryRecord?.name || category;
+    const seller = sellers.find((business) => business.category === categoryName) || sellers[categoryIndex];
+    if (!seller) return [];
     return items.map(([name, price, originalPrice], productIndex) => ({
       id: 101 + categoryIndex * 4 + productIndex,
       name,
@@ -58,12 +64,13 @@ export function createDemoFeaturedProducts(categories, sellers) {
       originalPrice,
       seller: seller.name,
       sellerSlug: seller.slug || toSellerSlug(seller.name),
-      category,
+      category: categoryName,
       image: `/images/products/${name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.jpg`,
       hoverImage: null,
       district: seller.district,
       pinCode: seller.pinCode,
       isDemoListing: true,
+      ...(categoryName === HEALTHCARE_CATEGORY_NAME ? { isHealthcareDemo: true } : {}),
     }));
   });
 }
@@ -129,6 +136,10 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
     || { verified: false };
   const hasAlternateImage = Boolean(product.hoverImage && !alternateImageFailed);
   const isOutOfStock = product.inStock === false || (Number.isFinite(product.stock) && product.stock <= 0);
+  const isPrescriptionMedicine = product.categoryId === HEALTHCARE_CATEGORY_ID && product.prescriptionRequired === true;
+  const prescriptionRequest = cartState?.prescriptionRequests.filter((entry) => entry.productId === product.id && entry.customerId === cartState?.user?.id).at(-1);
+  const prescriptionApproved = prescriptionRequest?.status === "Approved" && cartState?.user?.role === "customer";
+  const isPurchaseRestricted = product.isPurchaseRestricted === true;
 
   useEffect(() => () => window.clearTimeout(addTimer.current), []);
 
@@ -162,6 +173,7 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
   return (
     <article ref={cardRef} className="featured-product-card" tabIndex={0} role="link" aria-label={`View ${product.name}`} onClick={openProduct} onKeyDown={handleKeyDown}>
       <div className="featured-product-image">
+        {product.isHealthcareDemo && <span className="healthcare-demo-badge">DEMO</span>}
         <div className={`featured-product-media${hasAlternateImage ? " has-hover-image" : ""}`}>
           {product.image && !imageFailed ? (
             <>
@@ -190,10 +202,17 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
         <h3>{product.name}</h3>
         <ProductPrice product={product} />
         <SellerInfo product={product} sellerProfile={sellerProfile} />
-        {isOutOfStock && <span className="featured-stock-status">Out of stock</span>}
-        {isOutOfStock && !cartItem
-          ? <button type="button" className="featured-add-button" disabled>Out of stock</button>
-          : <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleAdd} className={`featured-add-button${added ? " is-added" : ""}`} sourceElement={cardRef.current?.querySelector(".featured-product-image-primary")} />}
+        {isPrescriptionMedicine && <span className="healthcare-rx-symbol" aria-label="Prescription required">Rx</span>}
+        {isPrescriptionMedicine && <span className="healthcare-rx-label">Prescription Required</span>}
+        {isPurchaseRestricted && <span className="featured-stock-status">Unavailable in demo</span>}
+        {isOutOfStock && !isPurchaseRestricted && <span className="featured-stock-status">Out of stock</span>}
+        {isPrescriptionMedicine && !prescriptionApproved
+          ? <PrescriptionRequestControl product={product} requests={cartState?.prescriptionRequests} user={cartState?.user} onSubmit={cartState?.onPrescriptionSubmit} onSimulateStatus={cartState?.onPrescriptionStatusChange} compact />
+          : product.isPurchaseRestricted
+            ? <button type="button" className="featured-add-button" disabled>Unavailable</button>
+          : isOutOfStock && !cartItem
+            ? <button type="button" className="featured-add-button" disabled>Out of stock</button>
+          : <>{isPrescriptionMedicine && <PrescriptionRequestControl product={product} requests={cartState?.prescriptionRequests} user={cartState?.user} onSubmit={cartState?.onPrescriptionSubmit} onSimulateStatus={cartState?.onPrescriptionStatusChange} compact />}<CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleAdd} maxQuantity={isPrescriptionMedicine ? prescriptionRequest?.approvedQuantity || 2 : undefined} className={`featured-add-button${added ? " is-added" : ""}`} sourceElement={cardRef.current?.querySelector(".featured-product-image-primary")} /></>}
       </div>
     </article>
   );

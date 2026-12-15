@@ -6,7 +6,41 @@ import {
   getProductTypesForSubcategory,
 } from "../categoryNavigation";
 
-export default function MegaMenu({ groups, products, heading, variant = "navigation", onClose, onPointerEnter, panelId }) {
+function renderWomensMenuItem(categoryGroup, parentSubcategory, item, key, onClose, parentSubcategoryId = parentSubcategory.id) {
+  const subcategoryId = item.subcategoryId || parentSubcategoryId;
+  const href = buildCategoryBrowseUrl(
+    categoryGroup.id,
+    subcategoryId,
+    item.productType || undefined
+  );
+  const hasChildren = item.children?.length > 0;
+
+  return (
+    <li className={hasChildren ? "has-children" : ""} key={key}>
+      <Link
+        className={`mega-menu-menu-link${hasChildren ? " is-parent" : ""}`}
+        to={href}
+        onClick={onClose}
+      >
+        {item.name}
+      </Link>
+      {hasChildren && (
+        <ul>
+          {item.children.map((child, index) => renderWomensMenuItem(
+            categoryGroup,
+            parentSubcategory,
+            child,
+            `${key}-${index}`,
+            onClose,
+            subcategoryId
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+export default function MegaMenu({ groups, products, heading, departmentHeading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, landingRoute, viewAllHref }) {
   const panelRef = useRef(null);
   const isDialog = variant === "category";
 
@@ -51,7 +85,6 @@ export default function MegaMenu({ groups, products, heading, variant = "navigat
     <div
       className={`mega-menu-overlay mega-menu-overlay--${variant}`}
       onClick={onClose}
-      onPointerEnter={onPointerEnter}
       role={isDialog ? undefined : "presentation"}
     >
       <section
@@ -62,49 +95,66 @@ export default function MegaMenu({ groups, products, heading, variant = "navigat
         aria-modal={isDialog ? "true" : undefined}
         role={isDialog ? "dialog" : "region"}
         onClick={(event) => event.stopPropagation()}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
       >
         <header className="mega-menu-header">
           <div className="mega-menu-header-copy">
-            <span className="eyebrow">{isDialog ? "Explore by category" : "Shop by category"}</span>
+            <span className="eyebrow">{departmentHeading || (isDialog ? "Explore by category" : "Shop by category")}</span>
             <h2 id="mega-menu-heading">{heading}</h2>
           </div>
+          {landingRoute && <Link className="mega-menu-landing-link" to={landingRoute} onClick={onClose}>Women's Collection</Link>}
           <button type="button" className="mega-menu-back" onClick={onClose}>
             <span aria-hidden="true">←</span> Categories
           </button>
           <button type="button" className="mega-menu-close" aria-label="Close category menu" onClick={onClose}>×</button>
         </header>
 
-        <div className="mega-menu-groups">
-          {groups.map((categoryGroup) => (
+        <div className={`mega-menu-groups${groups.every((group) => group.subcategories.every((item) => item.href)) ? " is-link-only" : ""}`}>
+          {groups.map((categoryGroup, groupIndex) => (
             <section
-              className={`mega-menu-group${groups.length === 1 ? " is-wide" : groups.length <= 3 ? " is-double" : ""}`}
+              className={`mega-menu-group${groups.length === 1 ? " is-wide" : groups.length <= 3 ? " is-double" : ""}${categoryGroup.id === "womens-fashion" ? " mega-menu-group--women" : ""}`}
               key={categoryGroup.id}
               aria-labelledby={`mega-group-${categoryGroup.id}`}
             >
               <div className="mega-menu-group-heading">
                 <h3 id={`mega-group-${categoryGroup.id}`}>{categoryGroup.name}</h3>
-                {categoryGroup.listingsEnabled && categoryGroup.categoryIds.length > 0 ? (
+                {viewAllHref && groupIndex === 0 ? (
+                  <Link to={viewAllHref} onClick={onClose}>View All Products</Link>
+                ) : !viewAllHref && categoryGroup.viewAllHref ? (
+                  <Link to={categoryGroup.viewAllHref} onClick={onClose}>{categoryGroup.viewAllLabel || "View All Products"}</Link>
+                ) : !viewAllHref && categoryGroup.listingsEnabled && categoryGroup.categoryIds.length > 0 && !categoryGroup.hideViewAll ? (
                   <Link to={buildCategoryBrowseUrl(categoryGroup.id)} onClick={onClose}>View All Products</Link>
-                ) : (
+                ) : !viewAllHref && !categoryGroup.hideViewAll ? (
                   <span className="mega-menu-disabled-label">Unavailable</span>
-                )}
+                ) : null}
               </div>
               {!categoryGroup.listingsEnabled ? (
                 <p className="mega-menu-disabled-note">{categoryGroup.disabledReason}</p>
               ) : (
                 <div className="mega-menu-subcategories">
-                  {categoryGroup.subcategories.map((subcategoryItem) => {
-                    const productTypes = getProductTypesForSubcategory(subcategoryItem, products, 6);
+                  {categoryGroup.subcategories.filter((subcategoryItem) => !subcategoryItem.menuHidden).map((subcategoryItem) => {
+                    const productTypes = subcategoryItem.href ? [] : getProductTypesForSubcategory(subcategoryItem, products, 6);
                     return (
                       <section className="mega-menu-subcategory" key={`${categoryGroup.id}-${subcategoryItem.id}`}>
                         <Link
                           className="mega-menu-subcategory-heading"
-                          to={buildCategoryBrowseUrl(categoryGroup.id, subcategoryItem.id)}
+                          to={subcategoryItem.href || buildCategoryBrowseUrl(categoryGroup.id, subcategoryItem.id)}
                           onClick={onClose}
                         >
                           {subcategoryItem.name}
                         </Link>
-                        {productTypes.length > 0 ? (
+                        {subcategoryItem.menuItems ? (
+                          <ul className="mega-menu-menu-items">
+                            {subcategoryItem.menuItems.map((item, index) => renderWomensMenuItem(
+                              categoryGroup,
+                              subcategoryItem,
+                              item,
+                              `${subcategoryItem.id}-${index}`,
+                              onClose
+                            ))}
+                          </ul>
+                        ) : productTypes.length > 0 ? (
                           <ul>
                             {productTypes.map((productType) => (
                               <li key={productType}>
@@ -117,9 +167,9 @@ export default function MegaMenu({ groups, products, heading, variant = "navigat
                               </li>
                             ))}
                           </ul>
-                        ) : (
+                        ) : !subcategoryItem.href ? (
                           <span className="mega-menu-no-products">No listings yet</span>
-                        )}
+                        ) : null}
                       </section>
                     );
                   })}
