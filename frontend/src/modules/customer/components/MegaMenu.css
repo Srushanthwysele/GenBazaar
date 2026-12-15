@@ -94,6 +94,8 @@
   align-items: stretch;
 }
 
+.mega-menu-groups.is-uniform > .mega-menu-group { background: #fff; }
+
 .mega-menu-group {
   min-width: 0;
   padding: 22px 20px 26px;
@@ -105,6 +107,9 @@
 .mega-menu-group:nth-child(even) {
   background: #fbfaf6;
 }
+
+.mega-menu-groups.is-uniform > .mega-menu-group,
+.mega-menu-groups.is-uniform > .mega-menu-group:nth-child(even) { background: #fff; }
 
 .mega-menu-group.is-double {
   grid-column: span 2;
@@ -311,6 +316,7 @@
   .mega-menu-groups {
     display: block;
   }
+
 
   .mega-menu-group,
   .mega-menu-group.is-double,

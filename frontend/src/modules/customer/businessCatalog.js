@@ -1,4 +1,5 @@
 import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 
 const definitions = [
   ["mobiles", "Mobiles & Accessories", "Sri Sai Mobiles", ["Smart Mobile Hub", "Balaji Mobile World"], "mobiles", "Mobile phones, accessories and everyday connectivity essentials."],
@@ -17,6 +18,7 @@ const definitions = [
   ["automotive", "Automotive", "Surya Auto Accessories", ["DriveWell Auto Accessories"], "automotive", "Vehicle accessories and useful motoring essentials."],
   ["jewellery-accessories", "Jewellery & Accessories", "Kanaka Durga Jewellers", ["Kanaka Jewellery Studio"], "jewellery-accessories", "Traditional jewellery and accessories inspired by local craftsmanship."],
   ["local-handmade-products", "Local & Handmade", "Sri Venkateswara Handicrafts", ["Coastal Handloom and Crafts"], "local-handmade-products", "Handmade crafts, pottery and home accents from independent makers."],
+  ["medicines-healthcare", "Medicines & Healthcare", "Demo Local Pharmacy", ["Demo Wellness Supply Store"], "medicines-healthcare", "Fictional demo storefront for sample healthcare accessories and wellness products."],
 ];
 
 export const HYDERABAD_LOCALITIES = [
@@ -48,6 +50,7 @@ const categoryLocalities = {
   automotive: ["Ranigunj", "Uppal", "LB Nagar", "Kukatpally", "Malkajgiri", "Kompally", "ECIL", "Miyapur", "Secunderabad", "Manikonda"],
   "jewellery-accessories": ["Charminar", "Laad Bazaar", "Somajiguda", "General Bazaar", "Koti", "Jubilee Hills", "Banjara Hills", "Abids", "Secunderabad", "Ameerpet"],
   "local-handmade-products": ["Madhapur", "Shilparamam", "Charminar", "Jubilee Hills", "Laad Bazaar", "Banjara Hills", "Somajiguda", "Koti", "Abids", "Mehdipatnam"],
+  "medicines-healthcare": ["Ameerpet", "Kukatpally", "Madhapur"],
 };
 
 export const FEATURED_SELLER_DETAILS = [
@@ -67,6 +70,7 @@ export const FEATURED_SELLER_DETAILS = [
   { categoryId: "automotive", name: "Raju Auto Spares", ownerName: "Raju", image: "/images/featured-sellers/automotive.jpg" },
   { categoryId: "jewellery-accessories", name: "Lakshmi Jewellers", ownerName: "Venkatesh", image: "/images/featured-sellers/jewellery-accessories.jpg" },
   { categoryId: "local-handmade-products", name: "Telugu Handicrafts", ownerName: "Madhavi", image: "/images/featured-sellers/local-handmade-products.jpg" },
+  { categoryId: "medicines-healthcare", name: "Demo Local Pharmacy", ownerName: "Sample storefront", image: HEALTHCARE_SUBCATEGORIES[3].image },
 ];
 
 const legacyBusinessRouteNames = {
@@ -86,6 +90,7 @@ const legacyBusinessRouteNames = {
   automotive: ["Ranigunj Auto House", "Uppal Motor Accessories", "LB Nagar Drive Care", "Kukatpally Auto Style", "Malkajgiri Motor Mart", "Kompally Road Ready", "ECIL Auto Essentials", "Miyapur Car & Bike Care"],
   "jewellery-accessories": ["Charminar Ornament House", "Laad Bazaar Pearl Studio", "Somajiguda Jewel Gallery", "General Bazaar Accessories", "Koti Heritage Jewels", "Jubilee Hills Adorn", "Banjara Trinket House", "Abids Gem & Style"],
   "local-handmade-products": ["Shilparamam Artisan House", "Madhapur Makers Market", "Charminar Craft Collective", "Jubilee Handmade Studio", "Laad Bazaar Craft House", "Banjara Loom & Clay", "Somajiguda Artisan Gallery", "Koti Handmade Finds"],
+  "medicines-healthcare": ["Ameerpet Sample Pharmacy"],
 };
 
 const businessNames = {
@@ -105,6 +110,7 @@ const businessNames = {
   automotive: ["Raju Auto Spares", "Ganesh Motors", "Srinivas Auto Parts", "Balaji Auto Spares", "Krishna Motors", "Sai Bike Accessories", "Ravi Auto Parts", "Venkateswara Auto Stores", "Ramu Auto Spares", "Vasavi Motor Stores"],
   "jewellery-accessories": ["Lakshmi Jewellers", "Padmavathi Jewellers", "Sri Ram Gold", "Balaji Jewellers", "Krishna Jewellers", "Vasavi Jewellery", "Ganesh Jewellers", "Anjali Bangles", "Srinivasa Jewellers", "Ramu Bangles"],
   "local-handmade-products": ["Telugu Handicrafts", "Padma Handlooms", "Sri Kala Crafts", "Lakshmi Handlooms", "Andhra Crafts", "Ammamma Creations", "Sai Handicrafts", "Vasavi Handloom House", "Srinivasa Crafts", "Ravi Handlooms"],
+  "medicines-healthcare": ["Demo Local Pharmacy", "Demo Wellness Supply Store", "Demo Care Essentials"],
 };
 
 export function getHyderabadLocality(name) {
@@ -132,6 +138,7 @@ const subcategories = {
   automotive: ["Riding gear", "Bike accessories", "Car care", "Car accessories"],
   "jewellery-accessories": ["Earrings", "Bangles", "Necklaces", "Bracelets"],
   "local-handmade-products": ["Pottery", "Baskets", "Woodcraft", "Handloom"],
+  "medicines-healthcare": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
 };
 
 const reviewNames = ["Ananya R.", "Kiran M.", "Sowmya P."];
@@ -152,7 +159,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const isDemoSeller = businessIndex > 0;
   const id = `${categoryId}-store-${businessIndex + 1}`;
   const imageExtension = imageId === "grocery-essentials" ? "png" : "jpg";
-  const image = `/images/business-categories/${imageId}.${imageExtension}`;
+  const image = categoryId === "medicines-healthcare" ? "/images/business-categories/market-fallback.jpg" : `/images/business-categories/${imageId}.${imageExtension}`;
   const slug = toSlug(name);
   const legacySlug = toSlug(legacyRouteName);
   const emailSlug = slug.replace(/-/g, "");
@@ -160,7 +167,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const ownerName = featuredSeller?.ownerName || (businessIndex === 0
     ? ["Sai Kumar", "Krishna Rao", "Raghava Reddy", "Bhanu Priya", "Chinni Devi", "Anu Lakshmi", "Annapurna Rao", "Siri Kumari", "Lakshmi Devi", "Padmavathi", "Arjun Kumar", "Vani Kumari", "Bala Krishna", "Surya Prakash", "Kanaka Durga", "Srinivas Rao"][categoryIndex]
     : ["Ravi Teja", "Madhavi Rao", "Srinivas Naidu"][categoryIndex % 3]);
-  const isVerified = isDemoSeller && categoryIndex % 4 === 0;
+  const isVerified = categoryId !== "medicines-healthcare" && isDemoSeller && categoryIndex % 4 === 0;
 
   return {
     id,
@@ -253,7 +260,10 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
       return exactName ? ANNAPURNA_STEEL_HOUSE_PRICES[exactName] : product.price;
     };
     const enrichExisting = (product, index, imagePending = false) => {
-      const stock = Number.isFinite(product.stock) ? product.stock : index === 2 ? 0 : 6 + index * 3;
+      const healthcareProduct = business.categoryId === "medicines-healthcare"
+        ? HEALTHCARE_DEMO_PRODUCTS.find((item) => item.name === product.name)
+        : null;
+      const stock = Number.isFinite(product.stock) ? product.stock : healthcareProduct?.prescriptionRequired ? healthcareProduct.stock : index === 2 ? 0 : 6 + index * 3;
       const defaults = createDemoProductDetails(business.categoryId, product.name, index, businessIndex, business);
       const catalogImage = getKitchenProductImagePath(business.categoryId, product.name)
         || getMobileProductImagePath(business.categoryId, product.name)
@@ -269,12 +279,13 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         || getToysGamesProductImagePath(business.categoryId, product.name)
         || getAutomotiveProductImagePath(business.categoryId, product.name)
         || getJewelleryAccessoriesProductImagePath(business.categoryId, product.name)
-        || getLocalHandmadeProductImagePath(business.categoryId, product.name);
+        || getLocalHandmadeProductImagePath(business.categoryId, product.name)
+        || getHealthcareProductImagePath(business.categoryId, product.name);
       addKnownName(product.name);
       return {
         ...product,
-        price: kitchenPrice(product),
-        originalPrice: product.originalPrice || Math.ceil(product.price * 1.2),
+        price: healthcareProduct?.price ?? kitchenPrice(product),
+        originalPrice: healthcareProduct?.originalPrice || product.originalPrice || Math.ceil(product.price * 1.2),
         seller: business.name,
         sellerId: business.id,
         businessId: business.id,
@@ -286,7 +297,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
           ? getDemoProductImagePath(business.categoryId, business.id, product.name)
           : product.photoPath || null,
         description: product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`,
-        subcategory: business.specializations[index % business.specializations.length],
+        subcategory: healthcareProduct?.subcategory || product.subcategory || business.specializations[index % business.specializations.length],
         stock,
         inStock: product.inStock ?? stock > 0,
         availability: stock > 0 ? "in_stock" : "out_of_stock",
@@ -306,18 +317,30 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         productUrl: `/product/${product.id}`,
         imagePending: imagePending && !catalogImage,
         isDemoListing: true,
+        ...(business.categoryId === "medicines-healthcare" ? {
+          isHealthcareDemo: true,
+          isMedicine: healthcareProduct?.subcategory === "Medicines" || healthcareProduct?.prescriptionRequired === true,
+          prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
+          classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
+          manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",
+          saleRestrictions: healthcareProduct?.saleRestrictions || ["Demo sample only", "Pharmacy unverified"],
+          sellerVerificationStatus: "unverified_demo",
+          demoOnly: true,
+        } : {}),
       };
     };
 
+    const isDemoRxProduct = (product) => business.categoryId === "medicines-healthcare" && product.name === "Demo-Rx Medicine";
     const existing = existingProducts
-      .filter((product) => product.seller === business.name)
+      .filter((product) => product.seller === business.name && (!isDemoRxProduct(product) || business.name === "Demo Local Pharmacy"))
       .map((product, index) => enrichExisting(product, index, true));
     const featured = demoProducts
-      .filter((product) => product.seller === business.name)
+      .filter((product) => product.seller === business.name && (!isDemoRxProduct(product) || business.name === "Demo Local Pharmacy"))
       .map((product, index) => enrichExisting(product, index));
     const establishedProducts = [...existing, ...featured];
     const legacyTemplates = demoProducts
       .filter((product) => product.category === business.category)
+      .filter((product) => !isDemoRxProduct(product) || business.name === "Demo Local Pharmacy")
       .slice(0, Math.max(0, 4 - establishedProducts.length));
     const legacyGenerated = legacyTemplates.map((template, index) => {
       const product = {
@@ -340,6 +363,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
     for (let catalogIndex = 0; catalogIndex < rotatedProducts.length && currentCount + generated.length < 20; catalogIndex += 1) {
       const name = rotatedProducts[catalogIndex];
       if (seenNames.has(seenName(name))) continue;
+      if (business.categoryId === "medicines-healthcare" && name === "Demo-Rx Medicine" && business.name !== "Demo Local Pharmacy") continue;
 
       const product = createDemoProductDetails(
         business.categoryId,
