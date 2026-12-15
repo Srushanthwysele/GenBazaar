@@ -52,7 +52,9 @@
   margin: 0;
   color: var(--deep-olive);
   font-size: 22px;
+  font-weight: 700;
   line-height: 1.2;
+  letter-spacing: normal;
 }
 
 .mega-menu-close,
@@ -82,6 +84,15 @@
   font-weight: 700;
 }
 
+.mega-menu-landing-link {
+  margin-left: auto;
+  color: var(--olive);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .mega-menu-close:hover,
 .mega-menu-back:hover {
   border-color: var(--olive);
@@ -91,23 +102,13 @@
 .mega-menu-groups {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
+  align-items: start;
 }
 
 .mega-menu-group {
   min-width: 0;
   padding: 22px 20px 26px;
-  border-right: 1px solid #e8e5db;
-  border-bottom: 1px solid #e8e5db;
   background: #fff;
-}
-
-.mega-menu-group:nth-child(even) {
-  background: #fbfaf6;
-}
-
-.mega-menu-group.is-double {
-  grid-column: span 2;
 }
 
 .mega-menu-group.is-wide {
@@ -126,7 +127,9 @@
   margin: 0;
   color: var(--deep-olive);
   font-size: 16px;
+  font-weight: 700;
   line-height: 1.3;
+  letter-spacing: normal;
 }
 
 .mega-menu-group-heading > a {
@@ -152,10 +155,6 @@
   gap: 18px 20px;
 }
 
-.mega-menu-group.is-double .mega-menu-subcategories {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .mega-menu-group.is-wide .mega-menu-subcategories {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -171,6 +170,30 @@
   font-size: 13px;
   font-weight: 700;
   line-height: 1.35;
+  letter-spacing: normal;
+}
+
+.mega-menu-groups.is-link-only {
+  row-gap: 0;
+}
+
+.mega-menu-groups.is-link-only .mega-menu-subcategories {
+  gap: 5px;
+}
+
+.mega-menu-groups.is-link-only .mega-menu-subcategory-heading {
+  max-width: 100%;
+  margin-bottom: 0;
+  color: #555b50;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mega-menu-groups.is-link-only .mega-menu-subcategory-heading:hover {
+  color: var(--deep-olive);
+  text-underline-offset: 2px;
 }
 
 .mega-menu-subcategory-heading:hover {
@@ -179,7 +202,7 @@
   text-underline-offset: 3px;
 }
 
-.mega-menu-subcategory ul {
+.mega-menu-subcategory > ul {
   display: grid;
   gap: 5px;
   margin: 0;
@@ -192,11 +215,65 @@
   max-width: 100%;
   color: #555b50;
   font-size: 12px;
+  font-weight: 400;
   line-height: 1.45;
+  letter-spacing: normal;
   overflow-wrap: anywhere;
 }
 
 .mega-menu-subcategory li a:hover {
+  color: var(--deep-olive);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mega-menu-group--women .mega-menu-subcategories {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 24px;
+}
+
+.mega-menu-group--women .mega-menu-subcategory {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eeece4;
+}
+
+.mega-menu-group--women .mega-menu-subcategory-heading {
+  color: var(--deep-olive);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.mega-menu-menu-items,
+.mega-menu-menu-items ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mega-menu-menu-items ul {
+  gap: 4px;
+  margin: 5px 0 3px 7px;
+  padding-left: 9px;
+  border-left: 1px solid #e8e5db;
+}
+
+.mega-menu-menu-link {
+  display: inline-block;
+  max-width: 100%;
+  color: #555b50;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mega-menu-menu-link.is-parent {
+  color: var(--olive);
+  font-weight: 700;
+}
+
+.mega-menu-menu-link:hover {
   color: var(--deep-olive);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -247,20 +324,11 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@media (min-width: 1280px) {
-  .mega-menu-groups {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 900px) and (min-width: 701px) {
-  .mega-menu-groups {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .mega-menu-group.is-wide .mega-menu-subcategories {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
 }
 
 @media (max-width: 700px) {
@@ -295,6 +363,10 @@
     font-size: 9px;
   }
 
+  .mega-menu-landing-link {
+    font-size: 11px;
+  }
+
   .mega-menu-back {
     display: inline-flex;
     min-height: 38px;
@@ -312,11 +384,10 @@
     display: block;
   }
 
+
   .mega-menu-group,
-  .mega-menu-group.is-double,
   .mega-menu-group.is-wide {
     padding: 17px 16px 19px;
-    border-right: 0;
   }
 
   .mega-menu-group-heading h3 {
@@ -324,7 +395,6 @@
   }
 
   .mega-menu-subcategories,
-  .mega-menu-group.is-double .mega-menu-subcategories,
   .mega-menu-group.is-wide .mega-menu-subcategories {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 15px 14px;

@@ -6,7 +6,7 @@ import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
 import { clearDemoSession, registerDemoUser, signInDemoUser } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
-import { PRODUCT_TYPES, SELLER_TYPES, normalizeSellerType } from "../seller/verificationConfig";
+import { HEALTH_TYPES, PRODUCT_TYPES, SELLER_TYPES, getLicenceExpiryStatus, normalizeSellerType } from "../seller/verificationConfig";
 
 const TITLES = {
   overview: "Marketplace overview",
@@ -15,6 +15,7 @@ const TITLES = {
   verification: "Seller verification",
   products: "Product moderation",
   categories: "Category management",
+  healthcare: "Healthcare & prescription demo",
   orders: "Order management",
   complaints: "Complaint management",
   reviews: "Review moderation",
@@ -372,11 +373,15 @@ function Verification({ actor, run }) {
   const [reasonByDocument, setReasonByDocument] = useState({});
   const [extraDocument, setExtraDocument] = useState("");
   const [extraReason, setExtraReason] = useState("");
+  const [healthChecks, setHealthChecks] = useState({ licence: false, match: false, pharmacist: false });
+  const [healthReason, setHealthReason] = useState("");
   useEffect(() => {
     if (requestedSellerId) setSellerId(requestedSellerId);
     else if (!sellerId && sellers[0]) setSellerId(sellers[0].id);
   }, [requestedSellerId, sellerId, sellers.length]);
   const seller = sellers.find((item) => item.id === sellerId);
+  const licenceStatus = getLicenceExpiryStatus(seller?.healthFields?.licenceValidityDate);
+  const isHealthcare = seller?.selectedProductTypes?.includes("healthcare");
   const statusLabels = {
     not_uploaded: "Not Uploaded",
     pending: "Pending",
@@ -398,9 +403,25 @@ function Verification({ actor, run }) {
           <div><span>Seller type</span><b>{SELLER_TYPES[normalizeSellerType(seller.sellerType)]?.label || seller.type}</b></div>
           <div><span>GST registration</span><b>{seller.conditionalIds.includes("gst_registered") ? "Registered" : seller.conditionalIds.includes("gst_enrolment") ? `Enrolment route · ${seller.gstEligibilityStatus}` : "Not registered / not declared"}</b></div>
           <div><span>Product categories</span><b>{seller.selectedProductTypes.map((id) => PRODUCT_TYPES[id]?.label || id).join(", ")}</b></div>
+          {isHealthcare && <div><span>Health product types</span><b>{(seller.selectedHealthTypes || []).map((id) => HEALTH_TYPES[id]?.label || id).join(", ") || "None selected"}</b></div>}
+          {isHealthcare && seller.healthFields?.licenceValidityDate && <div><span>Drug licence validity</span><b>{seller.healthFields.licenceValidityDate} · {licenceStatus === "expired" ? "Expired" : licenceStatus === "expiring_soon" ? "Expires soon" : "Valid"}</b></div>}
           <div><span>Submitted</span><b>{seller.submittedAt ? new Date(seller.submittedAt).toLocaleString() : "—"}</b></div>
         </div>
         <p className="admin-help">Mock metadata only: file names are recorded, but files are not uploaded, stored, previewable or accessible. No seller notification service is connected.</p>
+        {isHealthcare && <section className="admin-document">
+          <h3>Healthcare seller details · demo review</h3>
+          <p><b>Licence status:</b> {licenceStatus === "expired" ? "Expired" : licenceStatus === "expiring_soon" ? "Expires soon" : licenceStatus === "valid" ? "Valid" : "Not provided"}</p>
+          <dl>{Object.entries(seller.healthFields || {}).map(([key, value]) => <div key={key}><dt>{key.replace(/[A-Z]/g, (letter) => ` ${letter}`).replace(/^./, (letter) => letter.toUpperCase())}</dt><dd>{value || "Not provided"}</dd></div>)}</dl>
+          <fieldset className="admin-health-checklist"><legend>Confirm before approval</legend>
+            {[["licence", "Licence is valid and not expired"], ["match", "Name and address on the licence match the shop, bank proof and address proof"], ["pharmacist", "Pharmacist name and registration number match the certificate"]].map(([id, label]) => <label key={id}><input type="checkbox" checked={healthChecks[id]} onChange={(event) => setHealthChecks((old) => ({ ...old, [id]: event.target.checked }))} />{label}</label>)}
+          </fieldset>
+          <label className="admin-field">Reason for rejection or requested changes<textarea value={healthReason} onChange={(event) => setHealthReason(event.target.value)} /></label>
+          <div className="admin-actions">
+            <Button disabled={!Object.values(healthChecks).every(Boolean) || licenceStatus === "expired" || seller.documents.some((doc) => doc.required && doc.status !== "approved")} onClick={() => { if (window.confirm("Approve this healthcare verification in the demo? This is not a genuine regulatory verification.")) run(() => adminService.reviewHealthcareVerification(seller.id, "approved", "", healthChecks, actor)); }}>Approve healthcare</Button>
+            <Button variant="secondary" disabled={!healthReason.trim()} onClick={() => { if (window.confirm("Request changes for this healthcare verification?")) run(() => adminService.reviewHealthcareVerification(seller.id, "changes_requested", healthReason, healthChecks, actor)); }}>Request changes</Button>
+            <Button variant="danger" disabled={!healthReason.trim()} onClick={() => { if (window.confirm("Reject this healthcare verification?")) run(() => adminService.reviewHealthcareVerification(seller.id, "rejected", healthReason, healthChecks, actor)); }}>Reject</Button>
+          </div>
+        </section>}
         {seller.conditionalIds.includes("gst_enrolment") && <section className="admin-document">
           <h3>Unregistered seller enrolment eligibility</h3>
           <p>Current status: <Status value={seller.gstEligibilityStatus || "pending"} /></p>
@@ -442,7 +463,7 @@ function ProductModeration({ actor, run }) {
       { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
       { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` },
       { label: "Status", render: (row) => <Status value={row.status} /> },
-      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => adminService.moderateProduct(row.id, "approved", "", actor))}>Approve</Button><Button variant="danger" onClick={() => run(() => adminService.moderateProduct(row.id, "rejected", reasons[row.id] || "", actor))}>Reject</Button></div> },
+      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting or restricting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => adminService.moderateProduct(row.id, "approved", "", actor))}>Approve</Button><Button variant="danger" onClick={() => run(() => adminService.moderateProduct(row.id, "rejected", reasons[row.id] || "", actor))}>Reject</Button><Button variant="secondary" title="Possible narcotic, psychotropic or prescription-restricted drug; seller must provide proof of lawful listing." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible narcotic, psychotropic or prescription-restricted drug; seller must provide proof of lawful listing.", actor))}>Mark Restricted</Button></div> },
     ]} rows={products} />
   </section>;
 }
@@ -614,7 +635,7 @@ export function AdminInviteAcceptance({ onAuthenticated }) {
   </section></main>;
 }
 
-export default function AdminPortal({ user, onSignOut }) {
+export default function AdminPortal({ user, onSignOut, prescriptionRequests = [], onPrescriptionStatusChange }) {
   const location = useLocation();
   const section = location.pathname.split("/")[2] || "overview";
   const [revision, setRevision] = useState(0);
@@ -639,6 +660,7 @@ export default function AdminPortal({ user, onSignOut }) {
     verification: <Verification actor={user} run={run} />,
     products: <ProductModeration actor={user} run={run} />,
     categories: <CategoryManagement actor={user} run={run} />,
+    healthcare: <HealthcareDemoManagement requests={prescriptionRequests} onStatusChange={onPrescriptionStatusChange} />,
     orders: <Orders actor={user} />,
     complaints: <Complaints actor={user} run={run} />,
     reviews: <Reviews actor={user} run={run} />,
@@ -655,4 +677,9 @@ export default function AdminPortal({ user, onSignOut }) {
       {content}
     </section>
   </main>;
+}
+
+function HealthcareDemoManagement({ requests, onStatusChange }) {
+  const statuses = ["Pending Verification", "Under Review", "Approved", "Rejected", "Resubmission Required"];
+  return <div className="admin-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Simulated workflow</h2><p>All pharmacies are unverified demo storefronts. License checks, document review and prescription decisions are not performed. Status changes below are for UI testing only and never authorize a sale.</p><p>Real prescription files and patient information are not collected or stored.</p></section><section className="panel"><h2>Pharmacy verification</h2><p>Demo Local Pharmacy · Unverified · License not submitted in this demo</p><p>Demo Wellness Supply Store · Unverified · License not submitted in this demo</p><p>Unverified pharmacies and their medicine listings remain unavailable for real purchase.</p></section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? <div className="prescription-request-list">{requests.map((item) => <article className="prescription-request-card" key={item.id}><div><b>{item.reference}</b><p>{item.productName} · Customer session {item.customerId}</p><span className="prescription-status">{item.status}</span><p>Fictional preview · no real document</p></div><label>Simulate status<select value={item.status} onChange={(event) => onStatusChange?.(item.id, event.target.value)} aria-label={`Simulate status for ${item.reference}`}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div> : <p>No mock requests submitted.</p>}</section></div>;
 }
