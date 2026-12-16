@@ -2435,20 +2435,22 @@ button { cursor: pointer; }
   .workspace-sidebar .brand-golden.workspace-brand .brand-name { font-size: 13px; }
 }
 /* Formal shirt listing filters */
-.formal-shirt-listing .shop-layout, .saree-listing .shop-layout { grid-template-columns: minmax(280px, 310px) minmax(0, 1fr); gap: clamp(22px, 3vw, 38px); }
-.formal-shirt-listing .shop-results, .saree-listing .shop-results { min-width: 0; }
-.formal-shirt-listing .shop-results-heading, .saree-listing .shop-results-heading { align-items: center; }
-.formal-shirt-listing .shop-results-heading h1, .formal-shirt-listing .shop-results-heading h2, .saree-listing .shop-results-heading h1, .saree-listing .shop-results-heading h2 { margin: 5px 0 0; font-size: clamp(25px, 2.4vw, 34px); letter-spacing: -.8px; }
-.formal-shirt-listing .shop-results-heading .sort-bar select, .saree-listing .shop-results-heading .sort-bar select { min-width: 164px; }
+.formal-shirt-listing .shop-layout, .men-fashion-listing .shop-layout, .saree-listing .shop-layout { grid-template-columns: minmax(280px, 310px) minmax(0, 1fr); gap: clamp(22px, 3vw, 38px); }
+.formal-shirt-listing .shop-results, .men-fashion-listing .shop-results, .saree-listing .shop-results { min-width: 0; }
+.formal-shirt-listing .shop-results-heading, .men-fashion-listing .shop-results-heading, .saree-listing .shop-results-heading { align-items: center; }
+.formal-shirt-listing .shop-results-heading h1, .formal-shirt-listing .shop-results-heading h2, .men-fashion-listing .shop-results-heading h1, .men-fashion-listing .shop-results-heading h2, .saree-listing .shop-results-heading h1, .saree-listing .shop-results-heading h2 { margin: 5px 0 0; font-size: clamp(25px, 2.4vw, 34px); letter-spacing: -.8px; }
+.formal-shirt-listing .shop-results-heading .sort-bar select, .men-fashion-listing .shop-results-heading .sort-bar select, .saree-listing .shop-results-heading .sort-bar select { min-width: 164px; }
 .shop-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; color: var(--muted); font-size: 12px; }
 .shop-breadcrumb > span { display: inline-flex; align-items: center; gap: 8px; }
 .shop-breadcrumb a[aria-current="page"] { color: var(--deep-olive); font-weight: 700; }
 .shop-breadcrumb a:hover { color: var(--olive); text-decoration: underline; }
 .formal-shirt-filters { position: sticky; top: 98px; display: block; min-width: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
-.formal-filter-panel { overflow: hidden; border: 1px solid #dfe3d6; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(38,51,33,.06); }
-.formal-filter-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 14px; border-bottom: 1px solid #e8ebe3; }
+.formal-filter-panel { display: flex; max-height: calc(100vh - 118px); flex-direction: column; overflow: hidden; border: 1px solid #dfe3d6; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(38,51,33,.06); }
+.formal-filter-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 18px 18px 14px; border-bottom: 1px solid #e8ebe3; }
 .formal-filter-header h2 { margin: 0; color: var(--deep-olive); font-size: 18px; }
 .formal-filter-header-actions { display: flex; align-items: center; gap: 12px; }
+.filter-section-summary-actions { display: inline-flex; align-items: center; gap: 8px; }
+.filter-section-count { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding: 0 4px; border-radius: 999px; background: #eef1e8; color: var(--deep-olive); font-size: 10px; font-weight: 800; letter-spacing: 0; }
 .formal-filter-clear, .clear-all-filters { padding: 4px 0; border: 0; background: transparent; color: var(--olive); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .formal-filter-clear:hover, .clear-all-filters:hover { color: var(--deep-olive); text-decoration: underline; }
 .formal-filter-close { display: none; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: var(--ink); font-size: 22px; line-height: 1; }
@@ -2458,6 +2460,7 @@ button { cursor: pointer; }
 .filter-section-chevron { color: #777d70; font-size: 18px; font-weight: 400; transition: transform .18s ease; }
 .product-filter-section[open] > summary .filter-section-chevron { transform: rotate(180deg); }
 .filter-section-content { padding: 0 18px 15px; }
+.formal-filter-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .category-hierarchy-links { display: grid; padding: 0 10px 12px; }
 .category-hierarchy-links button { display: flex; min-height: 31px; align-items: center; gap: 8px; border: 0; background: transparent; color: #555b50; font-size: 13px; text-align: left; }
 .category-hierarchy-links button:hover { color: var(--olive); }
@@ -2479,7 +2482,11 @@ button { cursor: pointer; }
 .price-filter-content { display: grid; gap: 15px; }
 .price-selectors { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: end; gap: 8px; color: var(--muted); font-size: 11px; }
 .price-selectors label { display: grid; gap: 5px; }
-.price-selectors select { min-width: 0; width: 100%; height: 36px; padding: 0 8px; border: 1px solid #dfe3d6; border-radius: 7px; background: white; color: var(--ink); font-size: 11px; }
+.price-selectors select, .price-selectors input { min-width: 0; width: 100%; height: 36px; padding: 0 8px; border: 1px solid #dfe3d6; border-radius: 7px; background: white; color: var(--ink); font-size: 11px; }
+.price-custom-controls { display: grid; gap: 9px; }
+.price-custom-controls .price-selectors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.price-apply-button { min-height: 34px; border: 1px solid #dfe3d6; border-radius: 7px; background: #f5f6f1; color: var(--deep-olive); font-size: 11px; font-weight: 700; }
+.price-apply-button:disabled { color: #989b94; cursor: not-allowed; }
 .price-range-controls { display: grid; gap: 3px; }
 .price-range-controls input { display: block; width: 100%; height: 16px; accent-color: var(--olive); }
 .price-range-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
@@ -2495,11 +2502,11 @@ button { cursor: pointer; }
 .applied-filter-chip:hover { border-color: var(--olive); background: #e9eddf; }
 
 @media (max-width: 900px) {
-  .formal-shirt-listing .shop-layout, .saree-listing .shop-layout { grid-template-columns: minmax(0,1fr); }
+  .formal-shirt-listing .shop-layout, .men-fashion-listing .shop-layout, .saree-listing .shop-layout { grid-template-columns: minmax(0,1fr); }
   .formal-shirt-filters { position: static; }
   .formal-filters-mobile-trigger { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: space-between; padding: 0 15px; border: 1px solid #dfe3d6; border-radius: 10px; background: #fff; color: var(--deep-olive); font-size: 14px; font-weight: 700; }
   .formal-filter-panel { display: none; }
-  .formal-shirt-filters.is-open .formal-filter-panel { position: fixed; z-index: 81; inset: 0 0 0 auto; display: flex; width: min(420px, 94vw); max-height: 100dvh; flex-direction: column; overflow: auto; border: 0; border-radius: 0; box-shadow: -12px 0 36px rgba(28,38,26,.18); }
+  .formal-shirt-filters.is-open .formal-filter-panel { position: fixed; z-index: 81; inset: 0 0 0 auto; display: flex; width: min(420px, 94vw); max-height: 100dvh; flex-direction: column; overflow: hidden; border: 0; border-radius: 0; box-shadow: -12px 0 36px rgba(28,38,26,.18); }
   .formal-filters-backdrop { position: fixed; z-index: 80; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgba(26,32,24,.46); }
   .formal-filter-header { position: sticky; z-index: 2; top: 0; flex: 0 0 auto; background: #fff; }
   .formal-filter-close { display: block; }
@@ -2510,10 +2517,10 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 560px) {
-  .formal-shirt-listing, .saree-listing { padding-top: 28px; }
-  .formal-shirt-listing .shop-results-heading, .saree-listing .shop-results-heading { align-items: flex-start; }
-  .formal-shirt-listing .shop-results-heading > label, .saree-listing .shop-results-heading > label { width: 100%; justify-content: space-between; }
-  .formal-shirt-listing .shop-results-heading .sort-bar select, .saree-listing .shop-results-heading .sort-bar select { min-width: 58%; }
+  .formal-shirt-listing, .men-fashion-listing, .saree-listing { padding-top: 28px; }
+  .formal-shirt-listing .shop-results-heading, .men-fashion-listing .shop-results-heading, .saree-listing .shop-results-heading { align-items: flex-start; }
+  .formal-shirt-listing .shop-results-heading > label, .men-fashion-listing .shop-results-heading > label, .saree-listing .shop-results-heading > label { width: 100%; justify-content: space-between; }
+  .formal-shirt-listing .shop-results-heading .sort-bar select, .men-fashion-listing .shop-results-heading .sort-bar select, .saree-listing .shop-results-heading .sort-bar select { min-width: 58%; }
   .shop-breadcrumb { gap: 6px; margin-bottom: 14px; font-size: 10px; }
   .shop-breadcrumb > span { gap: 6px; }
   .applied-filter-bar { flex-direction: column; }
