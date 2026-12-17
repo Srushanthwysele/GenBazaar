@@ -1,18 +1,91 @@
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { PrismaService } from '../database/prisma.service';
 import { ProductsService } from './products.service';
+
+function makeProduct(
+  id: string,
+  categoryId: string,
+  parentId: string | null,
+  inventory = { quantity: 5, reserved: 0 },
+) {
+  return {
+    id,
+    categoryId,
+    name: id,
+    description: null,
+    price: 100,
+    category: {
+      id: categoryId,
+      name: categoryId,
+      slug: categoryId,
+      parentId,
+      parent: null,
+    },
+    business: { name: 'Local Store', slug: 'local-store', seller: {} },
+    images: [{ url: `/images/${id}.jpg` }],
+    inventory,
+    reviews: [{ rating: 5 }],
+  };
+}
 
 describe('ProductsService', () => {
   let service: ProductsService;
+  let prisma: { product: { findFirst: jest.Mock; findMany: jest.Mock } };
 
   beforeEach(async () => {
+    prisma = {
+      product: { findFirst: jest.fn(), findMany: jest.fn() },
+    };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ProductsService],
+      providers: [
+        ProductsService,
+        { provide: PrismaService, useValue: prisma },
+      ],
     }).compile();
 
     service = module.get<ProductsService>(ProductsService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('ranks available same-category products ahead of related subcategories', async () => {
+    const current = makeProduct('current', 'fashion', null);
+    const sameCategory = makeProduct('same-category', 'fashion', null);
+    const siblingSubcategory = makeProduct('sibling', 'sarees', 'fashion');
+    const unavailable = makeProduct('unavailable', 'fashion', null, {
+      quantity: 4,
+      reserved: 4,
+    });
+    prisma.product.findFirst.mockResolvedValue(current);
+    prisma.product.findMany.mockResolvedValue([
+      siblingSubcategory,
+      unavailable,
+      sameCategory,
+      { ...sameCategory },
+    ]);
+
+    const recommendations = await service.getRecommendations('current');
+
+    expect(recommendations.map((product) => product.id)).toEqual([
+      'same-category',
+      'sibling',
+    ]);
+    expect(prisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { not: 'current' },
+          images: { some: {} },
+          status: 'APPROVED',
+        }),
+      }),
+    );
+  });
+
+  it('returns not found when the viewed product is unavailable', async () => {
+    prisma.product.findFirst.mockResolvedValue(null);
+
+    await expect(service.getRecommendations('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.product.findMany).not.toHaveBeenCalled();
   });
 });

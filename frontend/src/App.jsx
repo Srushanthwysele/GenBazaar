@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
@@ -13,6 +13,9 @@ import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercen
 import { repairMojibakeData } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
+import { getSimilarProducts } from "./modules/customer/recommendationService";
+import { getProductById, getProductRecommendations } from "./services/productService";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -668,6 +671,7 @@ function createWishlistEntry(product) {
     id: product.id,
     savedAt: new Date().toISOString(),
     savedPrice: WISHLIST_PRODUCT_DETAILS[product.id]?.priceWhenSaved ?? product.price,
+    ...(!allProducts.some((item) => String(item.id) === String(product.id)) ? { productSnapshot: product } : {}),
   };
 }
 
@@ -676,7 +680,7 @@ function WishlistButton({ product, isWishlisted, onToggleWishlist }) {
 
   function toggle() {
     if (!isWishlisted) setPopCycle((cycle) => cycle + 1);
-    onToggleWishlist(product.id);
+    onToggleWishlist(product.id, product);
   }
 
   return (
@@ -2340,10 +2344,56 @@ function Businesses() {
 }
 
 function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
+  const { id } = useParams();
+  const localProduct = allProducts.find((item) => String(item.id) === id);
+  const [apiProduct, setApiProduct] = useState(null);
+  const [productLoading, setProductLoading] = useState(false);
+  const [productError, setProductError] = useState(false);
+  const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+
+  useEffect(() => {
+    if (localProduct || !isDatabaseId) {
+      setApiProduct(null);
+      setProductLoading(false);
+      setProductError(false);
+      return undefined;
+    }
+
+    let active = true;
+    setApiProduct(null);
+    setProductError(false);
+    setProductLoading(true);
+    getProductById(id)
+      .then((product) => {
+        if (active) setApiProduct(product);
+      })
+      .catch(() => {
+        if (active) setProductError(true);
+      })
+      .finally(() => {
+        if (active) setProductLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [id, isDatabaseId, localProduct]);
+
+  const product = localProduct || (String(apiProduct?.id) === id ? apiProduct : null);
+  if (!product) {
+    return (
+      <main className="inner-page product-detail product-detail-unavailable">
+        {productLoading
+          ? <p role="status">Loading product details…</p>
+          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn’t load this product right now." : "This product could not be found."}</p>}
+      </main>
+    );
+  }
+
+  return <ProductDetailsContent product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
+}
+
+function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
   const cartState = useContext(CartQuantityContext);
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
-  const { id } = useParams();
-  const product = allProducts.find((item) => item.id === Number(id)) || products[0];
   const sellerProfile = businesses.find((business) => business.name === product.seller);
   const [quantity, setQuantity] = useState(1);
   const [imageFailed, setImageFailed] = useState(false);
@@ -2356,6 +2406,41 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   const prescriptionRequest = latestPrescriptionRequest(cartState?.prescriptionRequests || [], product.id, cartState?.user?.id);
   const prescriptionApproved = prescriptionRequest?.status === "Approved" && cartState?.user?.role === "customer";
   const specifications = Object.entries(product.specifications || {});
+  const localRecommendations = useMemo(() => getSimilarProducts(allProducts, product), [product]);
+  const [recommendationState, setRecommendationState] = useState({ id: "", products: [], loading: false, error: false });
+  const productId = String(product.id);
+  const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId);
+  const activeRecommendationState = recommendationState.id === productId ? recommendationState : null;
+
+  useEffect(() => {
+    if (!isDatabaseId) {
+      setRecommendationState({ id: productId, products: [], loading: false, error: false });
+      return undefined;
+    }
+
+    let active = true;
+    setRecommendationState({ id: productId, products: [], loading: true, error: false });
+    getProductRecommendations(productId)
+      .then((recommendations) => {
+        if (!Array.isArray(recommendations)) throw new Error("Invalid recommendation response.");
+        if (active) setRecommendationState({ id: productId, products: recommendations, loading: false, error: false });
+      })
+      .catch(() => {
+        if (active) setRecommendationState({ id: productId, products: [], loading: false, error: true });
+      });
+
+    return () => { active = false; };
+  }, [isDatabaseId, productId]);
+  const recommendationProducts = activeRecommendationState?.products.length
+    ? activeRecommendationState.products
+    : localRecommendations;
+  const recommendationError = activeRecommendationState?.error && !localRecommendations.length
+    ? "Similar products are temporarily unavailable."
+    : "";
+  const recommendationLoading = isDatabaseId && (!activeRecommendationState || activeRecommendationState.loading);
+  const recommendationDelivery = deliveryLocation
+    ? `Delivery by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}`
+    : "Choose a location to see delivery estimate";
 
   function handleProductCartChange(item, delta) {
     if (cartItem) {
@@ -2403,6 +2488,17 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
           : <>{isPrescriptionMedicine && <PrescriptionRequestControl product={product} requests={cartState?.prescriptionRequests} user={cartState?.user} onSubmit={cartState?.onPrescriptionSubmit} onSimulateStatus={cartState?.onPrescriptionStatusChange} />}<CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} maxQuantity={isPrescriptionMedicine ? prescriptionRequest?.approvedQuantity || 2 : undefined} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />{isPrescriptionMedicine && <p className="healthcare-product-notice">Approved demo limit: up to two units.</p>}</>}
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
+      <ProductRecommendations
+        title="Similar Products"
+        products={recommendationProducts}
+        onAdd={onAdd}
+        wishlist={wishlist}
+        onToggleWishlist={onToggleWishlist}
+        deliveryLabel={recommendationDelivery}
+        viewAllHref={`/shop?category=${encodeURIComponent(product.category || "")}`}
+        loading={recommendationLoading}
+        error={recommendationError}
+      />
     </main>
   );
 }
@@ -2745,10 +2841,10 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
   const [selectedCategory, setSelectedCategory] = useState("All categories");
   const [removedItem, setRemovedItem] = useState(null);
   const savedProducts = wishlistEntries.flatMap((entry, savedIndex) => {
-    const product = allProducts.find((item) => item.id === entry.id);
+    const product = allProducts.find((item) => String(item.id) === String(entry.id)) || entry.productSnapshot;
     return product ? [{ product, entry, savedIndex }] : [];
   });
-  const availableCategories = [...new Set(allProducts.map((product) => product.category))].sort();
+  const availableCategories = [...new Set([...allProducts, ...savedProducts.map(({ product }) => product)].map((product) => product.category).filter(Boolean))].sort();
   const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
   const movableIds = new Set(inStockItems.map(({ product }) => product.id));
   const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
@@ -4432,20 +4528,20 @@ export default function App() {
     }));
   }
 
-  function toggleWishlist(productId) {
-    const product = allProducts.find((item) => item.id === productId);
+  function toggleWishlist(productId, productSnapshot) {
+    const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
     if (!product) return;
-    const isAdding = !wishlistEntries.some((entry) => entry.id === productId);
-    setWishlistEntries((items) => items.some((entry) => entry.id === productId)
-      ? items.filter((entry) => entry.id !== productId)
+    const isAdding = !wishlistEntries.some((entry) => String(entry.id) === String(productId));
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
+      ? items.filter((entry) => String(entry.id) !== String(productId))
       : [...items, createWishlistEntry(product)]);
     showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
   }
 
   function ensureWishlisted(productId) {
-    const product = allProducts.find((item) => item.id === productId);
+    const product = allProducts.find((item) => String(item.id) === String(productId));
     if (!product) return;
-    setWishlistEntries((items) => items.some((entry) => entry.id === productId) ? items : [...items, createWishlistEntry(product)]);
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId)) ? items : [...items, createWishlistEntry(product)]);
   }
 
   function placeOrder(order) {
