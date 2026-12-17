@@ -90,6 +90,16 @@ The integration uses FASHN's current `tryon-max` single-task endpoint with `gene
 
 The defaults cap customers at two successful generations per UTC day, limit live provider usage to 20 credits per day and 200 per month, and allow two concurrent requests. Admins with the Super Admin or Operations Admin role can adjust these settings or disable the feature. Active requests reserve customer and provider capacity until they finish. Failed generations do not consume the customer success allowance or provider credits.
 
+### Hugging Face VTON alternative
+
+Set `VIRTUAL_TRYON_PROVIDER=huggingface`, `VIRTUAL_TRYON_MODE=live`, and `HF_TOKEN=<your Hugging Face token>` to use the public Gradio API for `fashn-ai/fashn-vton-1.5`. The backend uses the official `@gradio/client` package. The confirmed public endpoint is `/try_on` and its inputs are person image, garment image, `tops|bottoms|one-pieces`, `model|flat-lay`, sampling steps, guidance scale, seed, and segmentation-free mode. GenBazaar sends buffers to the Space through the Gradio client rather than exposing customer images through GenBazaar URLs.
+
+Development may use the frontend's numeric demo catalogue entries and local garment images only when `NODE_ENV` is not `production`; production remains database/UUID/HTTPS gated. The Hugging Face route is not an automatic fallback and never activates FASHN. Live Hugging Face requests require a valid backend `HF_TOKEN`, migration-backed request storage, and available Hugging Face/ZeroGPU quota.
+
+The Hugging Face model card identifies the model as Apache-2.0 and lists DWPose and YOLOX Apache-2.0 third-party components; verify the full model, Space, human-parser and dependency licences and the Hugging Face/Space terms before commercial use. Free quota, GPU availability, queue capacity and Space availability are external and can change.
+
+Actual generation testing could not be completed until `HF_TOKEN` is configured in the backend environment and a non-sensitive person/garment sample pair is approved for a live request. Anonymous or missing-token calls are not treated as successful generation.
+
 ### Photo privacy and retention
 
 - The backend validates photo size and actual JPEG/PNG/WEBP signatures. Files are held in request memory only and are not written to disk or database.

@@ -62,3 +62,27 @@
 .hc-chat-typing{height:18px;display:flex;align-items:center;gap:4px;padding:0 2px}.hc-chat-typing i{width:5px;height:5px;border-radius:50%;background:#75806b;animation:hcTyping .9s ease-in-out infinite alternate}.hc-chat-typing i:nth-child(2){animation-delay:.15s}.hc-chat-typing i:nth-child(3){animation-delay:.3s}@keyframes hcTyping{to{opacity:.35;transform:translateY(-3px)}}
 @media(max-width:760px){.hc-chat{right:12px;bottom:82px;width:calc(100vw - 24px);height:min(470px,calc(100dvh - 94px));min-height:min(350px,calc(100dvh - 94px));grid-template-rows:58px minmax(0,1fr) auto auto auto}.hc-chat-messages{padding:12px 10px}.hc-chat-latest{bottom:151px}}
 @media(prefers-reduced-motion:reduce){.hc-chat,.hc-chat *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.hc-header{position:relative;min-height:150px;display:block;padding:22px 38px;background:var(--hc-brand);color:#fff}
+.hc-header-inner{width:min(1304px,100%);min-height:106px;margin:0 auto;display:grid;grid-template-columns:minmax(280px,40%) minmax(420px,60%);align-items:center;gap:28px}
+.hc-header-copy{min-width:0}
+.hc-header-actions{display:none}
+.hc-search{position:relative;left:auto;right:auto;bottom:auto;width:min(680px,100%);justify-self:end;height:48px;display:grid;grid-template-columns:minmax(0,1fr) 92px;border:1px solid #dfe3d8;border-radius:8px;background:#fff;box-shadow:0 8px 24px rgba(37,45,33,.12);z-index:12}
+.hc-layout{margin-top:24px}
+
+@media(max-width:760px){
+  .hc-header{min-height:0;padding:22px 16px 24px}
+  .hc-header-inner{min-height:0;grid-template-columns:1fr;gap:18px}
+  .hc-search{width:100%;justify-self:stretch;grid-template-columns:minmax(0,1fr) 76px}
+}
+
+/* FAQ moving-star navigation */
+.hc-sidebar{background:#fff}
+.hc-sidebar nav{background:#fff}
+.hc-sidebar nav>button.is-faq-active{background:transparent!important;color:#4A5A3A!important;font-weight:700}
+.hc-sidebar nav>button.is-faq-active:hover{background:transparent!important}
+.hc-star{width:24px;height:24px;flex:0 0 24px;fill:none;stroke:#777d70;stroke-width:1.65;transform:none!important}
+.hc-star.is-active-hidden{visibility:hidden}
+.hc-moving-star{position:absolute;left:0;top:0;width:24px;height:24px;pointer-events:none;z-index:5;transform:translate(16px,0);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.hc-moving-star svg{display:block;width:24px;height:24px;fill:#4A5A3A;stroke:#4A5A3A;stroke-width:1.2}
+.hc-moving-indicator{left:0;width:3px;background:#4A5A3A!important;transition:transform .3s cubic-bezier(.2,.8,.2,1),height .3s ease}

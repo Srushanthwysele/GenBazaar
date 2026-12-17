@@ -1,4 +1,5 @@
 import { HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS, getHealthcareProduct, getHealthcareProductImagePath } from "./healthcareCatalog.js";
+import { createFashionMetadata } from "./fashionCatalogueMetadata.js";
 
 export const DEMO_PRODUCT_CATALOG = {
   mobiles: {
@@ -752,13 +753,17 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     || getJewelleryAccessoriesProductImagePath(categoryId, name)
     || getLocalHandmadeProductImagePath(categoryId, name)
     || getHealthcareProductImagePath(categoryId, name);
-  const options = ["fashion-men", "fashion-women", "footwear"].includes(categoryId)
+  const isKidsClothing = categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|towel|swaddle|romper/i.test(name);
+  const fashionMetadata = ["fashion-men", "fashion-women"].includes(categoryId) || isKidsClothing
+    ? createFashionMetadata(categoryId, name, productIndex)
+    : null;
+  const options = fashionMetadata ? fashionMetadata.options : (["fashion-men", "fashion-women", "footwear"].includes(categoryId)
     ? {
       label: categoryId === "footwear" ? "Size" : "Size",
       values: categoryId === "footwear" ? ["6", "7", "8", "9", "10"] : ["S", "M", "L", "XL"],
       defaultValue: categoryId === "footwear" ? "8" : "M",
     }
-    : null;
+    : null);
 
   return {
     name,
@@ -770,21 +775,27 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     sellerId: business.id,
     sellerSlug: business.slug,
     businessId: business.id,
-    description: healthcareProduct
+    description: fashionMetadata?.description || (healthcareProduct
       ? `${name}, offered by ${business.name}. This is a fictional healthcare demo product, not medical advice. No real medicine is sold or dispensed.`
-      : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`,
+      : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`),
     subcategory: healthcareProduct?.subcategory || business.specializations[productIndex % business.specializations.length],
     stock,
     inStock: stock > 0,
     availability: stock > 0 ? "in_stock" : "out_of_stock",
     brand: brand || undefined,
-    specifications: {
+    specifications: fashionMetadata?.specifications || {
       productType: name,
       material: MATERIALS[categoryId],
       color: COLORS[(productIndex + sellerIndex) % COLORS.length],
       origin: "Demo local marketplace listing",
       ...(brand ? { brand } : {}),
     },
+    ...(fashionMetadata ? {
+      fashionSizeChart: fashionMetadata.sizeChart,
+      packageContents: fashionMetadata.packageContents,
+      washCare: fashionMetadata.washCare,
+      isDemoCatalogueMetadata: true,
+    } : {}),
     variants: options ? options.values.map((value) => ({ name: options.label, value })) : [],
     options: options || undefined,
     additionalImages: [],

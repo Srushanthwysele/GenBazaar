@@ -69,7 +69,17 @@ const FAQ_SECTIONS = [
     ["My issue is not listed here", "Use Contact Customer Support or raise a demo ticket from the selected order or general support form."]]},
 ];
 
-function StarIcon({filled}) { return <svg className={`hc-star ${filled?"is-filled":""}`} viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" /></svg>; }
+function StarIcon({hidden}) {
+  return <svg className={`hc-star${hidden?" is-active-hidden":""}`} viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.2l2.93 5.94 6.56.95-4.75 4.63 1.12 6.54L12 17.19l-5.86 3.07 1.12-6.54-4.75-4.63 6.56-.95z" />
+  </svg>;
+}
+
+function MovingStar() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.2l2.93 5.94 6.56.95-4.75 4.63 1.12 6.54L12 17.19l-5.86 3.07 1.12-6.54-4.75-4.63 6.56-.95z" />
+  </svg>;
+}
 
 function highlight(text, query) {
   const clean=query.trim(); if(!clean) return text;
@@ -226,7 +236,7 @@ function Chat({open,closing,onClose,openTicket,user,orders=[]}){
 
 export default function HelpCenterExperience({user,orders}){
  const location=useLocation(); const initialOrderId=location.state?.orderId||"";
- const [active,setActive]=useState("faq"); const [activeFaq,setActiveFaq]=useState("top"); const [openIds,setOpenIds]=useState({"top:How can I track my order?":true}); const [query,setQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [ticketModal,setTicketModal]=useState(false); const [ticketOptions,setTicketOptions]=useState({}); const [chatOpen,setChatOpen]=useState(false); const [chatMinimized,setChatMinimized]=useState(true); const [chatClosing,setChatClosing]=useState(false); const [ticketRefresh,setTicketRefresh]=useState(0); const sectionRefs=useRef({}); const sidebarRefs=useRef({}); const sidebarNavRef=useRef(null); const activeIndicatorRef=useRef(null); const programmaticScroll=useRef(false); const scrollFrame=useRef(0);
+ const [active,setActive]=useState("faq"); const [activeFaq,setActiveFaq]=useState("top"); const [openIds,setOpenIds]=useState({"top:How can I track my order?":true}); const [query,setQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [ticketModal,setTicketModal]=useState(false); const [ticketOptions,setTicketOptions]=useState({}); const [chatOpen,setChatOpen]=useState(false); const [chatMinimized,setChatMinimized]=useState(true); const [chatClosing,setChatClosing]=useState(false); const [ticketRefresh,setTicketRefresh]=useState(0); const sectionRefs=useRef({}); const sidebarRefs=useRef({}); const sidebarNavRef=useRef(null); const activeIndicatorRef=useRef(null); const movingStarRef=useRef(null); const programmaticScroll=useRef(false); const scrollFrame=useRef(0);
  const chatCloseTimer=useRef(null);
  useEffect(()=>()=>window.clearTimeout(chatCloseTimer.current),[]);
  useEffect(()=>{if(initialOrderId)setActive("orders");},[initialOrderId]);
@@ -261,16 +271,29 @@ export default function HelpCenterExperience({user,orders}){
  useEffect(()=>{
    const button=sidebarRefs.current[activeFaq];
    const indicator=activeIndicatorRef.current;
+   const movingStar=movingStarRef.current;
    const nav=sidebarNavRef.current;
-   if(!button||!indicator||!nav||active!=="faq") return;
-   indicator.style.transform=`translateY(${button.offsetTop}px)`;
-   indicator.style.height=`${button.offsetHeight}px`;
-   const buttonTop=button.offsetTop;
-   const buttonBottom=buttonTop+button.offsetHeight;
-   const visibleTop=nav.scrollTop;
-   const visibleBottom=visibleTop+nav.clientHeight;
-   if(buttonBottom>visibleBottom) nav.scrollTo({top:buttonBottom-nav.clientHeight+12,behavior:"smooth"});
-   else if(buttonTop<visibleTop) nav.scrollTo({top:Math.max(0,buttonTop-12),behavior:"smooth"});
+   if(!button||!indicator||!movingStar||!nav||active!=="faq") return;
+   const positionMovingStar=()=>{
+     const targetStar=button.querySelector(".hc-star");
+     if(!targetStar) return;
+     const navRect=nav.getBoundingClientRect();
+     const targetRect=targetStar.getBoundingClientRect();
+     const left=targetRect.left-navRect.left;
+     const top=targetRect.top-navRect.top+nav.scrollTop;
+     movingStar.style.transform=`translate(${left}px, ${top}px)`;
+   };
+   const frame=window.requestAnimationFrame(positionMovingStar);
+   const reposition=()=>positionMovingStar();
+   nav.addEventListener("scroll",reposition,{passive:true});
+   window.addEventListener("resize",reposition);
+   const buttonRect=button.getBoundingClientRect();
+   const navRect=nav.getBoundingClientRect();
+   const visibleTop=navRect.top;
+   const visibleBottom=navRect.bottom;
+   if(buttonRect.bottom>visibleBottom) nav.scrollTo({top:nav.scrollTop+buttonRect.bottom-visibleBottom+12,behavior:"smooth"});
+   else if(buttonRect.top<visibleTop) nav.scrollTo({top:Math.max(0,nav.scrollTop+buttonRect.top-visibleTop-12),behavior:"smooth"});
+   return()=>{window.cancelAnimationFrame(frame);nav.removeEventListener("scroll",reposition);window.removeEventListener("resize",reposition)};
  },[activeFaq,active]);
  const results=useMemo(()=>{const clean=query.trim().toLowerCase();if(!clean)return[];return FAQ_SECTIONS.flatMap(section=>section.questions.map(([question,answer])=>({section,question,answer}))).filter(item=>`${item.section.label} ${item.question} ${item.answer}`.toLowerCase().includes(clean)).slice(0,12)},[query]);
  function chooseFaq(id,question){
@@ -290,8 +313,8 @@ export default function HelpCenterExperience({user,orders}){
  }
  function openTicket(options={}){setTicketOptions(options);setTicketModal(true)}
  function closeChat(){window.clearTimeout(chatCloseTimer.current);setChatClosing(true);chatCloseTimer.current=window.setTimeout(()=>{setChatMinimized(true);setChatClosing(false);chatCloseTimer.current=null},180)}
- return <main className="hc-page"><header className="hc-header"><div className="hc-header-copy"><span>GENBAZAAR CUSTOMER SUPPORT</span><h1>Help Center</h1><p>How can we help you?</p><small>Find answers, manage your orders and get customer support.</small></div><div className="hc-header-actions"><Link to="/orders" className="hc-my-orders">My Orders</Link></div><form className="hc-search" onSubmit={event=>{event.preventEvent?.();event.preventDefault();if(results[0])chooseFaq(results[0].section.id,results[0].question)}}><input value={query} onChange={event=>{setQuery(event.target.value);setSearchOpen(true)}} onFocus={()=>setSearchOpen(true)} placeholder="Search support topics and questions" aria-label="Search support topics and questions"/><button type="submit">Search</button>{searchOpen&&query.trim()&&<div className="hc-search-results">{results.length?results.map((item,index)=><button type="button" key={`${item.section.id}-${item.question}`} onClick={()=>chooseFaq(item.section.id,item.question)}><span>{highlight(item.section.label,query)}</span><strong>{highlight(item.question,query)}</strong></button>):<div className="hc-search-empty">No matching support topics found.</div>}</div>}</form></header>
- <div className="hc-layout"><aside className="hc-sidebar"><div className="hc-mobile-select"><label>Support category<select value={active} onChange={e=>setActive(e.target.value)}><option value="orders">Order Related Queries</option><option value="non-order">Non-order Related Issues</option><option value="recent">Recent Issues</option><option value="faq">Frequently Asked Questions</option><option value="contact">Contact Customer Support</option></select></label></div><nav ref={sidebarNavRef} aria-label="Support sections"><span className="hc-moving-indicator" ref={activeIndicatorRef} aria-hidden="true"/><span className="hc-sidebar-label">SELECT QUERY TYPE</span><button type="button" className={active=== "orders"?"is-active":""} onClick={()=>setActive("orders")}>Order Related Queries</button><button type="button" className={active=== "non-order"?"is-active":""} onClick={()=>setActive("non-order")}>Non-order Related Issues</button><button type="button" className={active=== "recent"?"is-active":""} onClick={()=>setActive("recent")}>Recent Issues</button><span className="hc-sidebar-label hc-faq-label">FREQUENTLY ASKED QUESTIONS</span>{FAQ_SECTIONS.map(section=>{const activeFaqItem=active==="faq"&&activeFaq===section.id;return <button ref={element=>{sidebarRefs.current[section.id]=element}} type="button" className={activeFaqItem?"is-faq-active":""} onClick={()=>chooseFaq(section.id)} key={section.id}><StarIcon filled={activeFaqItem}/><span>{section.label}</span></button>})}<button type="button" className={active==="contact"?"is-active":""} onClick={()=>setActive("contact")}>Contact Customer Support</button></nav></aside>
+ return <main className="hc-page"><header className="hc-header"><div className="hc-header-inner"><div className="hc-header-copy"><span>GENBAZAAR CUSTOMER SUPPORT</span><h1>Help Center</h1><p>How can we help you?</p><small>Find answers, manage your orders and get customer support.</small></div><form className="hc-search" onSubmit={event=>{event.preventEvent?.();event.preventDefault();if(results[0])chooseFaq(results[0].section.id,results[0].question)}}><input value={query} onChange={event=>{setQuery(event.target.value);setSearchOpen(true)}} onFocus={()=>setSearchOpen(true)} placeholder="Search support topics and questions" aria-label="Search support topics and questions"/><button type="submit">Search</button>{searchOpen&&query.trim()&&<div className="hc-search-results">{results.length?results.map((item,index)=><button type="button" key={`${item.section.id}-${item.question}`} onClick={()=>chooseFaq(item.section.id,item.question)}><span>{highlight(item.section.label,query)}</span><strong>{highlight(item.question,query)}</strong></button>):<div className="hc-search-empty">No matching support topics found.</div>}</div>}</form></div></header>
+ <div className="hc-layout"><aside className="hc-sidebar"><div className="hc-mobile-select"><label>Support category<select value={active} onChange={e=>setActive(e.target.value)}><option value="orders">Order Related Queries</option><option value="non-order">Non-order Related Issues</option><option value="recent">Recent Issues</option><option value="faq">Frequently Asked Questions</option><option value="contact">Contact Customer Support</option></select></label></div><nav ref={sidebarNavRef} aria-label="Support sections"><span className="hc-moving-indicator" ref={activeIndicatorRef} aria-hidden="true"/><span className="hc-moving-star" ref={movingStarRef} aria-hidden="true"><MovingStar/></span><span className="hc-sidebar-label">SELECT QUERY TYPE</span><button type="button" className={active=== "orders"?"is-active":""} onClick={()=>setActive("orders")}>Order Related Queries</button><button type="button" className={active=== "non-order"?"is-active":""} onClick={()=>setActive("non-order")}>Non-order Related Issues</button><button type="button" className={active=== "recent"?"is-active":""} onClick={()=>setActive("recent")}>Recent Issues</button><span className="hc-sidebar-label hc-faq-label">FREQUENTLY ASKED QUESTIONS</span>{FAQ_SECTIONS.map(section=>{const activeFaqItem=active==="faq"&&activeFaq===section.id;return <button ref={element=>{sidebarRefs.current[section.id]=element}} type="button" className={activeFaqItem?"is-faq-active":""} onClick={()=>chooseFaq(section.id)} key={section.id}><StarIcon hidden={activeFaqItem}/><span>{section.label}</span></button>})}<button type="button" className={active==="contact"?"is-active":""} onClick={()=>setActive("contact")}>Contact Customer Support</button></nav></aside>
  <section className="hc-main"><div className="hc-breadcrumb"><Link to="/">Home</Link><span>›</span><span>Help Center</span>{active!=="faq"&&<><span>›</span><b>{active=== "orders"?"Order Related Queries":active=== "recent"?"Recent Issues":active=== "non-order"?"Non-order Related Issues":"Contact Customer Support"}</b></>}</div>{active=== "orders"&&<><h1>Order Related Queries</h1><OrderSupport user={user} orders={orders} openTicket={openTicket} initialOrderId={initialOrderId}/></>}{active=== "recent"&&<><h1>Recent Issues</h1><RecentIssues user={user} openTicket={()=>openTicket()} refreshKey={ticketRefresh}/></>}{active=== "non-order"&&<><h1>Non-order Related Issues</h1><div className="hc-topic-grid">{["Account management","Login and registration issues","Password reset","Address management","Payment failures","Refund-related queries","Offers and coupons","Product availability","Seller-related complaints","Local business enquiries","Healthcare-related queries","Prescription upload issues","Website technical problems","Privacy and security","Other general enquiries"].map(topic=><button type="button" key={topic} onClick={()=>chooseFaq(topic.includes("Healthcare")||topic.includes("Prescription")?"healthcare":"privacy")}><b>{topic}</b><span>View relevant answers ›</span></button>)}</div></>}{active=== "contact"&&<><h1>Contact Customer Support</h1><TicketForm user={user} onClose={()=>setTicketModal(false)} onSubmitted={()=>setTicketRefresh(value=>value+1)}/></>}{active=== "faq"&&<><h1>Frequently Asked Questions</h1>{FAQ_SECTIONS.map(section=><section ref={element=>{sectionRefs.current[section.id]=element}} data-section={section.id} className="hc-faq-section" id={`faq-${section.id}`} key={section.id}><h2>{section.label}</h2><Accordion section={section} openIds={openIds} setOpenIds={setOpenIds} search={query} setActiveId={setActive}/></section>)}</>}</section></div>
  <Modal open={ticketModal} onClose={()=>setTicketModal(false)} title="Contact Customer Support"><TicketForm user={user} order={ticketOptions.order} initialCategory={ticketOptions.category||"Other Issues"} initialSubject={ticketOptions.subject||""} onClose={()=>setTicketModal(false)} onSubmitted={()=>setTicketRefresh(value=>value+1)}/></Modal>
  {createPortal(<button type="button" className={`hc-chat-launcher${chatOpen&&!chatMinimized&&!chatClosing?" is-open":""}`} aria-label={chatOpen&&!chatMinimized&&!chatClosing?"Close support demo chat":"Open support demo chat"} onClick={()=>{if(chatOpen&&!chatMinimized&&!chatClosing)closeChat();else{window.clearTimeout(chatCloseTimer.current);chatCloseTimer.current=null;setChatClosing(false);setChatMinimized(false);setChatOpen(true);}}}><svg viewBox="0 0 24 24" aria-hidden="true">{chatOpen&&!chatMinimized&&!chatClosing?<><path d="M5 5l14 14M19 5L5 19"/></>:<><path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-5.5 4v-4H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><path d="M7.5 11.5h9"/></>}</svg><span className="hc-chat-tooltip" role="tooltip">Need Help?</span></button>,document.body)}

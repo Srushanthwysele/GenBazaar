@@ -342,6 +342,8 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         : null;
       const stock = Number.isFinite(product.stock) ? product.stock : healthcareProduct?.prescriptionRequired ? healthcareProduct.stock : index === 2 ? 0 : 6 + index * 3;
       const defaults = createDemoProductDetails(business.categoryId, product.name, index, businessIndex, business);
+      const isKidsClothing = business.categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|swaddle/i.test(product.name);
+      const isFashionCategory = ["fashion-men", "fashion-women"].includes(business.categoryId) || isKidsClothing;
       const catalogImage = getKitchenProductImagePath(business.categoryId, product.name)
         || getMobileProductImagePath(business.categoryId, product.name)
         || getElectronicsProductImagePath(business.categoryId, product.name)
@@ -373,18 +375,22 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         photoPath: imagePending
           ? getDemoProductImagePath(business.categoryId, business.id, product.name)
           : product.photoPath || null,
-        description: product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`,
+        description: isFashionCategory ? defaults.description : (product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`),
         subcategory: healthcareProduct?.subcategory || product.subcategory || business.specializations[index % business.specializations.length],
         stock,
         inStock: product.inStock ?? stock > 0,
         availability: stock > 0 ? "in_stock" : "out_of_stock",
         brand: product.brand || defaults.brand,
         additionalImages: product.additionalImages || [],
-        specifications: product.specifications && Object.keys(product.specifications).length
-          ? product.specifications
-          : defaults.specifications,
-        variants: product.variants?.length ? product.variants : defaults.variants,
-        options: product.options || defaults.options,
+        specifications: isFashionCategory ? defaults.specifications : (product.specifications && Object.keys(product.specifications).length ? product.specifications : defaults.specifications),
+        variants: isFashionCategory ? defaults.variants : (product.variants?.length ? product.variants : defaults.variants),
+        options: isFashionCategory ? defaults.options : (product.options || defaults.options),
+        ...(isFashionCategory ? {
+          fashionSizeChart: defaults.fashionSizeChart,
+          packageContents: defaults.packageContents,
+          washCare: defaults.washCare,
+          isDemoCatalogueMetadata: true,
+        } : {}),
         rating: product.rating || business.rating,
         ratingCount: product.ratingCount || business.reviewCount,
         city: business.city,
