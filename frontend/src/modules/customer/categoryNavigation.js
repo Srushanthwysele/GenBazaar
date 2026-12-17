@@ -321,7 +321,6 @@ export const CATEGORY_NAVIGATION = [
   { label: "ELECTRONICS", groupIds: ["electronics", "tv-home-appliances", "gaming-virtual-reality"] },
   { label: "FOOTWEAR", groupIds: ["footwear"] },
   { label: "HEALTH & WELLNESS", groupIds: ["medical-personal-care-supplies"] },
-  { label: "SPORTS", groupIds: ["sports-fitness-outdoors"] },
   {
     label: "MORE",
     groupIds: [
@@ -332,6 +331,7 @@ export const CATEGORY_NAVIGATION = [
       "music-movies-entertainment",
       "gaming-virtual-reality",
       "local-handmade-products",
+      "sports-fitness-outdoors",
     ],
   },
 ];

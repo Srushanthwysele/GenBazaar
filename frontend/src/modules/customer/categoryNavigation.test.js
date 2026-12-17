@@ -39,14 +39,14 @@ test("all requested navigation groups and subcategories are configured", () => {
 
 test("navigation labels preserve the requested mappings and all canonical categories remain mapped", () => {
   assert.deepEqual(CATEGORY_NAVIGATION.map((item) => item.label), [
-    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTH & WELLNESS", "SPORTS", "MORE",
+    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTH & WELLNESS", "MORE",
   ]);
   for (const groupId of CATEGORY_NAVIGATION.flatMap((item) => item.groupIds)) {
     assert.ok(CATEGORY_GROUPS.some((item) => item.id === groupId), `Missing category group: ${groupId}`);
   }
   assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("medical-personal-care-supplies"));
   assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("footwear"));
-  assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("sports-fitness-outdoors"));
+  assert.ok(CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("sports-fitness-outdoors"));
   assert.deepEqual(getCanonicalCategoryIds().sort(), [
     "automotive", "beauty-personal-care", "books-stationery", "electronics", "fashion-men",
     "fashion-women", "footwear", "grocery-essentials", "home-furniture", "jewellery-accessories",

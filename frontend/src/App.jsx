@@ -844,7 +844,6 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const navAvailableWidthRef = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
-  const healthcareRxProduct = allProducts.find((product) => product.categoryId === HEALTHCARE_CATEGORY_ID && product.prescriptionRequired === true);
   const healthcareMegaMenuGroups = [
     ...HEALTHCARE_MEGA_MENU_SECTIONS.map((section) => ({
       id: `healthcare-${section.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
@@ -862,18 +861,6 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         };
       }),
     })),
-    {
-      id: "healthcare-pharmacy-services",
-      name: "Pharmacy Services",
-      listingsEnabled: true,
-      categoryIds: [],
-      hideViewAll: true,
-      subcategories: [
-        ...(healthcareRxProduct ? [{ id: "upload-prescription", name: "Upload Prescription", href: `/product/${healthcareRxProduct.id}` }] : []),
-        { id: "my-prescriptions", name: "My Prescriptions", href: "/prescriptions" },
-        { id: "all-healthcare-products", name: "View All Healthcare Products", href: `/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}` },
-      ],
-    },
   ];
   const moreMegaMenuGroups = (() => {
     const groups = [];
@@ -889,8 +876,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       groups.push({ ...source, id: `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
     };
     const overflowGroups = overflowNavigationLabels.flatMap((label) => {
-      const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
       if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
+      const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
       return item ? getCategoryGroupsForNavigation(item) : [];
     });
     overflowGroups.forEach((categoryGroup) => {
@@ -979,6 +966,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         + (navWidthsRef.current.MORE || 55) + gap * CATEGORY_NAVIGATION.length;
       const hidden = [];
       for (const item of [...core].reverse()) {
+        if (item.label === "HEALTH & WELLNESS") continue;
         if (width <= nav.clientWidth) break;
         hidden.unshift(item.label);
         width -= (navWidthsRef.current[item.label] || item.label.length * 8) + gap;
@@ -1795,6 +1783,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                 : getCategoryGroupsForNavigation(CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation))}
             products={allProducts}
             viewAllHref={activeNavigationViewAllHref}
+            viewAllLabel={activeNavigation === "HEALTH & WELLNESS" ? "View All Health & Wellness Products" : undefined}
             onClose={() => setActiveNavigation("")}
             onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
             onPointerLeave={scheduleCloseCategoryNavigation}
@@ -3293,7 +3282,6 @@ const CUSTOMER_NAV = [
   ["My profile", "/account#profile"],
   ["Saved addresses", "/addresses"],
   ["My orders", "/orders"],
-  ["My prescriptions", "/prescriptions"],
   ["Coupons", "/coupons"],
   ["My reviews", "/account#reviews"],
 ];

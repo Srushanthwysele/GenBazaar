@@ -40,7 +40,7 @@ function renderWomensMenuItem(categoryGroup, parentSubcategory, item, key, onClo
   );
 }
 
-export default function MegaMenu({ groups, products, heading, departmentHeading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, landingRoute, viewAllHref }) {
+export default function MegaMenu({ groups, products, heading, departmentHeading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, landingRoute, viewAllHref, viewAllLabel = "View All Products" }) {
   const panelRef = useRef(null);
   const isDialog = variant === "category";
 
@@ -120,7 +120,7 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
               <div className="mega-menu-group-heading">
                 <h3 id={`mega-group-${categoryGroup.id}`}>{categoryGroup.name}</h3>
                 {viewAllHref && groupIndex === 0 ? (
-                  <Link to={viewAllHref} onClick={onClose}>View All Products</Link>
+                  <Link to={viewAllHref} onClick={onClose}>{viewAllLabel}</Link>
                 ) : !viewAllHref && categoryGroup.viewAllHref ? (
                   <Link to={categoryGroup.viewAllHref} onClick={onClose}>{categoryGroup.viewAllLabel || "View All Products"}</Link>
                 ) : !viewAllHref && categoryGroup.listingsEnabled && categoryGroup.categoryIds.length > 0 && !categoryGroup.hideViewAll ? (
