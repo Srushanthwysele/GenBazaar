@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../Logo";
+import { SUPPORT_ROUTE, createSupportState } from "../../config/supportNavigation";
 import "./Footer.css";
 
 const socialLinks = [];
@@ -33,7 +34,7 @@ const linkGroups = [
       { label: "My Account", to: "/account" },
       { label: "Your Orders", to: "/orders" },
       { label: "Track Order", to: "/track-order" },
-      { label: "Help Center", to: "/help-center" },
+      { label: "Help Center", to: SUPPORT_ROUTE, state: createSupportState({ section: "faq" }) },
     ],
   },
   {
@@ -150,7 +151,7 @@ function FooterLinkGroup({ title, links }) {
     <details className="footer-link-group" open>
       <summary>{title}<span className="footer-accordion-icon" aria-hidden="true" /></summary>
       <nav aria-label={title}>
-        {links.map((link) => <Link key={link.label} to={link.to}>{link.label}</Link>)}
+        {links.map((link) => <Link key={link.label} to={link.to} state={link.state}>{link.label}</Link>)}
       </nav>
     </details>
   );
@@ -171,7 +172,10 @@ function SupportInformation() {
           {supportHours && <p>{supportHours}</p>}
         </div>
       ) : (
-        <p className="footer-unavailable">Support contacts and working hours are not configured.</p>
+        <div className="footer-support-details">
+          <p className="footer-unavailable">Support contacts and working hours are not configured.</p>
+          <Link to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })}>Open customer support</Link>
+        </div>
       )}
     </section>
   );
