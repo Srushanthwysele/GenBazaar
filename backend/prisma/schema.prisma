@@ -90,6 +90,14 @@ enum ReviewStatus {
   HIDDEN
 }
 
+enum VirtualTryOnStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  DELETED
+}
+
 model User {
   id           String     @id @default(uuid()) @db.Uuid
   name         String     @db.VarChar(100)
@@ -111,6 +119,7 @@ model User {
   reviews          Review[]
   complaints       Complaint[]
   auditLogs        AuditLog[]
+  virtualTryOnRequests VirtualTryOnRequest[]
 }
 
 model EmailVerificationChallenge {
@@ -495,4 +504,45 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([actorId, createdAt])
+}
+
+model VirtualTryOnRequest {
+  id                    String             @id @default(uuid()) @db.Uuid
+  customerId            String             @db.Uuid
+  productId             String             @db.VarChar(180)
+  productName           String             @db.VarChar(180)
+  productCategory       String             @db.VarChar(100)
+  status                VirtualTryOnStatus @default(QUEUED)
+  provider              String             @default("fashn") @db.VarChar(40)
+  providerPredictionId  String?            @unique @db.VarChar(160)
+  idempotencyKey        String?            @unique @db.VarChar(100)
+  parentRequestId       String?            @db.Uuid
+  creditsConsumed       Int                @default(0)
+  estimatedCost         Decimal            @default(0) @db.Decimal(10, 4)
+  isDemo                Boolean            @default(true)
+  consentAt             DateTime
+  sourcePhotoDeletedAt  DateTime?
+  resultExpiresAt       DateTime?
+  errorCode             String?            @db.VarChar(80)
+  feedback              String?            @db.VarChar(24)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  customer              User               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  parentRequest         VirtualTryOnRequest? @relation("TryOnRegenerations", fields: [parentRequestId], references: [id], onDelete: SetNull)
+  regenerations         VirtualTryOnRequest[] @relation("TryOnRegenerations")
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([productId, status])
+}
+
+model VirtualTryOnSettings {
+  id                         String   @id @default("global") @db.VarChar(40)
+  enabled                    Boolean  @default(true)
+  dailyLimit                 Int      @default(2)
+  dailySpendLimitCredits     Int      @default(20)
+  monthlySpendLimitCredits   Int      @default(200)
+  concurrencyLimit           Int      @default(2)
+  estimatedCostPerCredit     Decimal  @default(0) @db.Decimal(10, 4)
+  updatedAt                  DateTime @updatedAt
 }

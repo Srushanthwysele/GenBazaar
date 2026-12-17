@@ -32,6 +32,8 @@ const linkGroups = [
     links: [
       { label: "My Account", to: "/account" },
       { label: "Your Orders", to: "/orders" },
+      { label: "Track Order", to: "/track-order" },
+      { label: "Help Center", to: "/help-center" },
     ],
   },
   {

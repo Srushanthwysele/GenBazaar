@@ -6,6 +6,9 @@ import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
 import { clearDemoSession, registerDemoUser, signInDemoUser } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
+import { supportTicketService } from "../../services/supportTicketService";
+import { apiRequest, saveApiSession } from "../../services/api";
+import VirtualTryOnAnalytics from "./VirtualTryOnAnalytics";
 import { HEALTH_TYPES, PRODUCT_TYPES, SELLER_TYPES, getLicenceExpiryStatus, normalizeSellerType } from "../seller/verificationConfig";
 
 const TITLES = {
@@ -16,6 +19,7 @@ const TITLES = {
   products: "Product moderation",
   categories: "Category management",
   healthcare: "Healthcare & prescription demo",
+  "virtual-try-on": "AI Virtual Try-On",
   orders: "Order management",
   complaints: "Complaint management",
   reviews: "Review moderation",
@@ -29,6 +33,7 @@ const ADMIN_LOGIN_PHOTO = "https://images.unsplash.com/photo-1681276145283-dc19e
 
 export function AdminLogin({ user, onAuthenticated }) {
   const navigate = useNavigate();
+  const [loginMode, setLoginMode] = useState("demo");
   const [selectedRole, setSelectedRole] = useState("super_admin");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,6 +46,23 @@ export function AdminLogin({ user, onAuthenticated }) {
     setBusy(true);
     const form = new FormData(event.currentTarget);
     try {
+      if (loginMode === "backend") {
+        const result = await apiRequest("/auth/login", {
+          method: "POST",
+          body: {
+            email: String(form.get("email") || ""),
+            password: String(form.get("password") || ""),
+            role: "admin",
+          },
+        });
+        if (result.user?.role !== "admin" || !["super_admin", "operations_admin"].includes(result.user.adminRole)) {
+          throw new Error("This backend account cannot manage Virtual Try-On.");
+        }
+        onAuthenticated(saveApiSession(result));
+        navigate("/admin", { replace: true });
+        return;
+      }
+
       const account = await signInDemoUser({
         email: String(form.get("email") || ""),
         password: String(form.get("password") || ""),
@@ -68,13 +90,19 @@ export function AdminLogin({ user, onAuthenticated }) {
     </section>
     <section className="admin-login-content">
       <div className="admin-login-form-wrap">
-        <div className="admin-login-tabs" role="tablist" aria-label="Admin account type">
+        <div className="admin-login-tabs" role="group" aria-label="Admin authentication method">
+          <button type="button" className={loginMode === "demo" ? "selected" : ""} aria-pressed={loginMode === "demo"} onClick={() => { setLoginMode("demo"); setError(""); }}>Demo portal</button>
+          <button type="button" className={loginMode === "backend" ? "selected" : ""} aria-pressed={loginMode === "backend"} onClick={() => { setLoginMode("backend"); setError(""); }}>Backend account</button>
+        </div>
+        {loginMode === "demo"
+          ? <p className="admin-login-subtitle">Demo workspace only. Use Backend account for protected analytics and settings.</p>
+          : <p className="admin-login-subtitle">Sign in with an administrator provisioned in the GenBazaar backend.</p>}
+        {loginMode === "demo" && <div className="admin-login-tabs" role="tablist" aria-label="Demo admin account type">
           <button type="button" role="tab" aria-selected={selectedRole === "super_admin"} className={selectedRole === "super_admin" ? "selected" : ""} onClick={() => { setSelectedRole("super_admin"); setError(""); }}>Super Admin</button>
           <button type="button" role="tab" aria-selected={selectedRole !== "super_admin"} className={selectedRole !== "super_admin" ? "selected" : ""} onClick={() => { setSelectedRole("admin"); setError(""); }}>Admin</button>
-        </div>
+        </div>}
         <span className="admin-login-eyebrow">GENBAZAAR OPERATIONS</span>
         <h2>Welcome back</h2>
-        <p className="admin-login-subtitle">Sign in to your secure workspace.</p>
         <form className="admin-login-form" onSubmit={submit}>
           <label htmlFor="admin-login-email">Email address</label>
           <div className="admin-login-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><input id="admin-login-email" name="email" type="email" autoComplete="username" placeholder="name@company.com" required /></div>
@@ -455,90 +483,51 @@ function Verification({ actor, run }) {
   </div>;
 }
 
-function ProductModeration({ actor, run }) {
-  const products = adminService.getProducts(actor);
-  const [reasons, setReasons] = useState({});
-  return <section className="panel"><h2>Product review</h2><p className="admin-help">Products in categories requiring food-safety approval cannot be published until the seller's FSSAI document is approved.</p>
-    <Table columns={[
-      { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
-      { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` },
-      { label: "Status", render: (row) => <Status value={row.status} /> },
-      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting or restricting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => adminService.moderateProduct(row.id, "approved", "", actor))}>Approve</Button><Button variant="danger" onClick={() => run(() => adminService.moderateProduct(row.id, "rejected", reasons[row.id] || "", actor))}>Reject</Button><Button variant="secondary" title="Possible narcotic, psychotropic or prescription-restricted drug; seller must provide proof of lawful listing." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible narcotic, psychotropic or prescription-restricted drug; seller must provide proof of lawful listing.", actor))}>Mark Restricted</Button></div> },
-    ]} rows={products} />
-  </section>;
-}
-
-function CategoryManagement({ actor, run }) {
-  const categories = adminService.getCategories(actor);
-  const blank = { name: "", description: "", requiresFssai: false, image: "", status: "active" };
-  const [form, setForm] = useState(blank);
-  const [editing, setEditing] = useState("");
-  const [error, setError] = useState("");
-  function submit(event) {
-    event.preventDefault();
-    setError("");
-    try {
-      adminService.saveCategory({ ...form, ...(editing ? { id: editing } : {}) }, actor);
-      setForm(blank); setEditing("");
-    } catch (actionError) { setError(actionError.message); }
-  }
-  return <div className="admin-stack"><section className="panel"><h2>{editing ? "Edit category" : "Add category"}</h2><form className="admin-category-form" onSubmit={submit}>
-    <Input id="admin-category-name" label="Category name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-    <label className="admin-field">Description<textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-    <Input id="admin-category-image" label="Image URL (optional)" type="url" value={form.image} onChange={(event) => setForm({ ...form, image: event.target.value })} />
-    <label className="admin-checkbox"><input type="checkbox" checked={form.requiresFssai} onChange={(event) => setForm({ ...form, requiresFssai: event.target.checked })} /> Requires approved FSSAI for food listings</label>
-    <div className="admin-actions"><Button type="submit">{editing ? "Save category" : "Create category"}</Button>{editing && <Button type="button" variant="secondary" onClick={() => { setEditing(""); setForm(blank); }}>Cancel</Button>}</div>
-    {error && <p className="admin-error" role="alert">{error}</p>}
-  </form></section>
-  <section className="panel"><h2>Marketplace categories</h2><Table columns={[
-    { label: "Category", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.description}</small></> },
-    { label: "Food safety", render: (row) => row.requiresFssai ? "Approved FSSAI required" : "Not required" }, { label: "Status", render: (row) => <Status value={row.status} /> },
-    { label: "Actions", render: (row) => <div className="admin-actions"><Button variant="secondary" onClick={() => { setEditing(row.id); setForm({ ...row }); }}>Edit</Button><Button variant="secondary" onClick={() => run(() => adminService.updateCategoryStatus(row.id, row.status === "active" ? "inactive" : "active", actor))}>{row.status === "active" ? "Deactivate" : "Activate"}</Button><Button variant="danger" onClick={() => run(() => adminService.deleteCategory(row.id, actor))}>Delete</Button></div> },
-  ]} rows={categories} /></section></div>;
-}
-
-function Orders({ actor }) {
-  const orders = adminService.getOrders(actor);
-  return <section className="panel"><h2>Orders · sample records</h2><Table columns={[
-    { label: "Order", key: "id" }, { label: "Customer", key: "customer" }, { label: "Seller", key: "seller" },
-    { label: "Fulfilment", key: "fulfillment" }, { label: "Order status", render: (row) => <Status value={row.status} /> },
-    { label: "Payment", key: "paymentStatus" }, { label: "Date", key: "date" }, { label: "Total", render: (row) => `₹${row.total.toLocaleString("en-IN")}` },
-  ]} rows={orders} /></section>;
-}
-
 function Complaints({ actor, run }) {
   const complaints = adminService.getComplaints(actor);
   const [resolution, setResolution] = useState({});
   const [remark, setRemark] = useState({});
+  const [supportSearch, setSupportSearch] = useState("");
+  const [supportStatus, setSupportStatus] = useState("all");
+  const [supportTickets, setSupportTickets] = useState(() => supportTicketService.getTickets());
+  const [response, setResponse] = useState({});
+
+  const matchingTickets = supportTickets.filter((ticket) => {
+    const text = `${ticket.id} ${ticket.name} ${ticket.email} ${ticket.subject} ${ticket.description}`.toLowerCase();
+    return text.includes(supportSearch.trim().toLowerCase()) && (supportStatus === "all" || ticket.status === supportStatus);
+  });
+
+  function updateSupportTicket(id, updates) {
+    run(() => supportTicketService.updateTicket(id, updates), () => setSupportTickets(supportTicketService.getTickets()));
+  }
+
   return <section className="panel"><h2>Customer complaints</h2><Table columns={[
     { label: "Case", key: "id" }, { label: "Issue", render: (row) => <><b>{row.subject}</b><small className="admin-cell-subtitle">{row.customer} · {row.seller}</small></> },
     { label: "Opened", key: "openedAt" }, { label: "Assignee", key: "assignee" }, { label: "Status", render: (row) => <Status value={row.status} /> },
     { label: "Case actions", render: (row) => <div className="admin-case-actions">
-      <select aria-label={`Status for ${row.id}`} value={row.status} onChange={(event) => run(() => adminService.updateComplaint(row.id, { status: event.target.value, ...(event.target.value === "Resolved" ? { resolution: resolution[row.id] || "" } : {}) }, actor))}><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select>
+      <select aria-label={`Status for ${row.id}`} value={row.status} onChange={(event) => run(() => adminService.updateComplaint(row.id, { status: event.target.value, ...(event.target.value === "Resolved" ? { resolution: resolution[row.id] || "" } : {}) }, actor))}><option>Open</option><option>In Progress</option><option>Awaiting Response</option><option>Resolved</option><option>Closed</option></select>
       <input aria-label={`Resolution for ${row.id}`} placeholder="Resolution details" value={resolution[row.id] ?? row.resolution} onChange={(event) => setResolution((old) => ({ ...old, [row.id]: event.target.value }))} />
       <input aria-label={`Internal note for ${row.id}`} placeholder="Internal note" value={remark[row.id] || ""} onChange={(event) => setRemark((old) => ({ ...old, [row.id]: event.target.value }))} />
       <Button variant="secondary" onClick={() => run(() => adminService.updateComplaint(row.id, { remark: remark[row.id] || "" }, actor), () => setRemark((old) => ({ ...old, [row.id]: "" })))}>Add note</Button>
     </div> },
   ]} rows={complaints} />
     {complaints.map((row) => row.remarks.length > 0 && <p className="admin-help" key={row.id}><b>{row.id} notes:</b> {row.remarks.map((item) => typeof item === "string" ? item : item.text).join(" · ")}</p>)}
+
+    <div className="panel-head support-admin-head"><h2>Help Center demo tickets</h2><span>Browser-local records</span></div>
+    <div className="customer-management-controls">
+      <input type="search" aria-label="Search support tickets" placeholder="Search ticket, customer or subject" value={supportSearch} onChange={(event) => setSupportSearch(event.target.value)} />
+      <select aria-label="Filter support tickets by status" value={supportStatus} onChange={(event) => setSupportStatus(event.target.value)}><option value="all">All statuses</option>{["Open", "In Progress", "Awaiting Response", "Resolved", "Closed"].map((value) => <option key={value}>{value}</option>)}</select>
+      <span role="status">{matchingTickets.length} matching tickets</span>
+    </div>
+    <Table columns={[
+      { label: "Ticket", render: (row) => <><b>{row.id}</b><small className="admin-cell-subtitle">{row.category}</small></> },
+      { label: "Customer", render: (row) => <>{row.name}<small className="admin-cell-subtitle">{row.email || "Email not provided"}</small></> },
+      { label: "Issue", render: (row) => <><b>{row.subject}</b><small className="admin-cell-subtitle">{row.description}</small></> },
+      { label: "Order", render: (row) => row.orderId || "Not applicable" },
+      { label: "Status", render: (row) => <select aria-label={`Support status for ${row.id}`} value={row.status} onChange={(event) => updateSupportTicket(row.id, { status: event.target.value })}>{["Open", "In Progress", "Awaiting Response", "Resolved", "Closed"].map((value) => <option key={value}>{value}</option>)}</select> },
+      { label: "Response", render: (row) => <div className="admin-case-actions"><input aria-label={`Response for ${row.id}`} placeholder="Add demo response" value={response[row.id] ?? row.response ?? ""} onChange={(event) => setResponse((old) => ({ ...old, [row.id]: event.target.value }))}/><Button variant="secondary" onClick={() => updateSupportTicket(row.id, { response: response[row.id] || "" })}>Send demo response</Button></div> },
+    ]} rows={matchingTickets} empty="No support tickets found." />
   </section>;
-}
-
-function Reviews({ actor, run }) {
-  const reviews = adminService.getReviews(actor);
-  const [reasons, setReasons] = useState({});
-  return <section className="panel"><h2>Customer reviews</h2><Table columns={[
-    { label: "Review", render: (row) => <><b>{row.rating}/5 · {row.product}</b><small className="admin-cell-subtitle">{row.text}</small></> },
-    { label: "Customer", key: "customer" }, { label: "Date", key: "date" }, { label: "Status", render: (row) => <Status value={row.status} /> },
-    { label: "Moderation", render: (row) => <div className="admin-product-actions"><input aria-label={`Moderation reason for ${row.id}`} placeholder="Required reason" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => adminService.moderateReview(row.id, "hidden", reasons[row.id] || "", actor))}>Hide</Button><Button variant="danger" onClick={() => run(() => adminService.moderateReview(row.id, "removed", reasons[row.id] || "", actor))}>Remove</Button></div> },
-  ]} rows={reviews} /></section>;
-}
-
-function Reports({ actor }) {
-  const reports = adminService.getReports(actor);
-  return <div className="admin-stack"><section className="panel"><h2>Monthly sales · sample figures (₹)</h2><div className="admin-bars">{reports.monthlySales.map((item) => <div key={item.month}><span style={{ height: `${Math.max(14, (item.amount / 166000) * 100)}%` }} /><small>{item.month}</small><b>₹{item.amount.toLocaleString("en-IN")}</b></div>)}</div></section>
-    <section className="panel"><h2>Top products by sample price</h2><Table columns={[{ label: "Product", key: "name" }, { label: "Seller", key: "seller" }, { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` }]} rows={reports.topProducts} /></section>
-    <section className="panel"><h2>Order status summary</h2><Table columns={[{ label: "Status", key: "status" }, { label: "Count", key: "count" }]} rows={reports.orderStatuses} /></section></div>;
 }
 
 function AdminManagement({ actor, run, refresh }) {
@@ -661,6 +650,7 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
     products: <ProductModeration actor={user} run={run} />,
     categories: <CategoryManagement actor={user} run={run} />,
     healthcare: <HealthcareDemoManagement requests={prescriptionRequests} onStatusChange={onPrescriptionStatusChange} />,
+    "virtual-try-on": <VirtualTryOnAnalytics onSignOut={onSignOut} />,
     orders: <Orders actor={user} />,
     complaints: <Complaints actor={user} run={run} />,
     reviews: <Reviews actor={user} run={run} />,

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS } from "../healthcareCatalog";
 import PrescriptionRequestControl from "../PrescriptionRequestControl";
+import VirtualTryOn from "./VirtualTryOn";
 
 const demoCatalog = [
   ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
@@ -174,6 +175,7 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
     <article ref={cardRef} className="featured-product-card" tabIndex={0} role="link" aria-label={`View ${product.name}`} onClick={openProduct} onKeyDown={handleKeyDown}>
       <div className="featured-product-image">
         {product.isHealthcareDemo && <span className="healthcare-demo-badge">DEMO</span>}
+        <VirtualTryOn product={product} user={cartState?.user} onAdd={handleAdd} compact />
         <div className={`featured-product-media${hasAlternateImage ? " has-hover-image" : ""}`}>
           {product.image && !imageFailed ? (
             <>

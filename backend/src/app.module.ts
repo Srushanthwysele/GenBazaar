@@ -27,6 +27,7 @@ import { ComplaintsModule } from './modules/complaints.module';
 import { NotificationsModule } from './modules/notifications.module';
 import { AdminModule } from './modules/admin.module';
 import { HealthModule } from './health/health.module';
+import { VirtualTryOnModule } from './modules/virtual-try-on.module';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { HealthModule } from './health/health.module';
     NotificationsModule,
     AdminModule,
     HealthModule,
+    VirtualTryOnModule,
   ],
   controllers: [AppController],
   providers: [

@@ -3,6 +3,7 @@
 :root {
   --olive: #4b5d3a;
   --deep-olive: #263321;
+  --navbar-olive: #4B5C39;
   --soft: #f7f6f0;
   --ink: #25291f;
   --peach: #e59a65;
@@ -2023,7 +2024,7 @@ button { cursor: pointer; }
 
 /* Shared navbar olive theme */
 .announcement { background: #263321; }
-.navbar { background: #4B5C39; border-bottom-color: rgba(255,255,255,.18); }
+.navbar { background: var(--navbar-olive); border-bottom-color: rgba(255,255,255,.18); }
 .navbar .brand-word { color: #fff; }
 .navbar .brand-word b { background: #000; color: #fff; }
 .navbar .brand-word > span { color: var(--peach); }
@@ -2055,6 +2056,9 @@ button { cursor: pointer; }
 .navbar .icon-btn { color: #fff; }
 .navbar .icon-btn:hover:not(:disabled) { background: rgba(255,255,255,.12); color: #fff; }
 
+
+/* Seller demo order management */
+.seller-order-list{display:grid;gap:10px}.seller-order-row{display:grid;grid-template-columns:minmax(180px,1fr) 140px 190px auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:8px}.seller-order-row>div{display:grid;gap:3px}.seller-order-row small{color:var(--muted)}.seller-order-row select{height:40px;border:1px solid var(--line);border-radius:7px;background:var(--soft);color:var(--ink);padding:0 8px}@media(max-width:900px){.seller-order-row{grid-template-columns:1fr 1fr}.seller-order-row select{width:100%}}@media(max-width:560px){.seller-order-row{grid-template-columns:1fr}}
 
 /* GenBazaar shared compact navbar */
 .navbar { height: 112px; background: #4B5C39; border-bottom: 1px solid rgba(255,255,255,.16); }

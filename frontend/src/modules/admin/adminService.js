@@ -91,6 +91,7 @@ export const ADMIN_NAVIGATION = [
   { id: "products", label: "Products", path: "/admin/products", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "categories", label: "Categories", path: "/admin/categories", roles: ["super_admin", "operations_admin"] },
   { id: "healthcare", label: "Healthcare", path: "/admin/healthcare", roles: ["super_admin", "verification_admin"] },
+  { id: "virtual-try-on", label: "AI Virtual Try-On", path: "/admin/virtual-try-on", roles: ["super_admin", "operations_admin"] },
   { id: "orders", label: "Orders", path: "/admin/orders", roles: ["super_admin", "operations_admin"] },
   { id: "subscriptions", label: "Subscriptions", path: "/admin/subscriptions", roles: ["super_admin", "operations_admin"] },
   { id: "complaints", label: "Complaints", path: "/admin/complaints", roles: ["super_admin", "operations_admin"] },
@@ -310,7 +311,7 @@ export const adminService = {
     assertRole(actor, ["super_admin", "operations_admin"]);
     const complaint = data.complaints.find((item) => item.id === id);
     if (!complaint) throw new Error("Complaint record not found.");
-    if (updates.status && !["Open", "In Progress", "Resolved", "Closed"].includes(updates.status)) throw new Error("Choose a valid complaint status.");
+    if (updates.status && !["Open", "In Progress", "Awaiting Response", "Resolved", "Closed"].includes(updates.status)) throw new Error("Choose a valid complaint status.");
     if (updates.remark !== undefined) {
       if (!updates.remark.trim()) throw new Error("Internal remarks cannot be empty.");
       complaint.remarks.push({ text: updates.remark.trim(), admin: actor.name, at: new Date().toISOString() });
@@ -383,13 +384,12 @@ export const adminService = {
   },
   completeInvitation(token, email, name, accountId) {
     const invitation = invitationByToken(token);
-    if (invitation.email !== email.trim().toLowerCase()) throw new Error("This invitation was issued to a different email address.");
-    if (!isEmailVerified(email)) throw new Error("Verify the invited email address before creating the Admin account.");
-    invitation.status = "used";
+    if (invitation.email.toLowerCase() !== String(email).trim().toLowerCase()) throw new Error("The invitation belongs to a different email address.");
+    if (!name.trim()) throw new Error("Enter the invited account holder's name.");
+    invitation.status = "accepted";
     invitation.usedAt = new Date().toISOString();
-    data.adminAccounts.unshift({ id: accountId, name: name.trim(), email: invitation.email, role: invitation.role, status: "active", createdAt: invitation.usedAt });
-    emit();
-    return { role: invitation.role };
+    invitation.accountId = accountId;
+    audit({ name: name.trim(), adminRole: "super_admin" }, "Admin invitation accepted", invitation.id, `${invitation.email} · ${invitation.role}`);
+    return { ...invitation };
   },
-  subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 };

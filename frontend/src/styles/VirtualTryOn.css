@@ -1,0 +1,160 @@
+/* Virtual Try-On trigger */
+.virtual-try-on-trigger {
+  position: absolute;
+  z-index: 4;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid rgba(255,255,255,.82);
+  border-radius: 999px;
+  background: rgba(38,51,33,.94);
+  box-shadow: 0 5px 16px rgba(27,35,22,.2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+.virtual-try-on-trigger:hover { transform: translateY(-2px); background: var(--peach, #e59a65); color: #263321; }
+.virtual-try-on-trigger span { color: #f2b98e; font-size: 16px; }
+.featured-product-image .virtual-try-on-trigger { left: 9px; bottom: 9px; min-height: 33px; padding: 6px 10px; font-size: 10px; }
+
+/* Dedicated fitting room */
+.vton-page {
+  min-height: calc(100vh - 180px);
+  width: 100%;
+  overflow-x: hidden;
+  background: #f7f7f2;
+  animation: vton-page-in .28s ease both;
+}
+.vton-page-shell {
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 28px 0 56px;
+}
+.vton-page-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.vton-page-header > div { grid-column: 2; text-align: center; }
+.vton-page-header h1 { margin: 0; color: #263321; font-family: Georgia, "Times New Roman", serif; font-size: clamp(28px, 3vw, 42px); }
+.vton-page-header p { margin: 5px 0 0; color: #6d7568; }
+.vton-back {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  color: #263321;
+  text-decoration: none;
+  font-weight: 700;
+}
+.vton-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  gap: 30px;
+  align-items: start;
+}
+.vton-product-panel, .vton-upload-panel {
+  min-width: 0;
+  border: 1px solid #e3e5dc;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 14px 35px rgba(38,51,33,.08);
+}
+.vton-product-panel { padding: 18px; }
+.vton-upload-panel { padding: 18px; }
+.vton-image-box {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 420px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #f3f3ed;
+}
+.vton-image-box img { width: 100%; height: 100%; object-fit: contain; }
+.vton-product-info { padding: 16px 4px 2px; }
+.vton-category { margin: 0 0 5px; color: #74806d; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.vton-product-info h2 { margin: 0 0 5px; color: #20251d; font-size: 21px; }
+.vton-seller { margin: 0 0 12px; color: #6d7568; font-size: 14px; }
+.vton-prices { display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px; }
+.vton-prices strong { color: #263321; font-size: 21px; }
+.vton-prices del { color: #92978e; }
+.vton-prices span { padding: 3px 7px; border-radius: 999px; background: #f6dfce; color: #9a4f20; font-size: 12px; font-weight: 800; }
+.vton-photo-preview { max-height: 420px; }
+.vton-photo-empty { display: grid; place-items: center; align-content: center; gap: 8px; width: 100%; height: 100%; color: #73786e; text-align: center; }
+.vton-photo-empty b { color: #263321; font-size: 38px; line-height: 1; }
+.vton-upload-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.vton-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
+}
+.vton-btn:hover { transform: translateY(-1px); }
+.vton-btn-primary { background: #263321; color: #fff; }
+.vton-btn-primary:hover { background: #d77e43; color: #fff; }
+.vton-btn-secondary { border-color: #263321; background: #fff; color: #263321; }
+.vton-btn-secondary:hover { border-color: #d77e43; color: #b85c27; }
+.vton-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.vton-text-action { margin: 8px 0 0; border: 0; background: none; color: #263321; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.vton-guidelines { margin: 14px 0 10px; color: #62685e; font-size: 13px; line-height: 1.45; }
+.vton-consent { display: grid; grid-template-columns: 18px 1fr; gap: 9px; align-items: start; color: #4e534b; font-size: 13px; line-height: 1.4; }
+.vton-consent input { margin-top: 3px; accent-color: #263321; }
+.vton-generate { width: 100%; margin-top: 14px; }
+.vton-mode-note { display: block; margin-top: 8px; color: #777c73; text-align: center; font-size: 12px; }
+.vton-error { margin: 8px 0; color: #a32d2d; font-size: 13px; }
+.vton-processing { min-height: 420px; display: grid; place-items: center; align-content: center; text-align: center; }
+.vton-processing h2 { margin: 16px 0 5px; }
+.vton-processing p { margin: 0 0 12px; color: #62685e; }
+.vton-processing small { color: #777c73; }
+.vton-spinner { width: 52px; height: 52px; border: 5px solid #dde0d5; border-top-color: #263321; border-radius: 50%; animation: vton-spin 1s linear infinite; }
+.vton-result { max-width: 960px; margin: 0 auto; }
+.vton-result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.vton-result-grid figure { min-width: 0; margin: 0; }
+.vton-result-grid figcaption { margin-top: 8px; color: #62685e; text-align: center; font-size: 13px; }
+.vton-demo-disclaimer, .vton-disclaimer { border-radius: 10px; background: #efefe8; color: #555b51; padding: 10px 12px; text-align: center; }
+.vton-feedback { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.vton-feedback button { border: 1px solid #d9dbd2; border-radius: 50%; background: #fff; width: 42px; height: 42px; cursor: pointer; }
+.vton-feedback button[aria-pressed="true"] { border-color: #d77e43; background: #fff1e7; }
+.vton-feedback-note { text-align: center; color: #62685e; }
+.vton-result-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: center; }
+.vton-result-actions .vton-text-action { grid-column: 1 / -1; justify-self: center; }
+.vton-unavailable { display: grid; place-items: center; align-content: center; text-align: center; }
+
+@keyframes vton-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes vton-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .vton-page-shell { width: min(calc(100% - 32px), 760px); }
+  .vton-layout { grid-template-columns: minmax(0,45fr) minmax(0,55fr); gap: 18px; }
+  .vton-page-header { grid-template-columns: 1fr; gap: 12px; }
+  .vton-page-header > div { grid-column: 1; grid-row: 1; padding-top: 34px; }
+  .vton-back { grid-row: 1; }
+}
+
+@media (max-width: 680px) {
+  .vton-page-shell { width: calc(100% - 24px); padding-top: 18px; }
+  .vton-page-header h1 { font-size: 28px; }
+  .vton-layout { grid-template-columns: 1fr; }
+  .vton-product-panel, .vton-upload-panel { border-radius: 14px; }
+  .vton-image-box, .vton-photo-preview { max-height: 440px; }
+  .vton-upload-actions { grid-template-columns: 1fr; }
+  .vton-result-grid { grid-template-columns: 1fr; }
+  .vton-result-actions { grid-template-columns: 1fr; }
+  .vton-result-actions .vton-btn { width: 100%; }
+  .vton-result-actions .vton-text-action { grid-column: 1; }
+}
