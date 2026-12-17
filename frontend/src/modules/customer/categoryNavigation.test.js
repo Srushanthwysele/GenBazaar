@@ -28,7 +28,7 @@ test("all requested navigation groups and subcategories are configured", () => {
     "Books, Stationery & Learning",
     "Automotive",
     "Industrial, Scientific & Safety",
-    "Medical & Personal Care Supplies",
+    "Health & Wellness",
     "Music, Movies & Entertainment",
     "Gaming & Virtual Reality",
   ]);
@@ -39,7 +39,7 @@ test("all requested navigation groups and subcategories are configured", () => {
 
 test("navigation labels preserve the requested mappings and all canonical categories remain mapped", () => {
   assert.deepEqual(CATEGORY_NAVIGATION.map((item) => item.label), [
-    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTHCARE", "SPORTS", "MORE",
+    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTH & WELLNESS", "SPORTS", "MORE",
   ]);
   for (const groupId of CATEGORY_NAVIGATION.flatMap((item) => item.groupIds)) {
     assert.ok(CATEGORY_GROUPS.some((item) => item.id === groupId), `Missing category group: ${groupId}`);

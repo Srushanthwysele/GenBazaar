@@ -1,4 +1,4 @@
-import { GST_CONDITION_IDS, HEALTH_TYPES, SELLER_AGREEMENT_VERSION, isFutureLicenceDate, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { GST_CONDITION_IDS, SELLER_AGREEMENT_VERSION, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
 import { isEmailVerified, requestEmailOtp, verifyEmailOtp } from "./authService";
 import { repairMojibakeData } from "../utils/textEncoding";
 
@@ -47,7 +47,6 @@ function saveDraft(draft) {
     selectedProductTypes: [...(draft.selectedProductTypes || [])],
     selectedHealthTypes: [...(draft.selectedHealthTypes || [])],
     conditionalIds: [...(draft.conditionalIds || [])],
-    healthFields: { ...(draft.healthFields || {}) },
     healthLegalDeclaration: Boolean(draft.healthLegalDeclaration),
     restrictedDrugDeclaration: Boolean(draft.restrictedDrugDeclaration),
     sellerChecklistAcknowledged: Boolean(draft.sellerChecklistAcknowledged),
@@ -259,15 +258,9 @@ const mockSellerVerificationAdapter = {
     }
     const previousDocuments = new Map((previous?.documents || []).map((document) => [document.id, document]));
     const selectedHealthTypes = input.selectedHealthTypes || [];
-    const healthFields = input.healthFields || {};
     const healthcareSelected = (input.selectedProductTypes || []).includes("healthcare");
     if (healthcareSelected && (!selectedHealthTypes.length || !input.healthLegalDeclaration || !input.restrictedDrugDeclaration)) {
       throw new Error("Choose a healthcare product type and accept both healthcare declarations.");
-    }
-    if (healthcareSelected && selectedHealthTypes.includes("medicines")) {
-      const missingField = HEALTH_TYPES.medicines.fields.find((field) => !String(healthFields[field.id] || "").trim());
-      if (missingField) throw new Error(`Complete the required field: ${missingField.label}.`);
-      if (!isFutureLicenceDate(healthFields.licenceValidityDate)) throw new Error("Drug licence validity date must be in the future.");
     }
     const configuredDocuments = sellerDocumentRequirements(input.sellerType, conditionalIds, input.selectedProductTypes, selectedHealthTypes);
     const optionalWithSubmission = configuredDocuments.filter((document) => !document.required && (
@@ -369,7 +362,6 @@ const mockSellerVerificationAdapter = {
       sellerType: input.sellerType,
       selectedProductTypes: [...(input.selectedProductTypes || [])],
       selectedHealthTypes: [...selectedHealthTypes],
-      healthFields: healthcareSelected && selectedHealthTypes.includes("medicines") ? { ...healthFields } : {},
       healthLegalDeclaration: healthcareSelected && Boolean(input.healthLegalDeclaration),
       restrictedDrugDeclaration: healthcareSelected && Boolean(input.restrictedDrugDeclaration),
       conditionalIds: [...conditionalIds],
@@ -520,14 +512,13 @@ const mockSellerVerificationAdapter = {
   },
 
   reviewHealthcareVerification(sellerId, action, reason = "", checklist = {}) {
-    if (!["approved", "rejected", "changes_requested"].includes(action)) throw new Error("Choose a valid healthcare verification decision.");
+    if (!["approved", "rejected", "changes_requested"].includes(action)) throw new Error("Choose a valid Health & Wellness verification decision.");
     if (action !== "approved" && !reason.trim()) throw new Error("A reason is required for rejection or requested changes.");
     const submission = submissions.find((item) => item.sellerId === sellerId);
-    if (!submission || !submission.selectedProductTypes?.includes("healthcare")) throw new Error("Healthcare seller submission not found.");
+    if (!submission || !submission.selectedProductTypes?.includes("healthcare")) throw new Error("Health & Wellness seller submission not found.");
     if (action === "approved") {
-      if (!Object.values(checklist).every(Boolean)) throw new Error("Complete all three healthcare verification checks before approving.");
-      if (submission.selectedHealthTypes?.includes("medicines") && !isFutureLicenceDate(submission.healthFields?.licenceValidityDate)) throw new Error("The drug licence is expired or has no valid future date.");
-      if (submission.documents.some((document) => document.required && document.status !== "approved")) throw new Error("Approve every required document before approving healthcare verification.");
+      if (!Object.values(checklist).every(Boolean)) throw new Error("Complete all three Health & Wellness compliance checks before approving.");
+      if (submission.documents.some((document) => document.required && document.status !== "approved")) throw new Error("Approve every required document before approving Health & Wellness verification.");
     }
     const now = new Date().toISOString();
     const updated = { ...submission, status: action, reviewReason: reason.trim(), healthcareReview: { status: action, reason: reason.trim(), checklist: { ...checklist }, reviewedAt: now }, updatedAt: now };

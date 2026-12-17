@@ -256,10 +256,16 @@ export const REQUESTED_CATEGORY_GROUPS = [
     listingsEnabled: false,
     disabledReason: "Listings are disabled until seller and product compliance verification is available.",
   }),
-  group("medical-personal-care-supplies", "Medical & Personal Care Supplies", [
-    subcategory("medical-consumables", "Medical Consumables", [], /medical consumable/i),
-    subcategory("home-health-devices", "Home Health Devices", [], /health device|blood pressure|thermometer/i),
-    subcategory("selected-wellness-products", "Selected Wellness Products", [], /wellness product/i),
+  group("medical-personal-care-supplies", "Health & Wellness", [
+    subcategory("health-monitoring-devices", "Health Monitoring Devices", [], /blood pressure|thermometer|health monitor/i),
+    subcategory("first-aid-essentials", "First Aid Essentials", [], /first aid/i),
+    subcategory("personal-hygiene", "Personal Hygiene", [], /hygiene|handwash/i),
+    subcategory("fitness-wellness", "Fitness & Wellness", [], /yoga|resistance|fitness/i),
+    subcategory("orthopaedic-support", "Orthopaedic Support", [], /knee support|wrist support|orthopaedic/i),
+    subcategory("elderly-care", "Elderly Care", [], /elderly|shower seat|daily living/i),
+    subcategory("oral-care", "Oral Care", [], /toothbrush|oral care/i),
+    subcategory("baby-care", "Baby Care", [], /baby grooming|nail care/i),
+    subcategory("daily-wellness", "Daily Wellness", [], /wellness planner|self-care/i),
   ], {
     listingsEnabled: false,
     disabledReason: "Listings are disabled until seller and product compliance verification is available.",
@@ -314,7 +320,7 @@ export const CATEGORY_NAVIGATION = [
   { label: "GROCERY", groupIds: ["grocery-food-nutrition"] },
   { label: "ELECTRONICS", groupIds: ["electronics", "tv-home-appliances", "gaming-virtual-reality"] },
   { label: "FOOTWEAR", groupIds: ["footwear"] },
-  { label: "HEALTHCARE", groupIds: ["medical-personal-care-supplies"] },
+  { label: "HEALTH & WELLNESS", groupIds: ["medical-personal-care-supplies"] },
   { label: "SPORTS", groupIds: ["sports-fitness-outdoors"] },
   {
     label: "MORE",

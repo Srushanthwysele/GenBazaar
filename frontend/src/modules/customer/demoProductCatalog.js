@@ -178,7 +178,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Hand-Painted Ceramic Mug", "Natural Soy Candle Set", "Handwoven Jute Doormat", "Brass Decorative Diya", "Handcrafted Paper Journal",
     ],
   },
-  "medicines-healthcare": {
+  "health-wellness": {
     category: HEALTHCARE_CATEGORY_NAME,
     products: HEALTHCARE_DEMO_PRODUCTS.map(({ name }) => name),
   },
@@ -224,7 +224,7 @@ const CATEGORY_PRICE_GUIDES = {
   automotive: [599, 100],
   "jewellery-accessories": [499, 100],
   "local-handmade-products": [499, 100],
-  "medicines-healthcare": [299, 50],
+  "health-wellness": [299, 50],
 };
 
 const PRICE_OVERRIDES = [
@@ -282,7 +282,7 @@ const MATERIALS = {
   automotive: "Automotive-grade materials",
   "jewellery-accessories": "Decorative jewellery materials",
   "local-handmade-products": "Locally crafted natural materials",
-  "medicines-healthcare": "Sample healthcare accessories and wellness supplies",
+  "health-wellness": "General health and wellness accessories",
 };
 
 const COLORS = ["Classic", "Natural", "Olive", "Blue", "Multicolor"];
@@ -714,8 +714,7 @@ function roundedPrice(value) {
 }
 
 export function getDemoProductPrice(categoryId, name, productIndex, sellerIndex = 0) {
-  const healthcareProduct = categoryId === "medicines-healthcare" ? getHealthcareProduct(name) : null;
-  if (healthcareProduct?.prescriptionRequired) return healthcareProduct.price;
+  const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   if (healthcareProduct) return healthcareProduct.price + (sellerIndex % 3) * 25;
   const exactKitchenPrice = ANNAPURNA_STEEL_HOUSE_PRICES[name];
   if (categoryId === "kitchen" && exactKitchenPrice) return exactKitchenPrice;
@@ -731,9 +730,9 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
   const catalog = DEMO_PRODUCT_CATALOG[categoryId];
   if (!catalog) throw new Error(`Missing demo product catalogue for category: ${categoryId}`);
 
-  const healthcareProduct = categoryId === "medicines-healthcare" ? getHealthcareProduct(name) : null;
+  const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   const price = getDemoProductPrice(categoryId, name, productIndex, sellerIndex);
-  const stock = healthcareProduct?.prescriptionRequired ? healthcareProduct.stock : (productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22);
+  const stock = healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22));
   const brand = BRAND_PATTERNS.find(([pattern]) => pattern.test(name))?.[1];
   const priceLabel = price.toLocaleString("en-IN");
   const image = getKitchenProductImagePath(categoryId, name)
@@ -771,7 +770,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     sellerSlug: business.slug,
     businessId: business.id,
     description: healthcareProduct
-      ? `${name}, offered by ${business.name}. This is a fictional healthcare demo product, not medical advice. No real medicine is sold or dispensed.`
+      ? healthcareProduct.description
       : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`,
     subcategory: healthcareProduct?.subcategory || business.specializations[productIndex % business.specializations.length],
     stock,
@@ -792,14 +791,12 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     photoPath: getDemoProductImagePath(categoryId, business.id, name),
     imagePending: !image,
     isDemoListing: true,
-    ...(categoryId === "medicines-healthcare" ? {
+    ...(categoryId === "health-wellness" ? {
       isHealthcareDemo: true,
-      isMedicine: healthcareProduct?.subcategory === "Non-Prescription Medicines" || healthcareProduct?.prescriptionRequired === true,
-      prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
-      classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
-      manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",
-      saleRestrictions: healthcareProduct?.saleRestrictions || ["Demo sample only", "Pharmacy unverified"],
-      sellerVerificationStatus: "unverified_demo",
+      isMedicine: false,
+      classificationSource: "General health and wellness accessory",
+      saleRestrictions: ["No medicines or prescription products"],
+      sellerVerificationStatus: "wellness_demo",
       demoOnly: true,
     } : {}),
     rating: business.rating,

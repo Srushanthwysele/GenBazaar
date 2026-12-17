@@ -19,7 +19,9 @@ export function getCustomerAddresses() {
 export function saveCustomerAddress(address) {
   const isUpdate = Boolean(address.id);
   return apiRequest(
-    isUpdate ? `/customers/me/addresses/${address.id}` : "/customers/me/addresses",
+    isUpdate
+      ? `/customers/me/addresses/${address.id}`
+      : "/customers/me/addresses",
     {
       method: isUpdate ? "PATCH" : "POST",
       body: {
@@ -29,6 +31,8 @@ export function saveCustomerAddress(address) {
         city: address.city,
         state: address.state,
         pinCode: address.pinCode,
+        label: address.label || "Other",
+        isDefault: Boolean(address.isDefault),
       },
       authenticated: true,
     },

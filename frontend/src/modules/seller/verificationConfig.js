@@ -151,58 +151,25 @@ export const PRODUCT_TYPES = {
     docs: [],
   },
   healthcare: {
-    label: "Healthcare & wellness",
+    label: "Health & Wellness",
     docs: [],
   },
 };
 
 export const HEALTH_TYPES = {
-  medicines: {
-    label: "Medicines (pharmacy / medical shop)",
-    docs: [
-      { id: "drug_licence", label: "Drug licence (retail or wholesale)" },
-      { id: "pharmacist_certificate", label: "Registered pharmacist's certificate" },
-      { id: "pharmacist_registration", label: "Pharmacist's state pharmacy council registration" },
-      { id: "pharmacy_premises_proof", label: "Pharmacy premises address proof" },
-      { id: "pharmacy_shop_photo", label: "Shop photo showing displayed licence and shop board" },
-    ],
-    fields: [
-      { id: "drugLicenceNumber", label: "Drug licence number", type: "text" },
-      { id: "licenceValidityDate", label: "Licence validity date", type: "date" },
-      { id: "pharmacistFullName", label: "Pharmacist full name", type: "text" },
-      { id: "pharmacistRegistrationNumber", label: "Pharmacist registration number", type: "text" },
-      { id: "shopAddress", label: "Shop address exactly as on the licence", type: "textarea" },
-    ],
+  monitoring: {
+    label: "Health Monitoring Devices",
+    docs: [{ id: "health_device_compliance", label: "Applicable health-device compliance evidence" }],
     conditional: [],
   },
-  ayurvedic: {
-    label: "Ayurvedic / herbal medicines",
-    docs: [{ id: "ayush_licence", label: "State AYUSH licence" }],
-    conditional: [{
-      id: "ayurvedic_food_supplement",
-      when: "I also sell food-type supplements",
-      docs: [fssaiDocument],
-    }],
-  },
-  supplements: {
-    label: "Supplements & nutrition",
-    docs: [fssaiDocument],
-    conditional: [],
-  },
-  devices: {
-    label: "Medical devices",
-    docs: [{ id: "medical_device_licence", label: "Medical device licence/registration (where required)" }],
-    conditional: [{
-      id: "device_resell",
-      when: "I resell medical devices",
-      docs: [{ id: "device_supplier_invoices", label: "Purchase invoices from licensed supplier", multiple: true }],
-    }],
-  },
-  other: {
-    label: "Other health items (masks, support belts, hot-water bags)",
-    docs: [],
-    conditional: [],
-  },
+  first_aid: { label: "First Aid Essentials", docs: [], conditional: [] },
+  hygiene: { label: "Personal Hygiene", docs: [], conditional: [] },
+  fitness: { label: "Fitness & Wellness", docs: [], conditional: [] },
+  orthopaedic: { label: "Orthopaedic Support", docs: [], conditional: [] },
+  elderly: { label: "Elderly Care", docs: [], conditional: [] },
+  oral: { label: "Oral Care", docs: [], conditional: [] },
+  baby: { label: "Baby Care", docs: [], conditional: [] },
+  daily: { label: "Daily Wellness", docs: [], conditional: [] },
 };
 
 const withMultipleFlag = (documents = []) => documents.map((document) => ({ ...document, multiple: Boolean(document.multiple) }));
@@ -245,28 +212,6 @@ export function getLicenceExpiryStatus(dateValue, now = new Date()) {
   if (!isFutureLicenceDate(dateValue, now)) return "expired";
   const daysRemaining = Math.ceil((expiry - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   return daysRemaining <= 30 ? "expiring_soon" : "valid";
-}
-
-export const PHARMACY_DOCUMENT_IDS = [
-  "drug_licence",
-  "pharmacist_certificate",
-  "pharmacist_registration",
-  "pharmacy_premises_proof",
-  "pharmacy_shop_photo",
-];
-
-export function validatePharmacyDetails(fields = {}, uploadedFiles = {}, now = new Date()) {
-  const fieldErrors = {};
-  HEALTH_TYPES.medicines.fields.forEach((field) => {
-    const value = String(fields[field.id] || "").trim();
-    if (!value) fieldErrors[field.id] = "This field is required.";
-    else if (field.id === "drugLicenceNumber" && value.length < 5) fieldErrors[field.id] = "Enter at least 5 characters.";
-    else if (field.id === "licenceValidityDate" && !isFutureLicenceDate(value, now)) fieldErrors[field.id] = "Enter a future date";
-  });
-  const uploadErrors = Object.fromEntries(PHARMACY_DOCUMENT_IDS
-    .filter((id) => !((uploadedFiles[id] || []).length))
-    .map((id) => [id, "Upload this required document."]));
-  return { fieldErrors, uploadErrors, firstInvalidField: HEALTH_TYPES.medicines.fields.find((field) => fieldErrors[field.id])?.id || "" };
 }
 
 export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProductTypes = [], selectedHealthTypes = []) {

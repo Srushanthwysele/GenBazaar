@@ -1,5 +1,6 @@
 import {
   IsEmail,
+  IsDateString,
   IsOptional,
   IsString,
   Matches,
@@ -23,4 +24,8 @@ export class UpdateCustomerProfileDto {
   @IsString()
   @Matches(/^\+91[6-9]\d{9}$/)
   phoneNumber?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string | null;
 }

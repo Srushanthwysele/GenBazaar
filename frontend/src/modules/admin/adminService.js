@@ -90,7 +90,6 @@ export const ADMIN_NAVIGATION = [
   { id: "verification", label: "Verification", path: "/admin/verification", roles: ["super_admin", "verification_admin"] },
   { id: "products", label: "Products", path: "/admin/products", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "categories", label: "Categories", path: "/admin/categories", roles: ["super_admin", "operations_admin"] },
-  { id: "healthcare", label: "Healthcare", path: "/admin/healthcare", roles: ["super_admin", "verification_admin"] },
   { id: "orders", label: "Orders", path: "/admin/orders", roles: ["super_admin", "operations_admin"] },
   { id: "subscriptions", label: "Subscriptions", path: "/admin/subscriptions", roles: ["super_admin", "operations_admin"] },
   { id: "complaints", label: "Complaints", path: "/admin/complaints", roles: ["super_admin", "operations_admin"] },
@@ -266,7 +265,7 @@ export const adminService = {
     assertRole(actor, ["super_admin", "operations_admin"]);
     const name = category.name.trim();
     if (!name || !category.description.trim()) throw new Error("Category name and description are required.");
-    if (/\b(medicines?|medical devices?)\b/i.test(name)) throw new Error("Medicines and medical devices are not available marketplace categories.");
+    if (/\b(medicines?|pharmaceuticals?|prescription products?)\b/i.test(name)) throw new Error("Medicines and prescription products are not available marketplace categories.");
     const current = category.id ? data.categories.find((item) => item.id === category.id) : null;
     if (category.id && !current) throw new Error("Category record not found.");
     if (data.categories.some((item) => item.id !== category.id && item.name.toLowerCase() === name.toLowerCase())) throw new Error("A category with this name already exists.");
