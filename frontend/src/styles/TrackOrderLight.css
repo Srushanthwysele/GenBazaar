@@ -1,0 +1,14 @@
+.track-order-page{--track-soft:#F4F5F0;--track-ink:#121212;--track-brand:#4A5A3A;background:#fff;color:#121212}
+.track-order-page .track-order-header,.track-order-page .track-order-main,.track-order-page .track-order-aside{color:#121212}
+.track-order-page .track-product-card,.track-order-page .track-timeline-panel,.track-order-page .track-order-aside section,.track-order-page .track-order-picker button{background:#fff;color:#121212;border-color:#e1e4dc}
+.track-order-page .track-product-info h2,.track-order-page .track-timeline-panel h2,.track-order-page .track-timeline-copy h3,.track-order-page .track-order-aside h2,.track-order-page .track-order-aside dd,.track-order-page .track-product-info dd{color:#121212}
+.track-order-page .track-order-header p,.track-order-page .track-product-info p,.track-order-page .track-demo-note,.track-order-page .track-timeline-copy p,.track-order-page .track-order-aside dt,.track-order-page .track-product-info dt,.track-order-page .track-empty p{color:#62685d}
+.track-order-page .track-timeline-node{background:#fff;color:#fff;border-color:#aeb3a7}
+.track-order-page .track-timeline li.is-complete .track-timeline-node,.track-order-page .track-timeline li.is-current .track-timeline-node{background:#4A5A3A;border-color:#4A5A3A}
+.track-order-page .track-timeline li.is-complete:not(:last-child)::before{background:#4A5A3A}
+.track-order-page .track-timeline-copy time,.track-order-page .track-order-picker button span:last-child{color:#4A5A3A}
+.track-order-page .track-status,.track-order-page .track-order-product-placeholder{background:#F4F5F0;color:#4A5A3A}
+.track-order-page .track-primary{background:var(--navbar-olive,#4B5C39);border-color:var(--navbar-olive,#4B5C39);color:#fff}
+.track-order-page .track-secondary{background:#fff;border-color:#4A5A3A;color:#4A5A3A}
+.track-order-page .track-secondary:hover{background:#F4F5F0}
+@media(prefers-color-scheme:dark){.track-order-page{--track-soft:#F4F5F0;--track-ink:#121212;--track-brand:#4A5A3A;background:#fff;color:#121212}.track-order-page .track-product-card,.track-order-page .track-timeline-panel,.track-order-page .track-order-aside section,.track-order-page .track-order-picker button{background:#fff;color:#121212;border-color:#e1e4dc}.track-order-page .track-timeline-node{background:#fff}.track-order-page .track-secondary{background:#fff;color:#4A5A3A}.track-order-page .track-status{background:#F4F5F0;color:#4A5A3A}}

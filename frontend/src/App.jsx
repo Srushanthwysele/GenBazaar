@@ -15,6 +15,11 @@ import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlis
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
+import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
+import TrackOrder from "./modules/customer/pages/TrackOrder";
+import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
+import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
+import { orderTrackingService } from "./services/orderTrackingService";
 import Footer from "./components/navigation/Footer";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
@@ -1256,7 +1261,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     deliveryTriggerRef.current?.focus();
   }
 
-  const isProfileRoute = ["/account", "/orders", "/coupons", "/addresses", "/contact", "/login/customer", "/login/seller", "/register/customer", "/register/seller"].includes(location.pathname);
+  const isProfileRoute = ["/account", "/orders", "/coupons", "/addresses", "/contact", "/help-center", "/login/customer", "/login/seller", "/register/customer", "/register/seller"].includes(location.pathname);
 
   return (
     <>
@@ -1457,7 +1462,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
                     <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
                     <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
-                    <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Contact Us</Link>
+                    <Link className="profile-dropdown-item" to="/help-center" role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
                   </div>
                 </>
               ) : user.role === "seller" ? (
@@ -1494,7 +1499,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
                     <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
                     <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
-                    <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Contact Us</Link>
+                    <Link className="profile-dropdown-item" to="/help-center" role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
                   </div>
                   <hr className="profile-dropdown-divider" />
                   <button
@@ -1532,8 +1537,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
               <hr className="profile-dropdown-divider" />
               <div className="profile-dropdown-links">
                 <Link className="profile-dropdown-item" to="/register/seller" role="menuitem" onClick={closeProfileMenu}>Become a Seller</Link>
-                <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Track Order</Link>
-                <Link className="profile-dropdown-item" to="/contact" role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
+                <Link className="profile-dropdown-item" to="/track-order" role="menuitem" onClick={closeProfileMenu}>Track Order</Link>
               </div>
               <label className="profile-language">Language<select aria-label="Language"><option value="en">English</option><option value="hi" disabled>Hindi (coming soon)</option></select></label>
             </div>
@@ -2343,6 +2347,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
           ? <img src={product.image} alt={product.name} loading="eager" onError={() => setImageFailed(true)} />
           : <div className="detail-image-placeholder">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>}
         <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
+        <VirtualTryOn product={product} user={cartState?.user} onAdd={(item, quantity) => onAdd(item, quantity, galleryRef.current?.querySelector("img"))} />
       </div>
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
@@ -2854,6 +2859,13 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder }) {
           mobile: String(formData.get("mobile") || ""),
           address: String(formData.get("address") || ""),
           deliveryOption: String(formData.get("deliveryOption") || "seller"),
+          status: "Confirmed",
+          fulfilmentStatus: "confirmed",
+          paymentStatus: "Demo payment not collected",
+          statusHistory: [
+            { key: "placed", label: "Order Placed", at: new Date().toISOString() },
+            { key: "confirmed", label: "Order Confirmed", at: new Date().toISOString() },
+          ],
         });
       }}>
         <label htmlFor="checkout-full-name">Full name<input id="checkout-full-name" name="fullName" required autoComplete="name" defaultValue={user.name} /></label>
@@ -2888,7 +2900,7 @@ function OrderConfirmation({ orders }) {
       <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
       <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
-    <div className="order-confirmation-actions"><Link className="button primary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
+    <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
 }
 
@@ -2917,9 +2929,10 @@ function OrderHistory({ user, orders, onSignOut }) {
   const customerOrders = orders.filter((order) => order.customerId === user.id);
   return <Workspace title="Order history" subtitle="Your GenBazaar purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
-      <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">Confirmed</span></header>
+      <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">{order.status || "Confirmed"}</span></header>
       <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
       <OrderBreakdown summary={order.summary} />
+      <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
     </article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No orders yet. Your completed purchases will appear here.</p><Link className="button primary" to="/shop">Start shopping</Link></div></section>}
   </Workspace>;
 }
@@ -3029,7 +3042,7 @@ function ContactUs({ user }) {
           <h2>Helpful links</h2>
           <p>Looking for an existing purchase or exploring local stores?</p>
           <div className="contact-quick-links">
-            <Link className="button secondary" to="/orders">Track orders</Link>
+            <Link className="button secondary" to="/track-order">Track orders</Link>
             <Link className="button secondary" to="/shop">Browse marketplace</Link>
           </div>
         </section>
@@ -4303,11 +4316,43 @@ function SellerDashboard({ user, onSignOut }) {
   return <Workspace title="Good morning" subtitle="Manage your local business" role="seller" nav={nav} user={user} onSignOut={onSignOut}><div className="stat-grid">{metrics.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Available after data is connected</small></article>)}</div><div className="workspace-grid"><section className="panel"><h2>Recent orders</h2><div className="empty-state compact"><p>No orders yet.</p></div></section><section className="panel"><h2>Store readiness</h2><div className="progress"><span style={{width:"25%"}} /></div><p>Complete your business profile and verification to prepare your store.</p><Link className="text-link" to="/seller/profile">Continue setup <Icon name="arrow" /></Link></section></div></Workspace>;
 }
 
+function SellerOrderManagement({ user }) {
+  const snapshot = useSyncExternalStore(orderTrackingService.subscribe, orderTrackingService.getSnapshot, orderTrackingService.getSnapshot);
+  const allOrders = useMemo(() => orderTrackingService.getOrders(), [snapshot]);
+  const [feedback, setFeedback] = useState("");
+
+  function update(order, nextStatus) {
+    setFeedback("");
+    try {
+      orderTrackingService.updateOrderStatus(order.id, nextStatus);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not update the demo order.");
+    }
+  }
+
+  const ownOrders = allOrders.filter((order) => {
+    const sellers = order.items?.map((item) => item.seller).filter(Boolean) || [];
+    return sellers.length === 0 || sellers.some((seller) => seller === user.businessName || seller === user.name);
+  });
+
+  return <section className="panel"><div className="panel-head"><h2>Demo order management</h2><span>Shared browser demo</span></div>{feedback&&<p className="seller-form-error" role="alert">{feedback}</p>}{ownOrders.length?<div className="seller-order-list">{ownOrders.map((order)=>{
+    const current=String(order.fulfilmentStatus||order.status||"confirmed").toLowerCase();
+    const pickup=order.deliveryOption=== "pickup";
+    const options=pickup
+      ? [{key:"confirmed",label:"Confirm Order"},{key:"preparing",label:"Preparing Order"},{key:"ready",label:"Ready for Pickup"},{key:"collected",label:"Collected"}]
+      : [{key:"confirmed",label:"Confirm Order"},{key:"preparing",label:"Preparing Order"},{key:"packed",label:"Packed"},{key:"shipped",label:"Shipped"},{key:"out",label:"Out for Delivery"},{key:"delivered",label:"Delivered"}];
+    const terminal=["cancelled","delivered","collected"].includes(current);
+    return <article className="seller-order-row" key={order.id}><div><b>{order.orderNumber}</b><small>{order.items?.map((item)=>item.name).join(" · ")}</small></div><span className="order-status">{order.status||"Confirmed"}</span><select aria-label={`Update ${order.orderNumber}`} disabled={terminal} value={current} onChange={(event)=>update(order,event.target.value)}><option value={current} disabled>{order.status||"Current status"}</option>{options.filter((option)=>option.key!==current).map((option)=><option key={option.key} value={option.key}>{option.label}</option>)}</select>{!terminal&&<Button variant="secondary" onClick={()=>update(order,current=== "confirmed"?"preparing":pickup?"ready":"packed")}>Advance demo status</Button>}</article>;
+  })}</div>:<div className="empty-state compact"><p>No demo customer orders are available yet.</p></div>}</section>;
+}
+
 function SellerPage({ view, user, onSignOut }) {
   const titles = { profile:["Business profile","Keep store information accurate"], verification:["Seller verification","Review or submit verification information"], products:["Product management","Create and manage your catalogue"], inventory:["Inventory","Track available stock"], orders:["Orders","Manage received orders"], subscription:["Subscription","Review the available subscription status"] };
   const [title, subtitle] = titles[view] || ["Seller portal","Manage your business"];
   const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
-  const content = view === "products"
+  const content = view === "orders"
+    ? <SellerOrderManagement user={user} />
+    : view === "products"
     ? <SellerProductManagement user={user} />
     : view === "verification"
       ? <SellerVerificationStatusPage user={user} />
@@ -4978,6 +5023,7 @@ export default function App() {
           <Route path="/businesses" element={<Businesses />} />
           <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/product/:id" element={<ProductDetails onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={allProducts} user={authState.user} onAdd={addToCart} />} />
           <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} ensureWishlisted={ensureWishlisted} onToggleWishlist={toggleWishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} />} />
           <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
@@ -5001,7 +5047,10 @@ export default function App() {
           <Route path="/addresses" element={<SavedAddresses user={authState.user} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} />} />
           <Route path="/coupons" element={<Coupons user={authState.user} onSignOut={signOut} />} />
           <Route path="/contact" element={<ContactUs user={authState.user} />} />
+          <Route path="/help-center" element={<HelpCenterExperience user={authState.user} orders={orders} />} />
           <Route path="/orders" element={<OrderHistory user={authState.user} orders={orders} onSignOut={signOut} />} />
+          <Route path="/track-order" element={<TrackOrder user={authState.user} orders={orders} />} />
+          <Route path="/track-order/:orderId" element={<TrackOrder user={authState.user} orders={orders} />} />
           <Route path="/seller" element={<SellerDashboard user={authState.user} onSignOut={signOut} />} />
           <Route path="/seller/:view" element={<SellerRoute user={authState.user} onSignOut={signOut} />} />
           <Route path="/admin" element={<AdminPortal user={authState.user} onSignOut={signOut} />} />
