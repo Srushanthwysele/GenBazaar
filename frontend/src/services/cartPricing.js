@@ -50,7 +50,8 @@ export function calculateCartSummary(items, couponCode = "", deliveryLocation = 
 }
 
 export function formatCurrency(amount) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+  const numericAmount = Number(amount);
+  return `₹${Number.isFinite(numericAmount) ? numericAmount.toLocaleString("en-IN") : "0"}`;
 }
 
 export function getDiscountPercentage(originalPrice, price) {

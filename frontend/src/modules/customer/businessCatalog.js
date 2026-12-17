@@ -18,7 +18,7 @@ const definitions = [
   ["automotive", "Automotive", "Surya Auto Accessories", ["DriveWell Auto Accessories"], "automotive", "Vehicle accessories and useful motoring essentials."],
   ["jewellery-accessories", "Jewellery & Accessories", "Kanaka Durga Jewellers", ["Kanaka Jewellery Studio"], "jewellery-accessories", "Traditional jewellery and accessories inspired by local craftsmanship."],
   ["local-handmade-products", "Local & Handmade", "Sri Venkateswara Handicrafts", ["Coastal Handloom and Crafts"], "local-handmade-products", "Handmade crafts, pottery and home accents from independent makers."],
-  ["medicines-healthcare", "Medicines & Healthcare", "Demo Local Pharmacy", ["Demo Wellness Supply Store"], "medicines-healthcare", "Fictional demo storefront for sample healthcare accessories and wellness products."],
+  ["health-wellness", "Health & Wellness", "Demo Wellness Supply Store", [], "health-wellness", "General wellness, hygiene and healthcare accessories from local storefronts."],
 ];
 
 export const HYDERABAD_LOCALITIES = [
@@ -32,6 +32,83 @@ export const HYDERABAD_LOCALITIES = [
   ["Begum Bazaar", "500012"], ["General Bazaar", "500003"], ["Ranigunj", "500003"], ["Laad Bazaar", "500002"],
   ["Shilparamam", "500081"],
 ];
+
+// Approximate area centers for local, offline nearest-locality suggestions.
+const HYDERABAD_LOCALITY_COORDINATES = {
+  Kukatpally: [17.493, 78.399],
+  KPHB: [17.485, 78.392],
+  Madhapur: [17.448, 78.392],
+  Gachibowli: [17.440, 78.349],
+  Kondapur: [17.461, 78.356],
+  "Jubilee Hills": [17.433, 78.407],
+  "Banjara Hills": [17.413, 78.448],
+  Ameerpet: [17.438, 78.448],
+  "SR Nagar": [17.444, 78.448],
+  Begumpet: [17.443, 78.468],
+  Secunderabad: [17.440, 78.498],
+  Dilsukhnagar: [17.369, 78.525],
+  "LB Nagar": [17.346, 78.552],
+  Uppal: [17.401, 78.559],
+  Miyapur: [17.497, 78.364],
+  Chandanagar: [17.494, 78.316],
+  Abids: [17.385, 78.475],
+  Koti: [17.385, 78.487],
+  Charminar: [17.362, 78.475],
+  Nampally: [17.391, 78.467],
+  Mehdipatnam: [17.394, 78.443],
+  Tolichowki: [17.401, 78.416],
+  Manikonda: [17.406, 78.373],
+  Nizampet: [17.519, 78.385],
+  Kompally: [17.540, 78.487],
+  Malkajgiri: [17.450, 78.536],
+  ECIL: [17.477, 78.555],
+  Somajiguda: [17.424, 78.458],
+  "Begum Bazaar": [17.384, 78.474],
+  "General Bazaar": [17.442, 78.497],
+  Ranigunj: [17.438, 78.498],
+  "Laad Bazaar": [17.362, 78.475],
+  Shilparamam: [17.453, 78.381],
+};
+
+const MAX_LOCALITY_MATCH_DISTANCE_KM = 15;
+
+function getDistanceInKm(latitude, longitude, targetLatitude, targetLongitude) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(targetLatitude - latitude);
+  const longitudeDelta = radians(targetLongitude - longitude);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(latitude))
+    * Math.cos(radians(targetLatitude))
+    * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+export function getNearestHyderabadLocality(latitude, longitude) {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+
+  let nearest = null;
+  for (const [city, pinCode] of HYDERABAD_LOCALITIES) {
+    const coordinates = HYDERABAD_LOCALITY_COORDINATES[city];
+    if (!coordinates) continue;
+
+    const distanceKm = getDistanceInKm(latitude, longitude, coordinates[0], coordinates[1]);
+    if (!nearest || distanceKm < nearest.distanceKm) {
+      nearest = { city, pinCode, distanceKm };
+    }
+  }
+
+  if (!nearest || nearest.distanceKm > MAX_LOCALITY_MATCH_DISTANCE_KM) return null;
+  return { ...nearest, distanceKm: Math.round(nearest.distanceKm * 10) / 10 };
+}
 
 const categoryLocalities = {
   mobiles: ["Ameerpet", "Kukatpally", "KPHB", "Secunderabad", "Abids", "Madhapur", "Koti", "Dilsukhnagar", "Begumpet", "LB Nagar", "Mehdipatnam"],
@@ -50,7 +127,7 @@ const categoryLocalities = {
   automotive: ["Ranigunj", "Uppal", "LB Nagar", "Kukatpally", "Malkajgiri", "Kompally", "ECIL", "Miyapur", "Secunderabad", "Manikonda"],
   "jewellery-accessories": ["Charminar", "Laad Bazaar", "Somajiguda", "General Bazaar", "Koti", "Jubilee Hills", "Banjara Hills", "Abids", "Secunderabad", "Ameerpet"],
   "local-handmade-products": ["Madhapur", "Shilparamam", "Charminar", "Jubilee Hills", "Laad Bazaar", "Banjara Hills", "Somajiguda", "Koti", "Abids", "Mehdipatnam"],
-  "medicines-healthcare": ["Ameerpet", "Kukatpally", "Madhapur"],
+  "health-wellness": ["Ameerpet", "Kukatpally"],
 };
 
 export const FEATURED_SELLER_DETAILS = [
@@ -70,7 +147,7 @@ export const FEATURED_SELLER_DETAILS = [
   { categoryId: "automotive", name: "Raju Auto Spares", ownerName: "Raju", image: "/images/featured-sellers/automotive.jpg" },
   { categoryId: "jewellery-accessories", name: "Lakshmi Jewellers", ownerName: "Venkatesh", image: "/images/featured-sellers/jewellery-accessories.jpg" },
   { categoryId: "local-handmade-products", name: "Telugu Handicrafts", ownerName: "Madhavi", image: "/images/featured-sellers/local-handmade-products.jpg" },
-  { categoryId: "medicines-healthcare", name: "Demo Local Pharmacy", ownerName: "Sample storefront", image: HEALTHCARE_SUBCATEGORIES[3].image },
+  { categoryId: "health-wellness", name: "Demo Wellness Supply Store", ownerName: "Sample storefront", image: HEALTHCARE_SUBCATEGORIES[3].image },
 ];
 
 const legacyBusinessRouteNames = {
@@ -90,7 +167,7 @@ const legacyBusinessRouteNames = {
   automotive: ["Ranigunj Auto House", "Uppal Motor Accessories", "LB Nagar Drive Care", "Kukatpally Auto Style", "Malkajgiri Motor Mart", "Kompally Road Ready", "ECIL Auto Essentials", "Miyapur Car & Bike Care"],
   "jewellery-accessories": ["Charminar Ornament House", "Laad Bazaar Pearl Studio", "Somajiguda Jewel Gallery", "General Bazaar Accessories", "Koti Heritage Jewels", "Jubilee Hills Adorn", "Banjara Trinket House", "Abids Gem & Style"],
   "local-handmade-products": ["Shilparamam Artisan House", "Madhapur Makers Market", "Charminar Craft Collective", "Jubilee Handmade Studio", "Laad Bazaar Craft House", "Banjara Loom & Clay", "Somajiguda Artisan Gallery", "Koti Handmade Finds"],
-  "medicines-healthcare": ["Ameerpet Sample Pharmacy"],
+  "health-wellness": ["Ameerpet Wellness Store"],
 };
 
 const businessNames = {
@@ -110,7 +187,7 @@ const businessNames = {
   automotive: ["Raju Auto Spares", "Ganesh Motors", "Srinivas Auto Parts", "Balaji Auto Spares", "Krishna Motors", "Sai Bike Accessories", "Ravi Auto Parts", "Venkateswara Auto Stores", "Ramu Auto Spares", "Vasavi Motor Stores"],
   "jewellery-accessories": ["Lakshmi Jewellers", "Padmavathi Jewellers", "Sri Ram Gold", "Balaji Jewellers", "Krishna Jewellers", "Vasavi Jewellery", "Ganesh Jewellers", "Anjali Bangles", "Srinivasa Jewellers", "Ramu Bangles"],
   "local-handmade-products": ["Telugu Handicrafts", "Padma Handlooms", "Sri Kala Crafts", "Lakshmi Handlooms", "Andhra Crafts", "Ammamma Creations", "Sai Handicrafts", "Vasavi Handloom House", "Srinivasa Crafts", "Ravi Handlooms"],
-  "medicines-healthcare": ["Demo Local Pharmacy", "Demo Wellness Supply Store", "Demo Care Essentials"],
+  "health-wellness": ["Demo Wellness Supply Store", "Demo Care Essentials"],
 };
 
 export function getHyderabadLocality(name) {
@@ -138,7 +215,7 @@ const subcategories = {
   automotive: ["Riding gear", "Bike accessories", "Car care", "Car accessories"],
   "jewellery-accessories": ["Earrings", "Bangles", "Necklaces", "Bracelets"],
   "local-handmade-products": ["Pottery", "Baskets", "Woodcraft", "Handloom"],
-  "medicines-healthcare": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
+  "health-wellness": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
 };
 
 const reviewNames = ["Ananya R.", "Kiran M.", "Sowmya P."];
@@ -159,7 +236,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const isDemoSeller = businessIndex > 0;
   const id = `${categoryId}-store-${businessIndex + 1}`;
   const imageExtension = imageId === "grocery-essentials" ? "png" : "jpg";
-  const image = categoryId === "medicines-healthcare" ? "/images/business-categories/market-fallback.jpg" : `/images/business-categories/${imageId}.${imageExtension}`;
+  const image = categoryId === "health-wellness" ? "/images/business-categories/market-fallback.jpg" : `/images/business-categories/${imageId}.${imageExtension}`;
   const slug = toSlug(name);
   const legacySlug = toSlug(legacyRouteName);
   const emailSlug = slug.replace(/-/g, "");
@@ -167,7 +244,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const ownerName = featuredSeller?.ownerName || (businessIndex === 0
     ? ["Sai Kumar", "Krishna Rao", "Raghava Reddy", "Bhanu Priya", "Chinni Devi", "Anu Lakshmi", "Annapurna Rao", "Siri Kumari", "Lakshmi Devi", "Padmavathi", "Arjun Kumar", "Vani Kumari", "Bala Krishna", "Surya Prakash", "Kanaka Durga", "Srinivas Rao"][categoryIndex]
     : ["Ravi Teja", "Madhavi Rao", "Srinivas Naidu"][categoryIndex % 3]);
-  const isVerified = categoryId !== "medicines-healthcare" && isDemoSeller && categoryIndex % 4 === 0;
+  const isVerified = categoryId !== "health-wellness" && isDemoSeller && categoryIndex % 4 === 0;
 
   return {
     id,
@@ -260,11 +337,13 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
       return exactName ? ANNAPURNA_STEEL_HOUSE_PRICES[exactName] : product.price;
     };
     const enrichExisting = (product, index, imagePending = false) => {
-      const healthcareProduct = business.categoryId === "medicines-healthcare"
+      const healthcareProduct = business.categoryId === "health-wellness"
         ? HEALTHCARE_DEMO_PRODUCTS.find((item) => item.name === product.name)
         : null;
-      const stock = Number.isFinite(product.stock) ? product.stock : healthcareProduct?.prescriptionRequired ? healthcareProduct.stock : index === 2 ? 0 : 6 + index * 3;
+      const stock = Number.isFinite(product.stock) ? product.stock : healthcareProduct?.stock ?? (index === 2 ? 0 : 6 + index * 3);
       const defaults = createDemoProductDetails(business.categoryId, product.name, index, businessIndex, business);
+      const isKidsClothing = business.categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|swaddle/i.test(product.name);
+      const isFashionCategory = ["fashion-men", "fashion-women"].includes(business.categoryId) || isKidsClothing;
       const catalogImage = getKitchenProductImagePath(business.categoryId, product.name)
         || getMobileProductImagePath(business.categoryId, product.name)
         || getElectronicsProductImagePath(business.categoryId, product.name)
@@ -296,18 +375,22 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         photoPath: imagePending
           ? getDemoProductImagePath(business.categoryId, business.id, product.name)
           : product.photoPath || null,
-        description: product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`,
+        description: isFashionCategory ? defaults.description : (product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`),
         subcategory: healthcareProduct?.subcategory || product.subcategory || business.specializations[index % business.specializations.length],
         stock,
         inStock: product.inStock ?? stock > 0,
         availability: stock > 0 ? "in_stock" : "out_of_stock",
         brand: product.brand || defaults.brand,
         additionalImages: product.additionalImages || [],
-        specifications: product.specifications && Object.keys(product.specifications).length
-          ? product.specifications
-          : defaults.specifications,
-        variants: product.variants?.length ? product.variants : defaults.variants,
-        options: product.options || defaults.options,
+        specifications: isFashionCategory ? defaults.specifications : (product.specifications && Object.keys(product.specifications).length ? product.specifications : defaults.specifications),
+        variants: isFashionCategory ? defaults.variants : (product.variants?.length ? product.variants : defaults.variants),
+        options: isFashionCategory ? defaults.options : (product.options || defaults.options),
+        ...(isFashionCategory ? {
+          fashionSizeChart: defaults.fashionSizeChart,
+          packageContents: defaults.packageContents,
+          washCare: defaults.washCare,
+          isDemoCatalogueMetadata: true,
+        } : {}),
         rating: product.rating || business.rating,
         ratingCount: product.ratingCount || business.reviewCount,
         city: business.city,
@@ -317,14 +400,12 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         productUrl: `/product/${product.id}`,
         imagePending: imagePending && !catalogImage,
         isDemoListing: true,
-        ...(business.categoryId === "medicines-healthcare" ? {
+        ...(business.categoryId === "health-wellness" ? {
           isHealthcareDemo: true,
-          isMedicine: healthcareProduct?.subcategory === "Medicines" || healthcareProduct?.prescriptionRequired === true,
-          prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
-          classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
-          manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",
-          saleRestrictions: healthcareProduct?.saleRestrictions || ["Demo sample only", "Pharmacy unverified"],
-          sellerVerificationStatus: "unverified_demo",
+          isMedicine: false,
+          classificationSource: "General health and wellness accessory",
+          saleRestrictions: ["No medicines or prescription products"],
+          sellerVerificationStatus: "wellness_demo",
           demoOnly: true,
         } : {}),
       };

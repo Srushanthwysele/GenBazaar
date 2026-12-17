@@ -1,44 +1,126 @@
-# GenMart API
+# LocalKart Backend
 
-FastAPI foundation for customer and seller accounts, role-based access, and MySQL persistence.
+NestJS modular-monolith backend for the existing LocalKart React frontend.
+
+## Stack
+
+- NestJS 11 and TypeScript
+- PostgreSQL and Prisma 6
+- JWT and Passport
+- Argon2
+- Swagger
+- Redis/BullMQ readiness
+- Jest and Supertest
+- Docker and Docker Compose
 
 ## Setup
 
-From this directory, create and activate a virtual environment, then install dependencies:
-
 ```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
 Copy-Item .env.example .env
+docker compose up -d postgres redis
+npm install
+npm run prisma:generate
+npm run prisma:migrate
+npm run prisma:seed
+npm run start:dev
 ```
 
-Set `GENMART_JWT_SECRET` in `.env` to a unique random value of at least 32 characters. Create the MySQL database named in `GENMART_DATABASE_URL` before starting the API.
+API base: `http://localhost:3000/api/v1`
 
-For local development without MySQL, set `GENMART_DATABASE_URL=sqlite:///./genmart.db` in `.env`.
+Swagger: `http://localhost:3000/docs`
 
-Run the API:
+Health: `http://localhost:3000/api/v1/health`
+
+## Tests
 
 ```powershell
-uvicorn src.main:app --reload
+npm test
+npm run build
+npm run test:e2e
 ```
 
-Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
+## Authentication
 
-## Authentication API
+- `POST /api/v1/auth/email-verifications/request`
+- `POST /api/v1/auth/email-verifications/verify`
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me` (Bearer access token)
+- `GET /api/v1/customers/me` and `PATCH /api/v1/customers/me` (Bearer customer token)
+- `GET /api/v1/customers/me/addresses`
+- `POST /api/v1/customers/me/addresses`
+- `PATCH /api/v1/customers/me/addresses/:id`
+- `DELETE /api/v1/customers/me/addresses/:id`
 
-- `POST /api/v1/auth/register` — create a customer or seller account and receive a bearer token.
-- `POST /api/v1/auth/login` — authenticate with email and password.
-- `GET /api/v1/auth/me` — return the authenticated account.
-- `GET /api/v1/sellers/me` — example seller-only endpoint.
-- `GET /health` — API health check.
+Email codes are returned in API responses only when `NODE_ENV=development`; no email delivery provider is configured. Production OTP requests fail explicitly until email delivery is integrated. Admin account creation is not public; provision admins separately.
 
-Registration and login accept camelCase or snake_case field names. Seller registration requires `businessName` and `phoneNumber`. Passwords are hashed with Argon2; tokens are signed using the configured JWT secret.
+## Frontend compatibility
 
-Tables are initialized from SQLAlchemy metadata at application startup for this initial slice. Use versioned migrations before deploying schema changes to production.
+- CORS defaults to `http://localhost:5173`.
+- Customer and seller login/registration use the backend. The frontend stores access and refresh tokens in `sessionStorage`.
+- Customer profile details and delivery addresses are stored in PostgreSQL; email changes require a verified email code.
+- Other marketplace services remain scaffolded and are not yet integrated.
 
-Run tests with:
+## AI Virtual Try-On
 
-```powershell
-pytest
-```
+The Virtual Try-On endpoints are protected by the existing JWT authentication:
+
+- `GET /api/v1/virtual-try-on/config`
+- `POST /api/v1/virtual-try-on/requests` (`multipart/form-data`, photo field name `photo`)
+- `GET /api/v1/virtual-try-on/requests/:id`
+- `GET /api/v1/virtual-try-on/requests/:id/result`
+- `POST /api/v1/virtual-try-on/requests/:id/regenerate`
+- `DELETE /api/v1/virtual-try-on/requests/:id/photo`
+- `POST /api/v1/virtual-try-on/requests/:id/feedback`
+- `GET/PATCH /api/v1/virtual-try-on/admin/settings`
+- `GET /api/v1/virtual-try-on/admin/analytics`
+
+The Prisma migration `20261217120000_virtual_tryon` creates the request and settings tables. Run `npm run prisma:generate` and `npm run prisma:migrate` after applying it.
+
+### Provider setup and cost controls
+
+1. Copy the new variables from `.env.example` into the backend `.env`; keep `VIRTUAL_TRYON_MODE=demo` until live API use is explicitly approved.
+2. Obtain an API key from the [FASHN API dashboard](https://app.fashn.ai/api), then set it only as backend `FASHN_API_KEY`. Never use a `VITE_` prefix.
+3. Before enabling live mode, configure `VIRTUAL_TRYON_ALLOWED_PRODUCT_HOSTS` with the exact HTTPS hostnames used by approved product images. Live requests resolve the product ID, approval status, fashion category, and first catalog image from PostgreSQL; browser-supplied product metadata is not trusted.
+4. Change `VIRTUAL_TRYON_MODE=live` only after you have reviewed the provider's cost and retention terms. No provider request is made in demo mode.
+
+The integration uses FASHN's current `tryon-max` single-task endpoint with `generation_mode=fast`, `resolution=1k`, and one JPEG output. FASHN documents this combination at one credit per successful image. The API key remains on the backend, customer photos are sent as base64, and `return_base64=true` avoids creating a public output URL. The estimated currency cost is an operator-configured value (`VIRTUAL_TRYON_ESTIMATED_COST_PER_CREDIT`); it is not fetched from the FASHN account.
+
+The defaults cap customers at two successful generations per UTC day, limit live provider usage to 20 credits per day and 200 per month, and allow two concurrent requests. Admins with the Super Admin or Operations Admin role can adjust these settings or disable the feature. Active requests reserve customer and provider capacity until they finish. Failed generations do not consume the customer success allowance or provider credits.
+
+### Hugging Face VTON alternative
+
+Set `VIRTUAL_TRYON_PROVIDER=huggingface`, `VIRTUAL_TRYON_MODE=live`, and `HF_TOKEN=<your Hugging Face token>` to use the public Gradio API for `fashn-ai/fashn-vton-1.5`. The backend uses the official `@gradio/client` package. The confirmed public endpoint is `/try_on` and its inputs are person image, garment image, `tops|bottoms|one-pieces`, `model|flat-lay`, sampling steps, guidance scale, seed, and segmentation-free mode. GenBazaar sends buffers to the Space through the Gradio client rather than exposing customer images through GenBazaar URLs.
+
+Development may use the frontend's numeric demo catalogue entries and local garment images only when `NODE_ENV` is not `production`; production remains database/UUID/HTTPS gated. The Hugging Face route is not an automatic fallback and never activates FASHN. Live Hugging Face requests require a valid backend `HF_TOKEN`, migration-backed request storage, and available Hugging Face/ZeroGPU quota.
+
+The Hugging Face model card identifies the model as Apache-2.0 and lists DWPose and YOLOX Apache-2.0 third-party components; verify the full model, Space, human-parser and dependency licences and the Hugging Face/Space terms before commercial use. Free quota, GPU availability, queue capacity and Space availability are external and can change.
+
+Actual generation testing could not be completed until `HF_TOKEN` is configured in the backend environment and a non-sensitive person/garment sample pair is approved for a live request. Anonymous or missing-token calls are not treated as successful generation.
+
+### Photo privacy and retention
+
+- The backend validates photo size and actual JPEG/PNG/WEBP signatures. Files are held in request memory only and are not written to disk or database.
+- Consent and adult/person-permission attestations are required before the provider is called. GenBazaar does not use photos for training, advertising, or other purposes.
+- The provider output is held in process memory and is available only through the owning customer's authenticated result endpoint for up to 60 minutes. It is not served from a public GenBazaar URL; deleting a photo clears the temporary result immediately. A process restart also clears temporary result bytes.
+- FASHN's [retention documentation](https://docs.fashn.ai/api-overview/data-retention-privacy) says base64 input copies are removed when processing finishes (with a one-day cleanup backstop), output base64 is available for 60 minutes, and request metadata is not automatically deleted. Review FASHN's terms and data-processing terms before enabling live requests.
+- The consent gate is an attestation, not identity or consent verification. Do not upload another person's photo without their permission, or photos of minors or intimate content. The provider may reject requests that fail its own safety checks.
+
+### API reference
+
+- [FASHN Try-On Max](https://docs.fashn.ai/api-reference/tryon-max)
+- [FASHN API fundamentals and status polling](https://docs.fashn.ai/api-overview/api-fundamentals)
+- [FASHN data retention and privacy](https://docs.fashn.ai/api-overview/data-retention-privacy)
+
+The storefront currently includes local demo catalog entries. They work in demo mode only; live generation requires an approved database product with a supported men's or women's fashion category and a publicly reachable, allow-listed product image.
+
+### Local verification
+
+1. Apply the migration and generate the Prisma client using the setup commands above.
+2. Keep `VIRTUAL_TRYON_MODE=demo`, start the API and Vite frontend, and sign in using a backend-authenticated customer account. Open an eligible product (for example the Silk Saree), choose **See it on you**, upload a permitted sample photo, accept consent, and generate. The result is a static sample that is explicitly marked as not generated from the upload.
+3. Use **Backend account** on the Admin login screen with a pre-provisioned Super Admin or Operations Admin account to review analytics and change limits. The demo Admin adapter is intentionally not authorized for these endpoints.
+4. To test live API integration, first get explicit approval for provider charges, configure an API key and allow-listed product image host, and use an approved UUID product whose first image is HTTPS. A successful fast/1k output costs one FASHN credit; do not test against paid credentials without that approval.
+
+The customer workflow uses `POST /requests`, then polls `GET /requests/:id` until `completed` or `failed`, and requests the private result from `GET /requests/:id/result`. `POST /requests/:id/regenerate` makes a new, separately limited generation. A customer can remove their in-session preview and the temporary server result with `DELETE /requests/:id/photo`.

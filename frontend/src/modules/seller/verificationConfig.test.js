@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, SELLER_TYPES, isFutureLicenceDate, validatePharmacyDetails } from "./verificationConfig.js";
+import { HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, SELLER_TYPES } from "./verificationConfig.js";
 
 const ids = (documents) => documents.map((document) => document.id);
 
@@ -31,7 +31,7 @@ test("deselection removes conditional and product-specific document requirements
 });
 
 test("every product type and conditional has documented upload definitions", () => {
-  assert.ok(Object.values(PRODUCT_TYPES).some((type) => type.label === "Healthcare & wellness"));
+  assert.ok(Object.values(PRODUCT_TYPES).some((type) => type.label === "Health & Wellness"));
   for (const productType of Object.values(PRODUCT_TYPES)) {
     assert.ok(Array.isArray(productType.docs));
     for (const document of productType.docs) {
@@ -50,52 +50,20 @@ test("every product type and conditional has documented upload definitions", () 
   }
 });
 
-test("pharmacy selection includes five required healthcare documents and declared text fields", () => {
-  const documents = requiredDocs("shop_owner", [], ["healthcare"], ["medicines"]);
-  for (const id of ["drug_licence", "pharmacist_certificate", "pharmacist_registration", "pharmacy_premises_proof", "pharmacy_shop_photo"]) {
-    assert.ok(ids(documents).includes(id), `missing ${id}`);
-  }
-  assert.equal(HEALTH_TYPES.medicines.fields.length, 5);
+test("health monitoring devices add applicable compliance evidence", () => {
+  const documents = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"]);
+  assert.ok(ids(documents).includes("health_device_compliance"));
 });
 
-test("supplements and food selection share one FSSAI upload", () => {
-  const documents = requiredDocs("individual", [], ["food", "healthcare"], ["supplements"]);
-  assert.equal(ids(documents).filter((id) => id === "fssai").length, 1);
+test("general wellness types add no medicine or pharmacy documents", () => {
+  const documents = requiredDocs("shop_owner", [], ["healthcare"], ["first_aid", "hygiene", "fitness", "orthopaedic", "elderly", "oral", "baby", "daily"]);
+  assert.deepEqual(ids(documents), ids(SELLER_TYPES.shop_owner.required));
 });
 
-test("other health items alone add no healthcare documents", () => {
-  assert.deepEqual(ids(requiredDocs("manufacturer_wholesaler", [], ["healthcare"], ["other"])), ids(SELLER_TYPES.manufacturer_wholesaler.required));
-});
-
-test("deselecting Healthcare removes its documents and health fields", () => {
-  const selected = requiredDocs("shop_owner", [], ["healthcare"], ["medicines"]);
+test("deselecting Health & Wellness removes its compliance documents", () => {
+  const selected = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"]);
   const deselected = requiredDocs("shop_owner", [], [], []);
-  assert.ok(ids(selected).includes("drug_licence"));
-  assert.ok(!ids(deselected).includes("drug_licence"));
-  assert.deepEqual(HEALTH_TYPES.medicines.fields.map((field) => field.id), ["drugLicenceNumber", "licenceValidityDate", "pharmacistFullName", "pharmacistRegistrationNumber", "shopAddress"]);
-});
-
-test("expired drug licence dates are invalid", () => {
-  assert.equal(isFutureLicenceDate("2020-01-01", new Date("2026-12-14T12:00:00")), false);
-  assert.equal(isFutureLicenceDate("2027-01-01", new Date("2026-12-14T12:00:00")), true);
-});
-
-test("empty pharmacy details report five text errors, five upload errors and first focus target", () => {
-  const result = validatePharmacyDetails({}, {}, new Date("2026-12-14T12:00:00"));
-  assert.equal(Object.keys(result.fieldErrors).length, 5);
-  assert.equal(Object.keys(result.uploadErrors).length, 5);
-  assert.equal(result.firstInvalidField, "drugLicenceNumber");
-});
-
-test("pharmacy validation reports exact future-date error and accepts a valid future date", () => {
-  const fields = {
-    drugLicenceNumber: "RX123",
-    licenceValidityDate: "2026-12-13",
-    pharmacistFullName: "Demo Pharmacist",
-    pharmacistRegistrationNumber: "REG123",
-    shopAddress: "12 Demo Road",
-  };
-  assert.equal(validatePharmacyDetails(fields, {}, new Date("2026-12-14T12:00:00")).fieldErrors.licenceValidityDate, "Enter a future date");
-  fields.licenceValidityDate = "2027-01-01";
-  assert.equal(validatePharmacyDetails(fields, {}, new Date("2026-12-14T12:00:00")).fieldErrors.licenceValidityDate, undefined);
+  assert.ok(ids(selected).includes("health_device_compliance"));
+  assert.ok(!ids(deselected).includes("health_device_compliance"));
+  assert.deepEqual(Object.keys(HEALTH_TYPES), ["monitoring", "first_aid", "hygiene", "fitness", "orthopaedic", "elderly", "oral", "baby", "daily"]);
 });

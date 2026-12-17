@@ -1,13 +1,10 @@
-import { GST_CONDITION_IDS, HEALTH_TYPES, SELLER_AGREEMENT_VERSION, isFutureLicenceDate, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { GST_CONDITION_IDS, SELLER_AGREEMENT_VERSION, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { isEmailVerified, requestEmailOtp, verifyEmailOtp } from "./authService";
+import { repairMojibakeData } from "../utils/textEncoding";
 
 let submissions = [];
 const listeners = new Set();
 const DRAFT_KEY = "genbazaar:seller-registration-draft";
-const EMAIL_OTP_TTL_MS = 5 * 60 * 1000;
-const EMAIL_OTP_MAX_ATTEMPTS = 5;
-const emailOtpChallenges = new Map();
-const verifiedEmails = new Set();
-
 function normalizeEmail(email) {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
@@ -30,9 +27,13 @@ function readDraft() {
   try {
     const stored = localStorage.getItem(DRAFT_KEY);
     if (!stored) return null;
-    const draft = JSON.parse(stored);
+    const parsed = JSON.parse(stored);
+    const draft = repairMojibakeData(parsed);
     if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
       throw new Error("The saved draft has an invalid format.");
+    }
+    if (JSON.stringify(draft) !== JSON.stringify(parsed)) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     }
     return draft;
   } catch (error) {
@@ -46,7 +47,6 @@ function saveDraft(draft) {
     selectedProductTypes: [...(draft.selectedProductTypes || [])],
     selectedHealthTypes: [...(draft.selectedHealthTypes || [])],
     conditionalIds: [...(draft.conditionalIds || [])],
-    healthFields: { ...(draft.healthFields || {}) },
     healthLegalDeclaration: Boolean(draft.healthLegalDeclaration),
     restrictedDrugDeclaration: Boolean(draft.restrictedDrugDeclaration),
     sellerChecklistAcknowledged: Boolean(draft.sellerChecklistAcknowledged),
@@ -63,7 +63,7 @@ function saveDraft(draft) {
     savedAt: new Date().toISOString(),
   };
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(savedDraft));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(repairMojibakeData(savedDraft)));
     return savedDraft;
   } catch (error) {
     throw new Error(`Could not save the seller draft: ${error.message}`);
@@ -228,49 +228,19 @@ submissions = [
 ];
 
 const mockSellerVerificationAdapter = {
-  label: "Mock adapter — email OTPs are not sent; files are not uploaded or stored",
+  label: "Backend email verification; seller files are not uploaded or stored",
 
   async requestDemoEmailOtp(email) {
-    if (!import.meta.env.DEV) {
-      throw new Error("Seller email verification is not configured. No email was sent.");
-    }
-    const normalizedEmail = normalizeEmail(email);
-    if (!isValidEmail(normalizedEmail)) throw new Error("Enter a valid email address.");
-    const [randomValue] = crypto.getRandomValues(new Uint32Array(1));
-    const code = String(randomValue % 1000000).padStart(6, "0");
-    emailOtpChallenges.set(normalizedEmail, {
-      code,
-      expiresAt: Date.now() + EMAIL_OTP_TTL_MS,
-      attempts: 0,
-    });
-    verifiedEmails.delete(normalizedEmail);
-    return { email: normalizedEmail, code };
+    const result = await requestEmailOtp(email);
+    return { email: result.email, code: result.testCode || "" };
   },
 
   async verifyDemoEmailOtp(email, code) {
-    const normalizedEmail = normalizeEmail(email);
-    const challenge = emailOtpChallenges.get(normalizedEmail);
-    if (!challenge) throw new Error("Request a new demo OTP for this email address.");
-    if (Date.now() > challenge.expiresAt) {
-      emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("This OTP has expired. Request a new one.");
-    }
-    if (challenge.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
-      emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("Too many incorrect attempts. Request a new OTP.");
-    }
-    challenge.attempts += 1;
-    if (code !== challenge.code) {
-      if (challenge.attempts >= EMAIL_OTP_MAX_ATTEMPTS) emailOtpChallenges.delete(normalizedEmail);
-      throw new Error("The OTP is incorrect. Check the code and try again.");
-    }
-    emailOtpChallenges.delete(normalizedEmail);
-    verifiedEmails.add(normalizedEmail);
-    return { email: normalizedEmail, verifiedAt: new Date().toISOString() };
+    return verifyEmailOtp(email, code);
   },
 
   isDemoEmailVerified(email) {
-    return verifiedEmails.has(normalizeEmail(email));
+    return isEmailVerified(email);
   },
 
   async submitVerification(input) {
@@ -283,20 +253,14 @@ const mockSellerVerificationAdapter = {
     }
     const previous = submissions.find((submission) => submission.sellerId === input.sellerId);
     const previousEmailVerified = previous?.emailVerified && normalizeEmail(previous.email) === email;
-    if (!verifiedEmails.has(email) && !previousEmailVerified) {
+    if (!isEmailVerified(email) && !previousEmailVerified) {
       throw new Error("Verify your account email with an OTP before submitting.");
     }
     const previousDocuments = new Map((previous?.documents || []).map((document) => [document.id, document]));
     const selectedHealthTypes = input.selectedHealthTypes || [];
-    const healthFields = input.healthFields || {};
     const healthcareSelected = (input.selectedProductTypes || []).includes("healthcare");
     if (healthcareSelected && (!selectedHealthTypes.length || !input.healthLegalDeclaration || !input.restrictedDrugDeclaration)) {
       throw new Error("Choose a healthcare product type and accept both healthcare declarations.");
-    }
-    if (healthcareSelected && selectedHealthTypes.includes("medicines")) {
-      const missingField = HEALTH_TYPES.medicines.fields.find((field) => !String(healthFields[field.id] || "").trim());
-      if (missingField) throw new Error(`Complete the required field: ${missingField.label}.`);
-      if (!isFutureLicenceDate(healthFields.licenceValidityDate)) throw new Error("Drug licence validity date must be in the future.");
     }
     const configuredDocuments = sellerDocumentRequirements(input.sellerType, conditionalIds, input.selectedProductTypes, selectedHealthTypes);
     const optionalWithSubmission = configuredDocuments.filter((document) => !document.required && (
@@ -398,7 +362,6 @@ const mockSellerVerificationAdapter = {
       sellerType: input.sellerType,
       selectedProductTypes: [...(input.selectedProductTypes || [])],
       selectedHealthTypes: [...selectedHealthTypes],
-      healthFields: healthcareSelected && selectedHealthTypes.includes("medicines") ? { ...healthFields } : {},
       healthLegalDeclaration: healthcareSelected && Boolean(input.healthLegalDeclaration),
       restrictedDrugDeclaration: healthcareSelected && Boolean(input.restrictedDrugDeclaration),
       conditionalIds: [...conditionalIds],
@@ -549,14 +512,13 @@ const mockSellerVerificationAdapter = {
   },
 
   reviewHealthcareVerification(sellerId, action, reason = "", checklist = {}) {
-    if (!["approved", "rejected", "changes_requested"].includes(action)) throw new Error("Choose a valid healthcare verification decision.");
+    if (!["approved", "rejected", "changes_requested"].includes(action)) throw new Error("Choose a valid Health & Wellness verification decision.");
     if (action !== "approved" && !reason.trim()) throw new Error("A reason is required for rejection or requested changes.");
     const submission = submissions.find((item) => item.sellerId === sellerId);
-    if (!submission || !submission.selectedProductTypes?.includes("healthcare")) throw new Error("Healthcare seller submission not found.");
+    if (!submission || !submission.selectedProductTypes?.includes("healthcare")) throw new Error("Health & Wellness seller submission not found.");
     if (action === "approved") {
-      if (!Object.values(checklist).every(Boolean)) throw new Error("Complete all three healthcare verification checks before approving.");
-      if (submission.selectedHealthTypes?.includes("medicines") && !isFutureLicenceDate(submission.healthFields?.licenceValidityDate)) throw new Error("The drug licence is expired or has no valid future date.");
-      if (submission.documents.some((document) => document.required && document.status !== "approved")) throw new Error("Approve every required document before approving healthcare verification.");
+      if (!Object.values(checklist).every(Boolean)) throw new Error("Complete all three Health & Wellness compliance checks before approving.");
+      if (submission.documents.some((document) => document.required && document.status !== "approved")) throw new Error("Approve every required document before approving Health & Wellness verification.");
     }
     const now = new Date().toISOString();
     const updated = { ...submission, status: action, reviewReason: reason.trim(), healthcareReview: { status: action, reason: reason.trim(), checklist: { ...checklist }, reviewedAt: now }, updatedAt: now };

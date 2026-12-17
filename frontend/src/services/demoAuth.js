@@ -1,6 +1,8 @@
 import { normalizeSellerType, SELLER_AGREEMENT_VERSION, SELLER_TYPES, VERIFICATION_STATUSES } from "../modules/seller/verificationConfig";
 import { adminService } from "../modules/admin/adminService";
 import { isEmailVerified } from "./authService";
+import { apiRequest, clearApiTokens, getRefreshToken, hasApiSession, saveApiSession, updateApiSessionUser } from "./api";
+import { repairMojibakeData } from "../utils/textEncoding";
 
 const USERS_KEY = "genbazaar:demo-users";
 const SESSION_KEY = "genbazaar:demo-session";
@@ -13,8 +15,12 @@ function readUsers() {
   if (!stored) return [];
 
   try {
-    const users = JSON.parse(stored);
+    const parsed = JSON.parse(stored);
+    const users = repairMojibakeData(parsed);
     if (!Array.isArray(users)) throw new Error("Stored accounts are invalid.");
+    if (JSON.stringify(users) !== JSON.stringify(parsed)) {
+      writeStorage(USERS_KEY, JSON.stringify(users));
+    }
     return users;
   } catch (error) {
     throw new Error(`Could not read demo accounts: ${error.message}`);
@@ -87,6 +93,7 @@ function asPublicUser(user) {
   }
   if (user.role === "customer") {
     publicUser.phoneNumber = user.phoneNumber || "";
+    publicUser.dateOfBirth = user.dateOfBirth || "";
     publicUser.emailVerified = Boolean(user.emailVerified);
     publicUser.profilePhoto = user.profilePhoto || "";
     publicUser.addresses = Array.isArray(user.addresses) ? user.addresses : [];
@@ -114,6 +121,7 @@ export async function registerDemoUser({
   password,
   role,
   phoneNumber,
+  dateOfBirth,
   businessName,
   emailVerified = false,
   sellerType,
@@ -157,6 +165,29 @@ export async function registerDemoUser({
     throw new Error("Admin accounts can only be created from a valid Super Admin invitation.");
   }
 
+  if (role !== "admin") {
+    const result = await apiRequest("/auth/register", {
+      method: "POST",
+      body: {
+        name: cleanName,
+        email: cleanEmail,
+        password,
+        role,
+        phoneNumber,
+        ...(role === "customer" && dateOfBirth ? { dateOfBirth } : {}),
+        ...(role === "seller" ? {
+          businessName: businessName.trim(),
+          sellerType,
+          selectedProductTypes,
+          sellerChecklistAcknowledged,
+          sellerDeclarationAccepted,
+          agreementAcceptance,
+        } : {}),
+      },
+    });
+    return saveApiSession(result);
+  }
+
   const users = readUsers();
   if (users.some((user) => user.email === cleanEmail)) {
     throw new Error("An account with this email already exists. Sign in instead.");
@@ -173,6 +204,7 @@ export async function registerDemoUser({
     role,
     ...(role === "customer" ? {
       phoneNumber,
+      dateOfBirth: dateOfBirth || "",
       emailVerified: true,
       profilePhoto: "",
       addresses: [],
@@ -202,6 +234,7 @@ export function updateDemoCustomerProfile(userId, updates) {
   const nextName = typeof updates.name === "string" ? updates.name.trim() : currentUser.name;
   const nextEmail = typeof updates.email === "string" ? updates.email.trim().toLowerCase() : currentUser.email;
   const nextPhone = typeof updates.phoneNumber === "string" ? updates.phoneNumber : currentUser.phoneNumber;
+  const nextDateOfBirth = typeof updates.dateOfBirth === "string" ? updates.dateOfBirth : currentUser.dateOfBirth || "";
   if (!nextName) throw new Error("Full name is required.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) throw new Error("Enter a valid email address.");
   if (!/^\+91[6-9]\d{9}$/.test(nextPhone || "")) throw new Error("Enter a valid 10-digit Indian mobile number.");
@@ -238,6 +271,7 @@ export function updateDemoCustomerProfile(userId, updates) {
     name: nextName,
     email: nextEmail,
     phoneNumber: nextPhone,
+    dateOfBirth: nextDateOfBirth,
     emailVerified: true,
     profilePhoto: updates.profilePhoto === undefined ? (currentUser.profilePhoto || "") : updates.profilePhoto,
     addresses: updates.addresses === undefined ? (currentUser.addresses || []) : updates.addresses,
@@ -261,18 +295,11 @@ export async function signInDemoUser({ email, password, role }) {
     }
   }
 
-  const user = readUsers().find((account) => account.email === cleanEmail && account.role === role);
-  if (!user) {
-    throw new Error(role === "admin" ? "Email or password is incorrect." : `No ${role} account exists for this email. Create an account first.`);
-  }
-
-  const actualHash = await hashPassword(password, Uint8Array.from(
-    user.salt.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16))
-  ));
-  if (actualHash !== user.passwordHash) {
-    throw new Error(role === "admin" ? "Email or password is incorrect." : "The password is incorrect.");
-  }
-  return saveSession(user);
+  const result = await apiRequest("/auth/login", {
+    method: "POST",
+    body: { email: cleanEmail, password, role },
+  });
+  return saveApiSession(result);
 }
 
 export function updateDemoSellerVerificationStatus(userId, verificationStatus, verificationReason = "", profileUpdates = {}) {
@@ -291,7 +318,10 @@ export function getDemoSession() {
   if (!stored) return null;
 
   try {
-    const session = JSON.parse(stored);
+    const session = repairMojibakeData(JSON.parse(stored));
+    if (session.mode === "api") {
+      return hasApiSession() ? session.user : null;
+    }
     const user = readUsers().find((account) => account.id === session.id && account.role === session.role);
     return user ? asPublicUser(user) : null;
   } catch (error) {
@@ -299,10 +329,36 @@ export function getDemoSession() {
   }
 }
 
-export function clearDemoSession() {
+export async function restoreDemoSession() {
+  const user = getDemoSession();
+  if (!user || !hasApiSession()) return user;
+  const currentUser = await apiRequest("/auth/me", { authenticated: true });
+  updateApiSessionUser(currentUser);
+  return currentUser;
+}
+
+export async function clearDemoSession() {
+  const refreshToken = getRefreshToken();
+  let logoutError;
+  try {
+    if (refreshToken) {
+      await apiRequest("/auth/logout", {
+        method: "POST",
+        body: { refreshToken },
+      });
+    }
+  } catch (error) {
+    logoutError = error;
+  }
+
   try {
     localStorage.removeItem(SESSION_KEY);
+    clearApiTokens();
   } catch (error) {
     throw new Error(`Could not sign out: ${error.message}`);
+  }
+
+  if (logoutError) {
+    throw new Error(`Signed out locally, but the backend session could not be revoked: ${logoutError.message}`);
   }
 }
