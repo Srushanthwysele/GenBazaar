@@ -578,4 +578,4 @@ export const CATEGORY_LANDING_PAGES = [
 export const CATEGORY_LANDING_ROUTE_BY_NAV_LABEL = Object.fromEntries(
   CATEGORY_LANDING_PAGES.map((page) => [page.navLabel, page.route])
 );
-CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.HEALTHCARE = "/healthcare";
+CATEGORY_LANDING_ROUTE_BY_NAV_LABEL["HEALTH & WELLNESS"] = "/health-wellness";

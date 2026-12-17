@@ -30,7 +30,7 @@ test("category landing pages define unique routes and navigation links", () => {
       assert.ok(new URLSearchParams(page.viewAllHref.split("?")[1]).getAll("browseGroup").includes(groupId));
     }
   }
-  assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.HEALTHCARE, "/healthcare");
+  assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL["HEALTH & WELLNESS"], "/health-wellness");
   assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.FOOTWEAR, "/footwear");
   assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.SPORTS, "/sports");
 });

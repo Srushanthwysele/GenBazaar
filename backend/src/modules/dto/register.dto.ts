@@ -46,6 +46,10 @@ export class RegisterDto {
   @Matches(/^\+91[6-9]\d{9}$/)
   phoneNumber!: string;
 
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
+
   @ValidateIf((value: RegisterDto) => value.role === 'seller')
   @IsString()
   @MinLength(1)

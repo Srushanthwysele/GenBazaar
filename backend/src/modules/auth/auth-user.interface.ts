@@ -6,6 +6,7 @@ export interface AuthUser {
   adminRole?: string;
   status?: string;
   phoneNumber?: string;
+  dateOfBirth?: string | null;
   emailVerified?: boolean;
   businessName?: string;
   sellerType?: string | null;
@@ -22,4 +23,6 @@ export interface CustomerAddress {
   city: string;
   state: string;
   pinCode: string;
+  label?: string;
+  isDefault?: boolean;
 }

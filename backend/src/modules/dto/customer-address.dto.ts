@@ -1,4 +1,6 @@
 import {
+  IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -35,4 +37,12 @@ export class CustomerAddressDto {
   @IsString()
   @Matches(/^\d{6}$/)
   pinCode!: string;
+
+  @IsOptional()
+  @IsIn(['Home', 'Work', 'Other'])
+  label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isDefault?: boolean;
 }

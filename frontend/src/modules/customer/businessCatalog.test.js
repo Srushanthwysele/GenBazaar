@@ -56,8 +56,8 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   const pendingImagePaths = new Set(pendingImages.map((product) => product.photoPath));
 
   assert.equal(Object.keys(DEMO_PRODUCT_CATALOG).length, 17);
-  assert.equal(businesses.length, 164);
-  assert.equal(products.length, 164 * 20);
+  assert.equal(businesses.length, 163);
+  assert.equal(products.length, 163 * 20);
   assert.equal(productIds.size, products.length);
   assert.ok(products.every((product) => product.image || product.imagePending));
   assert.equal(pendingImagePaths.size, pendingImages.length);
@@ -83,32 +83,21 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   }
 });
 
-test("healthcare catalog stays demo-only and keeps regulated medicines unavailable", () => {
+test("health & wellness catalog stays non-medicinal and includes all requested needs", () => {
   const healthcareCategory = DEMO_PRODUCT_CATALOG[HEALTHCARE_CATEGORY_ID];
   const businesses = createMarketplaceBusinesses(categories).filter((business) => business.categoryId === HEALTHCARE_CATEGORY_ID);
   const products = createBusinessCatalog(businesses, [], createFeaturedProductFixtures()).filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID);
 
   assert.equal(healthcareCategory.category, HEALTHCARE_CATEGORY_NAME);
   assert.deepEqual(HEALTHCARE_SUBCATEGORIES.map(({ name }) => name), [
-    "Prescription Medicines", "Non-Prescription Medicines", "Vitamins & Supplements", "Medical Devices & Equipment",
-    "Ayurvedic & Herbal Care", "First Aid Supplies", "Diabetes Care", "Mother & Baby Healthcare", "Elderly Care",
-    "Orthopaedic Care", "Personal Hygiene", "Health & Wellness",
+    "Health Monitoring Devices", "First Aid Essentials", "Personal Hygiene", "Fitness & Wellness",
+    "Orthopaedic Support", "Elderly Care", "Oral Care", "Baby Care", "Daily Wellness",
   ]);
-  assert.ok(HEALTHCARE_DEMO_PRODUCTS.every((product) => product.name.startsWith("Demo") && product.image));
-  const rxSamples = HEALTHCARE_DEMO_PRODUCTS.filter((product) => product.prescriptionRequired);
-  assert.equal(rxSamples.length, 1);
-  assert.deepEqual({ name: rxSamples[0].name, subcategory: rxSamples[0].subcategory, price: rxSamples[0].price }, { name: "Demo-Rx Medicine", subcategory: "Prescription Medicines", price: 150 });
-  assert.equal(HEALTHCARE_DEMO_PRODUCTS.find((product) => product.name === "Demo non-prescription medicine sample (fictional)").prescriptionRequired, false);
-  assert.equal(businesses.length, 3);
+  assert.ok(HEALTHCARE_DEMO_PRODUCTS.every((product) => product.image && product.description));
+  assert.equal(businesses.length, 2);
   assert.ok(businesses.every((business) => !business.isVerified && business.isDemo));
-  assert.equal(products.length, 60);
-  assert.ok(products.every((product) => product.isHealthcareDemo && product.image && product.sellerVerificationStatus === "unverified_demo" && product.demoOnly));
-  const rxProducts = products.filter((product) => product.prescriptionRequired);
-  assert.equal(rxProducts.length, 1);
-  assert.equal(rxProducts[0].name, "Demo-Rx Medicine");
-  assert.equal(rxProducts[0].seller, "Demo Local Pharmacy");
-  assert.equal(rxProducts[0].price, 150);
-  assert.equal(rxProducts[0].subcategory, "Prescription Medicines");
+  assert.equal(products.length, 40);
+  assert.ok(products.every((product) => product.isHealthcareDemo && product.image && product.sellerVerificationStatus === "wellness_demo" && product.demoOnly && product.isMedicine === false));
 });
 
 test("the supplied kitchen photos load for matching products across seller profiles", () => {

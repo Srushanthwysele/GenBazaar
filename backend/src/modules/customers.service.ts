@@ -60,6 +60,9 @@ export class CustomersService {
             name,
             email,
             phone: phoneNumber,
+            ...(input.dateOfBirth !== undefined
+              ? { dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null }
+              : {}),
             ...(email !== current.email ? { emailVerified: true } : {}),
           },
           include: {
@@ -97,16 +100,26 @@ export class CustomersService {
     input: CustomerAddressDto,
   ): Promise<CustomerAddress> {
     await this.getProfile(userId);
-    const address = await this.prisma.address.create({
-      data: {
-        userId,
-        line1: input.house.trim(),
-        line2: input.street.trim(),
-        landmark: input.landmark?.trim() || null,
-        city: input.city.trim(),
-        state: input.state.trim(),
-        postalCode: input.pinCode,
-      },
+    const address = await this.prisma.$transaction(async (tx) => {
+      if (input.isDefault) {
+        await tx.address.updateMany({
+          where: { userId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+      return tx.address.create({
+        data: {
+          userId,
+          label: input.label || 'Other',
+          line1: input.house.trim(),
+          line2: input.street.trim(),
+          landmark: input.landmark?.trim() || null,
+          city: input.city.trim(),
+          state: input.state.trim(),
+          postalCode: input.pinCode,
+          isDefault: Boolean(input.isDefault),
+        },
+      });
     });
     return this.mapAddress(address);
   }
@@ -123,16 +136,26 @@ export class CustomersService {
       throw new NotFoundException('Delivery address not found.');
     }
 
-    const updated = await this.prisma.address.update({
-      where: { id: addressId },
-      data: {
-        line1: input.house.trim(),
-        line2: input.street.trim(),
-        landmark: input.landmark?.trim() || null,
-        city: input.city.trim(),
-        state: input.state.trim(),
-        postalCode: input.pinCode,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (input.isDefault) {
+        await tx.address.updateMany({
+          where: { userId, isDefault: true, id: { not: addressId } },
+          data: { isDefault: false },
+        });
+      }
+      return tx.address.update({
+        where: { id: addressId },
+        data: {
+          label: input.label || 'Other',
+          line1: input.house.trim(),
+          line2: input.street.trim(),
+          landmark: input.landmark?.trim() || null,
+          city: input.city.trim(),
+          state: input.state.trim(),
+          postalCode: input.pinCode,
+          isDefault: Boolean(input.isDefault),
+        },
+      });
     });
     return this.mapAddress(updated);
   }
@@ -152,6 +175,7 @@ export class CustomersService {
     name: string;
     email: string;
     phone: string | null;
+    dateOfBirth: Date | null;
     emailVerified: boolean;
     status: string;
     roles: { role: { name: string } }[];
@@ -163,6 +187,8 @@ export class CustomersService {
       city: string;
       state: string;
       postalCode: string;
+      label?: string | null;
+      isDefault?: boolean;
     }[];
   }): AuthUser {
     return {
@@ -173,6 +199,7 @@ export class CustomersService {
       status: user.status.toLowerCase(),
       emailVerified: user.emailVerified,
       phoneNumber: user.phone ?? '',
+      dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       addresses: user.addresses.map((address) => this.mapAddress(address)),
     };
   }
@@ -185,6 +212,8 @@ export class CustomersService {
     city: string;
     state: string;
     postalCode: string;
+    label?: string | null;
+    isDefault?: boolean;
   }): CustomerAddress {
     return {
       id: address.id,
@@ -194,6 +223,8 @@ export class CustomersService {
       city: address.city,
       state: address.state,
       pinCode: address.postalCode,
+      label: address.label ?? 'Other',
+      isDefault: Boolean(address.isDefault),
     };
   }
 }

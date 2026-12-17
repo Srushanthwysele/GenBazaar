@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
 import { sellerService } from "../../services/sellerService";
-import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES, PHARMACY_DOCUMENT_IDS, validatePharmacyDetails } from "./verificationConfig";
+import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
@@ -17,15 +17,6 @@ function fileError(files) {
   const oversized = files.find((file) => file.size > MAX_FILE_SIZE);
   if (oversized) return `${oversized.name} exceeds the 5 MB limit.`;
   return "";
-}
-
-function getTomorrowDateInputValue() {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const year = tomorrow.getFullYear();
-  const month = String(tomorrow.getMonth() + 1).padStart(2, "0");
-  const day = String(tomorrow.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 function getInitialConditionalIds(initialSubmission, initialDraft) {
@@ -99,8 +90,6 @@ export default function SellerVerificationForm({
   const [selectedProductTypes, setSelectedProductTypes] = useState(() => (initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []).filter((id) => Object.hasOwn(PRODUCT_TYPES, id)));
   const [selectedHealthTypes, setSelectedHealthTypes] = useState(() => (initialSubmission?.selectedHealthTypes || initialDraft?.selectedHealthTypes || []).filter((id) => Object.hasOwn(HEALTH_TYPES, id)));
   const [conditionalIds, setConditionalIds] = useState(() => getInitialConditionalIds(initialSubmission, initialDraft));
-  const [healthFields, setHealthFields] = useState(initialSubmission?.healthFields || initialDraft?.healthFields || {});
-  const [healthFieldTouched, setHealthFieldTouched] = useState({});
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const formRef = useRef(null);
   const [healthLegalDeclaration, setHealthLegalDeclaration] = useState(Boolean(initialSubmission?.healthLegalDeclaration || initialDraft?.healthLegalDeclaration));
@@ -163,15 +152,6 @@ export default function SellerVerificationForm({
   const coreDocumentIds = new Set([...(profile?.required || []).map((document) => document.id), ...additionalDocuments.map((document) => document.id)]);
   const coreRequiredDocuments = required.filter((document) => coreDocumentIds.has(document.id));
   const healthcareSelected = selectedProductTypes.includes("healthcare");
-  const pharmacySelected = healthcareSelected && selectedHealthTypes.includes("medicines");
-  const requiredHealthFields = HEALTH_TYPES.medicines.fields;
-  const pharmacyValidation = validatePharmacyDetails(healthFields, {
-    ...uploadedFiles,
-    ...Object.fromEntries(PHARMACY_DOCUMENT_IDS.map((id) => [id, hasSubmittedDocument({ id }) ? [true] : uploadedFiles[id] || []])),
-  });
-  const healthFieldErrors = pharmacyValidation.fieldErrors;
-  const healthFieldsComplete = !pharmacySelected || Object.keys(healthFieldErrors).length === 0;
-  const licenceDateError = healthFieldErrors.licenceValidityDate || "";
   function hasSubmittedDocument(document) {
     const existing = previousDocuments.find((item) => item.id === document.id);
     const mustReplace = ["changes_requested", "rejected"].includes(existing?.status);
@@ -191,7 +171,7 @@ export default function SellerVerificationForm({
   ));
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
-  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || selectedHealthTypes.length > 0) && healthFieldsComplete && emailIsVerified);
+  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || selectedHealthTypes.length > 0) && emailIsVerified);
   const declarationsComplete = sellerChecklistAcknowledged && sellerDeclarationAccepted && Boolean(agreementAcceptance)
     && (!healthcareSelected || (healthLegalDeclaration && restrictedDrugDeclaration));
   const progressIndex = !accountDetailsComplete
@@ -278,7 +258,7 @@ export default function SellerVerificationForm({
         key={document.id}
         document={document}
         files={files}
-        error={fileErrors[document.id] || (attemptedSubmit && pharmacySelected ? pharmacyValidation.uploadErrors[document.id] : "")}
+        error={fileErrors[document.id]}
         existing={previousDocuments.find((item) => item.id === document.id)}
         approved={approvedIds.has(document.id) && files.length === 0}
       required={isRequired && requiredIds.has(document.id)}
@@ -320,7 +300,6 @@ export default function SellerVerificationForm({
     setConditionalIds(nextConditionalIds);
     if (removingHealthcare) {
       setHealthFields({});
-      setHealthFieldTouched({});
       setHealthLegalDeclaration(false);
       setRestrictedDrugDeclaration(false);
     }
@@ -335,10 +314,6 @@ export default function SellerVerificationForm({
     const nextConditionalIds = removing ? conditionalIds.filter((value) => !conditionIds.includes(value)) : conditionalIds;
     setSelectedHealthTypes(nextHealthTypes);
     setConditionalIds(nextConditionalIds);
-    if (removing && id === "medicines") {
-      setHealthFields({});
-      setHealthFieldTouched({});
-    }
     clearInactiveFiles(sellerType, nextConditionalIds, selectedProductTypes, nextHealthTypes);
   }
 
@@ -373,17 +348,6 @@ export default function SellerVerificationForm({
     setAttemptedSubmit(true);
     setFormError("");
     setSuccessMessage("");
-    if (pharmacySelected && pharmacyValidation.firstInvalidField) {
-      setHealthFieldTouched(Object.fromEntries(requiredHealthFields.map((field) => [field.id, true])));
-      setFormError("Complete the required pharmacy licence details and uploads.");
-      requestAnimationFrame(() => formRef.current?.querySelector(`#health-field-${pharmacyValidation.firstInvalidField}`)?.focus());
-      return;
-    }
-    if (pharmacySelected && Object.keys(pharmacyValidation.uploadErrors).length > 0) {
-      setFormError("Upload all five required pharmacy documents.");
-      formRef.current?.querySelector(`#seller-document-${PHARMACY_DOCUMENT_IDS.find((id) => pharmacyValidation.uploadErrors[id])}`)?.focus();
-      return;
-    }
     const formData = new FormData(event.currentTarget);
     const submittedEmail = String(formData.get("email") || email).trim().toLowerCase();
     if (!verifiedEmail || verifiedEmail !== submittedEmail) {
@@ -399,11 +363,7 @@ export default function SellerVerificationForm({
       return;
     }
     if (healthcareSelected && selectedHealthTypes.length === 0) {
-      setFormError("Select at least one healthcare product type.");
-      return;
-    }
-    if (!healthFieldsComplete) {
-      setFormError(licenceDateError || "Complete all required healthcare licence and pharmacist fields.");
+      setFormError("Select at least one Health & Wellness product type.");
       return;
     }
     const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
@@ -441,7 +401,6 @@ export default function SellerVerificationForm({
         selectedProductTypes,
         selectedHealthTypes,
         conditionalIds,
-        healthFields: pharmacySelected ? healthFields : {},
         healthLegalDeclaration: healthcareSelected && healthLegalDeclaration,
         restrictedDrugDeclaration: healthcareSelected && restrictedDrugDeclaration,
         uploadedFiles: activeUploads,
@@ -478,7 +437,6 @@ export default function SellerVerificationForm({
         selectedProductTypes,
         selectedHealthTypes,
         conditionalIds,
-        healthFields: pharmacySelected ? healthFields : {},
         healthLegalDeclaration,
         restrictedDrugDeclaration,
         sellerChecklistAcknowledged,
@@ -591,7 +549,7 @@ export default function SellerVerificationForm({
             if (!healthType) return null;
             const healthDocuments = healthType.docs.map((document) => renderDocument(document)).filter(Boolean);
             return <section className="seller-health-panel" key={healthTypeId} aria-labelledby={`health-panel-${healthTypeId}`}>
-              <h3 id={`health-panel-${healthTypeId}`}>{healthTypeId === "medicines" ? "Medicines — pharmacy / medical shop" : healthType.label}</h3>
+              <h3 id={`health-panel-${healthTypeId}`}>{healthType.label}</h3>
               {healthDocuments.length > 0 && <div className="seller-health-upload-grid">{healthDocuments}</div>}
               {(healthType.conditional || []).map((condition) => {
                 const checked = conditionalIds.includes(condition.id);
@@ -601,34 +559,6 @@ export default function SellerVerificationForm({
                   {checked && (rows.length ? <div className="seller-health-upload-grid">{rows}</div> : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>)}
                 </fieldset>;
               })}
-              {healthTypeId === "medicines" && <section className="seller-health-fields" aria-labelledby="health-fields-heading">
-                <h4 id="health-fields-heading">Pharmacy licence details</h4>
-                <p className="seller-form-hint">All fields are required. Enter the address exactly as it appears on the licence.</p>
-                <div className="seller-health-field-grid">
-                  {healthType.fields.map((field) => {
-                    const fieldError = (healthFieldTouched[field.id] || attemptedSubmit) ? healthFieldErrors[field.id] : "";
-                    const errorId = `health-field-error-${field.id}`;
-                    const common = {
-                      id: `health-field-${field.id}`,
-                      name: `health_${field.id}`,
-                      value: healthFields[field.id] || "",
-                      required: true,
-                      "aria-required": "true",
-                      "aria-invalid": Boolean(fieldError),
-                      "aria-describedby": fieldError ? errorId : undefined,
-                      onBlur: () => setHealthFieldTouched((current) => ({ ...current, [field.id]: true })),
-                      onChange: (event) => setHealthFields((current) => ({ ...current, [field.id]: event.target.value })),
-                    };
-                    return <label className={`ui-field seller-health-field${field.id === "shopAddress" ? " seller-health-address" : ""}`} htmlFor={common.id} key={field.id}>
-                      <span>{field.label}<Badge tone="required">Required</Badge></span>
-                      {field.type === "textarea"
-                        ? <textarea {...common} rows={3} />
-                        : <input {...common} type={field.type} min={field.id === "licenceValidityDate" ? getTomorrowDateInputValue() : undefined} minLength={field.id === "drugLicenceNumber" ? 5 : undefined} />}
-                      {fieldError && <small id={errorId} className="seller-form-error" role="alert">{fieldError}</small>}
-                    </label>;
-                  })}
-                </div>
-              </section>}
             </section>;
           })}
         </section>}
@@ -744,11 +674,11 @@ export default function SellerVerificationForm({
           {healthcareSelected && <>
             <label className="seller-choice">
               <input type="checkbox" checked={healthLegalDeclaration} onChange={(event) => setHealthLegalDeclaration(event.target.checked)} required />
-              <span>I will list only products I am legally allowed to sell.</span>
+              <span>I will list only lawful, non-medicinal Health & Wellness accessories.</span>
             </label>
             <label className="seller-choice">
               <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => setRestrictedDrugDeclaration(event.target.checked)} required />
-              <span>I will not list narcotics, psychotropic or prescription-restricted drugs on GenBazaar.</span>
+              <span>I will not list medicines, prescription products or pharmaceutical goods on GenBazaar.</span>
             </label>
           </>}
         </fieldset>
