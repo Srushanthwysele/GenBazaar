@@ -34,7 +34,89 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   const [reaction, setReaction] = useState("");
   const [busy, setBusy] = useState(false);
   const uploadInput = useRef(null);
-  const cameraInput = useRef(null);
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const cameraStreamRef = useRef(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [cameraDevices, setCameraDevices] = useState([]);
+  const [currentCameraId, setCurrentCameraId] = useState("");
+  const [capturedUrl, setCapturedUrl] = useState("");
+  const [capturedFile, setCapturedFile] = useState(null);
+
+  function stopCamera() {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }
+
+  function cameraErrorMessage(error) {
+    if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
+      return "Camera permission was denied. Allow camera access in your browser settings, or upload a photo instead.";
+    }
+    if (error?.name === "NotFoundError" || error?.name === "DevicesNotFoundError") {
+      return "No camera was found on this device.";
+    }
+    if (error?.name === "NotReadableError" || error?.name === "TrackStartError") {
+      return "The camera may be used by another application or unavailable. Close other camera apps and try again.";
+    }
+    if (error?.name === "OverconstrainedError") {
+      return "The requested camera is unavailable. Try switching cameras.";
+    }
+    return "Camera access failed. Please try again or upload a photo.";
+  }
+
+  async function startCamera(deviceId = "") {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError(window.isSecureContext
+        ? "This browser does not support camera access."
+        : "Camera access requires HTTPS or localhost.");
+      return;
+    }
+    stopCamera();
+    setCameraLoading(true);
+    setCameraError("");
+    try {
+      const constraints = deviceId
+        ? { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }
+        : { video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      cameraStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      const track = stream.getVideoTracks()[0];
+      setCurrentCameraId(track?.getSettings()?.deviceId || deviceId);
+      if (navigator.mediaDevices.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        setCameraDevices(devices.filter((device) => device.kind === "videoinput"));
+      }
+    } catch (requestError) {
+      setCameraError(cameraErrorMessage(requestError));
+    } finally {
+      setCameraLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!cameraOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function handleEscape(event) {
+      if (event.key === "Escape") closeCamera();
+    }
+    document.addEventListener("keydown", handleEscape);
+    startCamera(currentCameraId);
+    return () => {
+      stopCamera();
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [cameraOpen]);
+
+  useEffect(() => () => stopCamera(), []);
 
   useEffect(() => {
     if (!previewUrl.startsWith("blob:")) return undefined;
@@ -88,6 +170,73 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
     setPreviewUrl("");
     setFile(null);
     setConsent(false);
+  }
+
+  function openCamera() {
+    setCapturedUrl("");
+    setCapturedFile(null);
+    setCameraError("");
+    setCameraOpen(true);
+  }
+
+  function closeCamera() {
+    stopCamera();
+    setCameraOpen(false);
+    setCapturedUrl((url) => {
+      if (url) URL.revokeObjectURL(url);
+      return "";
+    });
+    setCapturedFile(null);
+  }
+
+  function capturePhoto() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
+      setCameraError("The camera preview is not ready yet. Please wait and try again.");
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setCameraError("Could not capture the photo. Please try again.");
+        return;
+      }
+      const photo = new File([blob], `genbazaar-camera-${Date.now()}.jpg`, { type: "image/jpeg" });
+      setCapturedFile(photo);
+      setCapturedUrl(URL.createObjectURL(photo));
+      stopCamera();
+    }, "image/jpeg", 0.92);
+  }
+
+  function retakePhoto() {
+    if (capturedUrl) URL.revokeObjectURL(capturedUrl);
+    setCapturedUrl("");
+    setCapturedFile(null);
+    setCameraError("");
+    window.requestAnimationFrame(() => startCamera(currentCameraId));
+  }
+
+  function useCapturedPhoto() {
+    if (!capturedFile) return;
+    selectPhoto(capturedFile);
+    closeCamera();
+  }
+
+  async function switchCamera() {
+    if (cameraDevices.length < 2) return;
+    const activeIndex = cameraDevices.findIndex((device) => device.deviceId === currentCameraId);
+    const nextCamera = cameraDevices[(activeIndex + 1 + cameraDevices.length) % cameraDevices.length];
+    setCurrentCameraId(nextCamera.deviceId);
+    await startCamera(nextCamera.deviceId);
+  }
+
+  function openUploadAlternative() {
+    closeCamera();
+    window.requestAnimationFrame(() => uploadInput.current?.click());
   }
 
   async function runTryOn(existingRequestId = "") {
@@ -221,10 +370,9 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                   {previewUrl && <button type="button" className="vton-text-action" onClick={clearPhoto}>Change Photo / Clear</button>}
                   <div className="vton-upload-actions">
                     <button type="button" className="vton-btn vton-btn-secondary" onClick={() => uploadInput.current?.click()} >Upload Photo</button>
-                    <button type="button" className="vton-btn vton-btn-secondary" onClick={() => cameraInput.current?.click()} >Take a Photo</button>
+                    <button type="button" className="vton-btn vton-btn-secondary" onClick={openCamera} >Take a Photo</button>
                   </div>
                   <input ref={uploadInput} hidden type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={(event) => { selectPhoto(event.target.files?.[0]); event.target.value = ""; }} />
-                  <input ref={cameraInput} hidden type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" capture="user" onChange={(event) => { selectPhoto(event.target.files?.[0]); event.target.value = ""; }} />
                   <p className="vton-guidelines"><strong>Photo guidelines</strong><br />Use a clear, well-lit, front-facing or full-body photograph. Avoid filters, other people and cropped screenshots.</p>
                   {photoError && <p className="vton-error" role="alert">{photoError}</p>}
                   {error && <p className="vton-error" role="alert">{error}</p>}
@@ -261,6 +409,51 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
           </section>
         )}
       </div>
+      {cameraOpen && (
+        <div className="vton-camera-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeCamera();
+        }}>
+          <section className="vton-camera-modal" role="dialog" aria-modal="true" aria-labelledby="vton-camera-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header className="vton-camera-header">
+              <h2 id="vton-camera-title">Take a Photo</h2>
+              <button type="button" className="vton-camera-close" aria-label="Close camera" onClick={closeCamera}>×</button>
+            </header>
+            <p className="vton-camera-instructions">Stand in a well-lit area, face the camera and capture a clear full-body or front-facing photo.</p>
+            {capturedUrl ? (
+              <div className="vton-camera-stage vton-camera-captured">
+                <img src={capturedUrl} alt="Captured photo preview" />
+              </div>
+            ) : (
+              <div className="vton-camera-stage">
+                <video ref={videoRef} autoPlay muted playsInline />
+                <div className="vton-camera-guide" aria-hidden="true" />
+                {cameraLoading && <div className="vton-camera-loading">Starting camera…</div>}
+              </div>
+            )}
+            <canvas ref={canvasRef} hidden />
+            {cameraError && (
+              <div className="vton-camera-error" role="alert">
+                <p>{cameraError}</p>
+                <button type="button" className="vton-btn vton-btn-secondary" onClick={openUploadAlternative}>Upload Photo Instead</button>
+              </div>
+            )}
+            <div className="vton-camera-actions">
+              {capturedUrl ? (
+                <>
+                  <button type="button" className="vton-btn vton-btn-secondary" onClick={retakePhoto}>Retake Photo</button>
+                  <button type="button" className="vton-btn vton-btn-primary" onClick={useCapturedPhoto}>Use This Photo</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="vton-btn vton-btn-secondary" disabled={cameraDevices.length < 2 || cameraLoading} onClick={switchCamera}>Switch Camera</button>
+                  <button type="button" className="vton-btn vton-btn-primary" disabled={cameraLoading || Boolean(cameraError)} onClick={capturePhoto}>Capture Photo</button>
+                </>
+              )}
+              <button type="button" className="vton-camera-cancel" onClick={closeCamera}>Cancel</button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
