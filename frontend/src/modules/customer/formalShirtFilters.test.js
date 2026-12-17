@@ -3,9 +3,14 @@ import test from "node:test";
 
 import {
   FORMAL_SHIRT_FILTER_SECTIONS,
+  MEN_FASHION_CATEGORY_PATHS,
+  MEN_FASHION_FILTER_KEYS,
   TOPWEAR_FILTER_KEYS,
   getAvailableFormalShirtPrices,
   getMenCategoryBreadcrumbs,
+  getMenFashionFilterSections,
+  getMenFashionPricePresets,
+  getMenFashionProducts,
   getFormalShirtFilterValues,
   getFormalShirtPricePresets,
   getFormalShirtProducts,
@@ -112,6 +117,56 @@ const topwearProducts = [
     specifications: { material: "Denim", color: "Black" },
   },
 ];
+const menFashionProducts = [
+  {
+    id: "checked-shirt",
+    categoryId: "fashion-men",
+    name: "Slim Fit Checked Casual Shirt",
+    price: 750,
+    originalPrice: 1500,
+    inStock: true,
+    stock: 5,
+    rating: 4.5,
+    brand: "Puma",
+    specifications: { material: "Cotton-blend fabric", color: "Blue" },
+    variants: [{ name: "Size", value: "M" }],
+  },
+  {
+    id: "slim-jeans",
+    categoryId: "fashion-men",
+    name: "Slim Fit Jeans",
+    price: 1200,
+    originalPrice: 2000,
+    inStock: false,
+    stock: 0,
+    rating: 3.2,
+    brand: "Nike",
+    specifications: { material: "Denim", color: "Blue" },
+    variants: [{ name: "Size", value: "L" }],
+  },
+  {
+    id: "printed-tee",
+    categoryId: "fashion-men",
+    name: "Printed T-Shirt",
+    price: 900,
+    originalPrice: 1000,
+    inStock: true,
+    stock: 3,
+    rating: 4.2,
+    specifications: { material: "Cotton Blend", color: "Red" },
+    variants: [{ name: "Size", value: "M" }],
+  },
+  {
+    id: "sleeveless-jacket",
+    categoryId: "fashion-men",
+    name: "Sleeveless Jacket",
+    price: 1700,
+    originalPrice: 2000,
+    inStock: true,
+    stock: 2,
+    rating: 4.1,
+  },
+];
 
 test("formal shirt filters combine groups, allow multiple values, and exclude out-of-stock by default", () => {
   const selected = getFormalShirtProducts(formalProducts, {
@@ -124,6 +179,12 @@ test("formal shirt filters combine groups, allow multiple values, and exclude ou
     availability: ["include-out-of-stock"],
   });
   assert.deepEqual(withOutOfStock.map((product) => product.id), ["cotton-formal", "linen-formal"]);
+  assert.deepEqual(getFormalShirtProducts(formalProducts, {
+    availability: ["out-of-stock"],
+  }).map((product) => product.id), ["linen-formal"]);
+  assert.deepEqual(getFormalShirtProducts(formalProducts, {
+    availability: ["in-stock"],
+  }).map((product) => product.id), ["cotton-formal"]);
 });
 
 test("rating, discount, brand, and price filters use product fields", () => {
@@ -197,7 +258,7 @@ test("Men's Shirts uses Casual and the requested fabric options while Formal Shi
 test("Topwear exposes unique ordered filter sections and category-relevant facets", () => {
   const sections = getTopwearFilterSections(topwearProducts, "topwear");
   assert.deepEqual(sections.map((section) => section.key), [
-    "brand", "color", "size", "fabric", "type", "pattern", "fit", "occasion", "collar",
+    "category", "brand", "color", "size", "fabric", "type", "pattern", "fit", "occasion", "collar",
     "gender", "pack", "price", "sleeves", "rating", "delivery", "discount", "offer",
     "newArrival", "availability",
   ]);
@@ -236,6 +297,10 @@ test("Topwear combines real attributes, price presets, and stock state", () => {
   }, sections).map((product) => product.id), [
     "printed-tee", "casual-shirt", "out-of-stock-jacket",
   ]);
+  assert.deepEqual(getTopwearProducts(topwearProducts, {
+    category: ["Jackets & Hoodies"],
+    availability: ["out-of-stock"],
+  }, sections).map((product) => product.id), ["out-of-stock-jacket"]);
   assert.deepEqual(getTopwearProducts(topwearProducts, { pricePreset: "under-700" }, sections).map((product) => product.id), [
     "printed-tee",
   ]);
@@ -289,4 +354,62 @@ test("the Men's Shirts category reuses product-backed filters and in-stock defau
   const shirts = getProductsForMenCategoryPath(products, "shirts");
   const selected = getFormalShirtProducts(shirts, { color: ["Blue"] });
   assert.deepEqual(selected.map((product) => product.id), ["cotton-formal"]);
+});
+
+test("men's fashion facets follow the requested order and hide attributes without product data", () => {
+  const sections = getMenFashionFilterSections(menFashionProducts);
+  assert.deepEqual(sections.map((section) => section.key), [
+    "category", "occasion", "brand", "size", "color", "fabric", "fit", "pattern",
+    "sleeves", "price", "discount", "rating", "availability",
+  ]);
+  assert.deepEqual(MEN_FASHION_FILTER_KEYS, [
+    "category", "occasion", "brand", "size", "color", "fabric", "fit", "pattern",
+    "sleeves", "neck", "discount", "rating", "availability",
+  ]);
+  assert.equal(sections.some((section) => section.key === "neck"), false);
+  assert.equal(sections.find((section) => section.key === "brand").searchPlaceholder, "Search Brand");
+  assert.deepEqual(MEN_FASHION_CATEGORY_PATHS.map((item) => item.value), [
+    "jeans", "trousers", "shorts", "casual-wear", "formal-wear", "ethnic-wear",
+    "jackets-hoodies", "innerwear", "track-pants",
+  ]);
+});
+
+test("men's fashion filters combine OR within groups and AND across groups using catalog data", () => {
+  const sections = getMenFashionFilterSections(menFashionProducts);
+  const selected = getMenFashionProducts(menFashionProducts, {
+    category: ["Jeans", "T-Shirts"],
+    color: ["Blue"],
+    size: ["M", "L"],
+    discount: ["30"],
+    rating: ["3"],
+    availability: ["out-of-stock"],
+  }, sections);
+  assert.deepEqual(selected.map((product) => product.id), ["slim-jeans"]);
+
+  const inStockResults = getMenFashionProducts(menFashionProducts, {
+    availability: ["in-stock", "out-of-stock"],
+  }, sections);
+  assert.deepEqual(inStockResults.map((product) => product.id), [
+    "checked-shirt", "slim-jeans", "printed-tee", "sleeveless-jacket",
+  ]);
+});
+
+test("men's fashion price presets and category paths use actual products", () => {
+  const presets = getMenFashionPricePresets(menFashionProducts);
+  assert.deepEqual(presets.map(({ value, label }) => [value, label]), [
+    ["under-499", "Under ₹499"],
+    ["500-999", "₹500 – ₹999"],
+    ["1000-1499", "₹1,000 – ₹1,499"],
+    ["1500-2499", "₹1,500 – ₹2,499"],
+    ["2500-4999", "₹2,500 – ₹4,999"],
+    ["5000-plus", "₹5,000 and Above"],
+  ]);
+  assert.equal(presets.find((preset) => preset.value === "500-999").available, true);
+  assert.equal(presets.find((preset) => preset.value === "2500-4999").available, false);
+  assert.deepEqual(getMenFashionProducts(menFashionProducts, { pricePreset: "500-999" }).map((product) => product.id), [
+    "checked-shirt", "printed-tee",
+  ]);
+  assert.deepEqual(getProductsForMenCategoryPath(menFashionProducts, "jeans").map((product) => product.id), [
+    "slim-jeans",
+  ]);
 });

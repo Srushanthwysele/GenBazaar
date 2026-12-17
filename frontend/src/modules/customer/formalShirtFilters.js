@@ -19,9 +19,26 @@ export const TOPWEAR_SUBCATEGORY_PATHS = [
   { value: "blazers", label: "Blazers" },
 ];
 
+export const MEN_FASHION_CATEGORY_PATHS = [
+  { value: "jeans", label: "Jeans" },
+  { value: "trousers", label: "Trousers" },
+  { value: "shorts", label: "Shorts" },
+  { value: "casual-wear", label: "Casual Wear" },
+  { value: "formal-wear", label: "Formal Wear" },
+  { value: "ethnic-wear", label: "Ethnic Wear" },
+  { value: "jackets-hoodies", label: "Jackets & Hoodies" },
+  { value: "innerwear", label: "Innerwear" },
+  { value: "track-pants", label: "Track Pants" },
+];
+
 export const TOPWEAR_FILTER_KEYS = [
   "brand", "color", "size", "fabric", "type", "pattern", "fit", "occasion", "collar",
   "gender", "pack", "sleeves", "rating", "delivery", "discount", "offer", "newArrival", "availability",
+];
+
+export const MEN_FASHION_FILTER_KEYS = [
+  "category", "occasion", "brand", "size", "color", "fabric", "fit", "pattern",
+  "sleeves", "neck", "discount", "rating", "availability",
 ];
 
 const checkboxSection = (key, label, options) => ({
@@ -94,7 +111,11 @@ export const FORMAL_SHIRT_FILTER_SECTIONS = [
   {
     key: "availability",
     label: "AVAILABILITY",
-    options: [{ value: "include-out-of-stock", label: "Include Out of Stock" }],
+    options: [
+      { value: "in-stock", label: "In Stock" },
+      { value: "out-of-stock", label: "Out of Stock" },
+      { value: "include-out-of-stock", label: "Include Out of Stock" },
+    ],
   },
 ];
 
@@ -163,7 +184,8 @@ export function isMenTopwearPath(categoryPath) {
 
 export function getMenCategoryPathLabel(categoryPath) {
   return FORMAL_SHIRT_CATEGORY_PATHS.find((item) => item.value === categoryPath)?.label
-    || TOPWEAR_SUBCATEGORY_PATHS.find((item) => item.value === categoryPath)?.label;
+    || TOPWEAR_SUBCATEGORY_PATHS.find((item) => item.value === categoryPath)?.label
+    || MEN_FASHION_CATEGORY_PATHS.find((item) => item.value === categoryPath)?.label;
 }
 
 export function getMenCategoryBreadcrumbs(categoryPath) {
@@ -171,6 +193,8 @@ export function getMenCategoryBreadcrumbs(categoryPath) {
   if (topwearSubcategory) {
     return [...FORMAL_SHIRT_CATEGORY_PATHS.slice(0, 4), topwearSubcategory];
   }
+  const fashionCategory = MEN_FASHION_CATEGORY_PATHS.find((item) => item.value === categoryPath);
+  if (fashionCategory) return [...FORMAL_SHIRT_CATEGORY_PATHS.slice(0, 3), fashionCategory];
   const selectedIndex = FORMAL_SHIRT_CATEGORY_PATHS.findIndex((item) => item.value === categoryPath);
   return selectedIndex < 0 ? [] : FORMAL_SHIRT_CATEGORY_PATHS.slice(0, selectedIndex + 1);
 }
@@ -200,6 +224,7 @@ function getProductValues(product, key) {
     fit: product.fit ?? spec.fit,
     pattern: product.pattern ?? spec.pattern,
     sleeves: product.sleeves ?? product.sleeveType ?? spec.sleeves ?? spec.sleeveType,
+    neck: product.neck ?? spec.neck ?? product.collar ?? spec.collar,
     delivery: product.deliveryDays ?? product.deliveryInDays ?? product.delivery?.days ?? spec.deliveryDays,
     collar: product.collar ?? spec.collar,
     pack: product.packOf ?? spec.packOf,
@@ -228,6 +253,27 @@ function getTopwearProductType(product) {
   if (/\bblazers?\b/i.test(name)) return "Blazers";
   if (/\bkurtas?\b/i.test(name)) return "Kurtas";
   return "";
+}
+
+function matchesMenFashionCategory(product, category) {
+  const name = `${product.name || ""} ${product.productType || specifications(product).productType || ""}`;
+  const patterns = {
+    "T-Shirts": /\b(?:t[\s-]?shirts?|tees?)\b/i,
+    Shirts: /\bshirts?\b/i,
+    Jeans: /\bjeans?\b/i,
+    Trousers: /\b(?:trousers?|chinos?)\b/i,
+    Shorts: /\bshorts?\b/i,
+    "Casual Wear": /\bcasual\b|\beveryday\b|\bjoggers?\b/i,
+    "Formal Wear": /\bformal\b|\bblazers?\b|\bsherwanis?\b|\bwaistcoats?\b/i,
+    "Ethnic Wear": /\b(?:kurtas?|sherwanis?|ethnic|nehru|waistcoats?)\b/i,
+    "Jackets & Hoodies": /\bjackets?\b|\bhood(?:ed|ies?)\b/i,
+    Sweatshirts: /\bsweatshirts?\b/i,
+    Innerwear: /\b(?:innerwear|underwear|boxers?|briefs?)\b/i,
+    "Track Pants": /\b(?:track pants?|tracksuits?|jogger pants?)\b/i,
+  };
+  const pattern = patterns[category];
+  if (!pattern) return false;
+  return pattern.test(name) && !(category === "Shirts" && /\b(?:t[\s-]?shirts?|tees?)\b/i.test(name));
 }
 
 function uniqueOptionValues(values) {
@@ -272,6 +318,14 @@ export function matchesFormalShirtFilterOption(product, key, optionValue, now = 
     const value = product.blouseIncluded ?? specifications(product).blouseIncluded;
     return value === false || normalized(value) === "without blouse piece";
   }
+  if (key === "category") return matchesMenFashionCategory(product, optionValue);
+  if (key === "availability") {
+    if (optionValue === "include-out-of-stock") {
+      return product.inStock === false || Number(product.stock) <= 0;
+    }
+    if (optionValue === "in-stock") return product.inStock !== false && Number(product.stock) > 0;
+    if (optionValue === "out-of-stock") return product.inStock === false || Number(product.stock) <= 0;
+  }
   if (key === "occasion") {
     const target = normalized(optionValue);
     const occasion = normalized(product.occasion ?? specifications(product).occasion);
@@ -286,6 +340,7 @@ export function matchesFormalShirtFilterOption(product, key, optionValue, now = 
       "lounge wear": /\b(?:lounge|nightwear|sleepwear)\b/i,
       "beach wear": /\bbeachwear?\b/i,
       wedding: /\bwedding\b/i,
+      travel: /\btravel\b/i,
     };
     return Boolean(titlePatterns[target]?.test(title));
   }
@@ -306,12 +361,24 @@ export function matchesFormalShirtFilterOption(product, key, optionValue, now = 
       "Graphic Print": /\bgraphic\b/i,
       Floral: /\bfloral\b/i,
       Textured: /\btextured\b/i,
+      "Color Block": /\bcolor[\s-]*block\b/i,
+      Embroidered: /\bembroider(?:ed|y)\b/i,
     };
     return Boolean(titlePatterns[optionValue]?.test(title));
   }
-  if (key === "sleeves" && optionValue === "Sleeveless") {
-    return getProductValues(product, key).map(normalized).includes("sleeveless")
-      || /\bsleeveless\b/i.test(product.name || "");
+  if (key === "sleeves") {
+    const values = getProductValues(product, key).map(normalized);
+    if (values.includes(normalized(optionValue))) return true;
+    const sleevePatterns = {
+      "Full Sleeve": /\bfull[\s-]*sleeves?\b/i,
+      "Full Sleeves": /\bfull[\s-]*sleeves?\b/i,
+      "Half Sleeve": /\bhalf[\s-]*sleeves?\b/i,
+      "Half Sleeves": /\bhalf[\s-]*sleeves?\b/i,
+      "Short Sleeve": /\bshort[\s-]*sleeves?\b/i,
+      "Three-Quarter Sleeve": /\bthree[\s-]*quarter[\s-]*sleeves?\b/i,
+      Sleeveless: /\bsleeveless\b/i,
+    };
+    return Boolean(sleevePatterns[optionValue]?.test(product.name || ""));
   }
   if (key === "fit") {
     const values = getProductValues(product, key).map(normalized);
@@ -373,8 +440,12 @@ export function getTopwearFilterSections(products, categoryPath) {
     matchesFormalShirtFilterOption({ fabric: material }, "fabric", fabric)
   ));
   const fabricOptions = optionsFromValues(uniqueOptionValues([...TOPWEAR_FABRICS, ...unmatchedMaterials]));
+  const categoryOptions = optionsFromValues(MEN_FASHION_CATEGORIES.filter((category) =>
+    products.some((product) => matchesMenFashionCategory(product, category))
+  ));
 
   return [
+    { key: "category", label: "CATEGORY", options: categoryOptions },
     { key: "brand", label: "BRAND", options: brandOptions, searchPlaceholder: "Search Brand", expandable: true },
     { key: "color", label: "COLOR", options: colorOptions, expandable: true },
     { key: "size", label: "SIZE", options: sizeOptions, searchPlaceholder: "Search Size", expandable: true },
@@ -408,8 +479,160 @@ export function getTopwearFilterSections(products, categoryPath) {
     { key: "discount", label: "DISCOUNT", options: TOPWEAR_DISCOUNTS },
     { key: "offer", label: "OFFERS", options: TOPWEAR_OFFERS },
     { key: "newArrival", label: "NEW ARRIVALS", options: TOPWEAR_NEW_ARRIVALS },
-    { key: "availability", label: "AVAILABILITY", options: TOPWEAR_AVAILABILITY },
+    {
+      key: "availability",
+      label: "AVAILABILITY",
+      options: [
+        { value: "in-stock", label: "In Stock" },
+        { value: "out-of-stock", label: "Out of Stock" },
+        ...TOPWEAR_AVAILABILITY,
+      ],
+    },
   ];
+}
+
+const MEN_FASHION_CATEGORIES = [
+  "T-Shirts", "Shirts", "Jeans", "Trousers", "Shorts", "Casual Wear", "Formal Wear",
+  "Ethnic Wear", "Jackets & Hoodies", "Sweatshirts", "Innerwear", "Track Pants",
+];
+const MEN_FASHION_BRANDS = [
+  "Levi's", "U.S. Polo Assn.", "Peter England", "Allen Solly", "Raymond", "Louis Philippe",
+  "Van Heusen", "Roadster", "Puma", "Adidas", "Nike", "Other Brands",
+];
+const MEN_FASHION_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL"];
+const MEN_FASHION_COLORS = [
+  "Black", "White", "Blue", "Navy Blue", "Grey", "Red", "Green", "Brown", "Beige", "Pink",
+  "Yellow", "Maroon",
+];
+const MEN_FASHION_FABRICS = [
+  "Pure Cotton", "Cotton Blend", "Polyester", "Linen", "Denim", "Rayon", "Viscose", "Wool",
+  "Silk", "Cotton Linen", "Polyester Blend",
+];
+const MEN_FASHION_FITS = [
+  "Slim Fit", "Regular Fit", "Relaxed Fit", "Oversized Fit", "Skinny Fit", "Straight Fit", "Loose Fit",
+];
+const MEN_FASHION_PATTERNS = [
+  "Solid", "Printed", "Striped", "Checked", "Graphic Print", "Floral", "Color Block", "Embroidered",
+];
+const MEN_FASHION_OCCASIONS = ["Casual", "Formal", "Party", "Wedding", "Festive", "Sports", "Travel"];
+const MEN_FASHION_SLEEVES = [
+  "Full Sleeve", "Half Sleeve", "Short Sleeve", "Sleeveless", "Three-Quarter Sleeve",
+];
+const MEN_FASHION_NECKS = [
+  "Round Neck", "V-Neck", "Polo Collar", "Shirt Collar", "Mandarin Collar", "Hooded",
+];
+const MEN_FASHION_PRICE_PRESET_RANGES = {
+  "under-499": ["", 499],
+  "500-999": [500, 999],
+  "1000-1499": [1000, 1499],
+  "1500-2499": [1500, 2499],
+  "2500-4999": [2500, 4999],
+  "5000-plus": [5000, ""],
+};
+
+function isFilterOptionAvailable(products, section) {
+  return section.options.some((option) => products.some((product) =>
+    matchesFormalShirtFilterOption(product, section.key, option.value)
+  ));
+}
+
+export function getMenFashionFilterSections(products) {
+  const colorOptions = uniqueOptionValues([
+    ...MEN_FASHION_COLORS,
+    ...products.flatMap((product) => getProductValues(product, "color")),
+  ]);
+  const actualMaterials = uniqueOptionValues(products.flatMap((product) => getProductValues(product, "fabric")));
+  const unmatchedMaterials = actualMaterials.filter((material) => !MEN_FASHION_FABRICS.some((fabric) =>
+    matchesFormalShirtFilterOption({ fabric: material }, "fabric", fabric)
+  ));
+  const sections = [
+    { key: "category", label: "CATEGORY", options: optionsFromValues(MEN_FASHION_CATEGORIES), expandable: true },
+    { key: "occasion", label: "OCCASION", options: optionsFromValues(MEN_FASHION_OCCASIONS) },
+    {
+      key: "brand",
+      label: "BRAND",
+      options: optionsFromValues(MEN_FASHION_BRANDS),
+      searchPlaceholder: "Search Brand",
+      expandable: true,
+    },
+    { key: "size", label: "SIZE", options: optionsFromValues(uniqueOptionValues([...MEN_FASHION_SIZES, ...products.flatMap(getSizeValues)])), expandable: true },
+    { key: "color", label: "COLOR", options: optionsFromValues(colorOptions), expandable: true },
+    {
+      key: "fabric",
+      label: "FABRIC",
+      options: optionsFromValues(uniqueOptionValues([...MEN_FASHION_FABRICS, ...unmatchedMaterials])),
+      searchPlaceholder: "Search Fabric",
+      expandable: true,
+    },
+    { key: "fit", label: "FIT", options: optionsFromValues(MEN_FASHION_FITS) },
+    { key: "pattern", label: "PATTERN", options: optionsFromValues(MEN_FASHION_PATTERNS), expandable: true },
+    { key: "sleeves", label: "SLEEVE", options: optionsFromValues(MEN_FASHION_SLEEVES) },
+    { key: "neck", label: "NECK", options: optionsFromValues(MEN_FASHION_NECKS) },
+    {
+      key: "price",
+      label: "PRICE",
+      options: [],
+      applyButton: true,
+      customPriceLabel: "Apply price range",
+    },
+    {
+      key: "discount",
+      label: "DISCOUNT",
+      options: ["10", "20", "30", "40", "50", "60"].map((value) => ({
+        value,
+        label: `${value}% and Above`,
+      })),
+    },
+    {
+      key: "rating",
+      label: "RATING",
+      options: ["4", "3", "2"].map((value) => ({ value, label: `${value}★ & Above` })),
+    },
+    {
+      key: "availability",
+      label: "AVAILABILITY",
+      options: [
+        { value: "in-stock", label: "In Stock" },
+        { value: "out-of-stock", label: "Out of Stock" },
+      ],
+    },
+  ];
+
+  return sections.filter((section) => (
+    ["category", "brand", "price", "availability"].includes(section.key)
+    || isFilterOptionAvailable(products, section)
+  ));
+}
+
+export function getMenFashionPricePresets(products, filters = {}) {
+  const prices = getAvailableFormalShirtPrices(products);
+  return Object.entries(MEN_FASHION_PRICE_PRESET_RANGES).map(([value, [minimum, maximum]]) => {
+    const lower = minimum === "" ? -Infinity : Number(minimum);
+    const upper = maximum === "" ? Infinity : Number(maximum);
+    return {
+      value,
+      label: value === "under-499"
+        ? "Under ₹499"
+        : value === "5000-plus"
+          ? "₹5,000 and Above"
+          : `₹${Number(minimum).toLocaleString("en-IN")} – ₹${Number(maximum).toLocaleString("en-IN")}`,
+      min: minimum,
+      max: maximum,
+      available: prices.some((price) => price >= lower && price <= upper),
+      selected: filters.pricePreset === value,
+    };
+  });
+}
+
+export function getMenFashionProducts(products, filters = {}, sections = []) {
+  return filterProductsBySelections(
+    products,
+    filters,
+    sections,
+    MEN_FASHION_PRICE_PRESET_RANGES,
+    true,
+    true,
+  );
 }
 
 export function readFormalShirtFilters(searchParams, sections = FORMAL_SHIRT_FILTER_SECTIONS) {
@@ -431,14 +654,18 @@ export function readFormalShirtFilters(searchParams, sections = FORMAL_SHIRT_FIL
 }
 
 export function getFormalShirtProducts(products, filters = {}, sections = FORMAL_SHIRT_FILTER_SECTIONS) {
-  const includeOutOfStock = Boolean(filters.availability?.includes("include-out-of-stock"));
+  const availability = filters.availability || [];
+  const explicitAvailability = availability.some((value) => ["in-stock", "out-of-stock"].includes(value));
+  const includeOutOfStock = explicitAvailability
+    ? availability.includes("out-of-stock")
+    : availability.includes("include-out-of-stock");
   const pricePresetRanges = {
     "under-500": ["", 499],
     "500-999": [500, 999],
     "1000-1499": [1000, 1499],
     "1500-plus": [1500, ""],
   };
-  return filterProductsBySelections(products, filters, sections, pricePresetRanges, includeOutOfStock);
+  return filterProductsBySelections(products, filters, sections, pricePresetRanges, includeOutOfStock, explicitAvailability);
 }
 
 const TOPWEAR_PRICE_PRESET_RANGES = {
@@ -450,7 +677,7 @@ const TOPWEAR_PRICE_PRESET_RANGES = {
   "1500-plus": [1500, ""],
 };
 
-function filterProductsBySelections(products, filters, sections, pricePresetRanges, includeOutOfStock) {
+function filterProductsBySelections(products, filters, sections, pricePresetRanges, includeOutOfStock, matchAvailability = false) {
   const [presetMinimum, presetMaximum] = pricePresetRanges[filters.pricePreset] || ["", ""];
   const minimumValue = filters.pricePreset ? presetMinimum : filters.minPrice;
   const maximumValue = filters.pricePreset ? presetMaximum : filters.maxPrice;
@@ -461,6 +688,12 @@ function filterProductsBySelections(products, filters, sections, pricePresetRang
     if (!includeOutOfStock && (product.inStock === false || Number(product.stock) <= 0)) return false;
     const price = Number(product.price);
     if (!Number.isFinite(price) || price < minPrice || price > maxPrice) return false;
+
+    const availability = filters.availability || [];
+    if (matchAvailability && availability.length
+      && !availability.some((value) => matchesFormalShirtFilterOption(product, "availability", value))) {
+      return false;
+    }
 
     for (const section of sections) {
       if (["availability", "brand", "price"].includes(section.key)) continue;
@@ -492,13 +725,30 @@ export function getTopwearPricePresets(products) {
 }
 
 export function getTopwearProducts(products, filters = {}, sections = []) {
-  return filterProductsBySelections(products, filters, sections, TOPWEAR_PRICE_PRESET_RANGES,
-    Boolean(filters.availability?.includes("include-out-of-stock")));
+  const availability = filters.availability || [];
+  const explicitAvailability = availability.some((value) => ["in-stock", "out-of-stock"].includes(value));
+  const includeOutOfStock = explicitAvailability
+    ? availability.includes("out-of-stock")
+    : availability.includes("include-out-of-stock");
+  return filterProductsBySelections(
+    products,
+    filters,
+    sections,
+    TOPWEAR_PRICE_PRESET_RANGES,
+    includeOutOfStock,
+    explicitAvailability,
+  );
 }
 
 export function getProductsForMenCategoryPath(products, path) {
   const menProducts = products.filter((product) => product.categoryId === "fashion-men");
   if (["fashion", "men", "clothing-accessories", ""].includes(path)) return menProducts;
+  const fashionCategoryPath = MEN_FASHION_CATEGORY_PATHS.find((item) => item.value === path);
+  if (fashionCategoryPath) {
+    return menProducts.filter((product) =>
+      matchesFormalShirtFilterOption(product, "category", fashionCategoryPath.label)
+    );
+  }
   if (path === "topwear") {
     return menProducts.filter((product) =>
       /\b(?:shirts?|t[\s-]?shirts?|tees?|sweatshirts?|hoodies?|kurtas?|jackets?|sweaters?|blazers?)\b/i.test(product.name)

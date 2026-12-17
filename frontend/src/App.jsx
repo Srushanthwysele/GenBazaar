@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
@@ -15,6 +15,9 @@ import { repairMojibakeData } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
+import { getSimilarProducts } from "./modules/customer/recommendationService";
+import { getProductById, getProductRecommendations } from "./services/productService";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -29,9 +32,13 @@ import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocalit
 import ProductFilters from "./components/product/ProductFilters";
 import {
   FORMAL_SHIRT_FILTER_SECTIONS,
+  MEN_FASHION_FILTER_KEYS,
   TOPWEAR_FILTER_KEYS,
   getMenCategoryBreadcrumbs,
   getMenCategoryPathLabel,
+  getMenFashionFilterSections,
+  getMenFashionPricePresets,
+  getMenFashionProducts,
   getMenShirtFilterSections,
   getTopwearFilterSections,
   getTopwearPricePresets,
@@ -707,6 +714,7 @@ function createWishlistEntry(product) {
     id: product.id,
     savedAt: new Date().toISOString(),
     savedPrice: WISHLIST_PRODUCT_DETAILS[product.id]?.priceWhenSaved ?? product.price,
+    ...(!allProducts.some((item) => String(item.id) === String(product.id)) ? { productSnapshot: product } : {}),
   };
 }
 
@@ -715,7 +723,7 @@ function WishlistButton({ product, isWishlisted, onToggleWishlist }) {
 
   function toggle() {
     if (!isWishlisted) setPopCycle((cycle) => cycle + 1);
-    onToggleWishlist(product.id);
+    onToggleWishlist(product.id, product);
   }
 
   return (
@@ -1914,6 +1922,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     || categories.find((item) => item.name === requestedCategory);
   const category = categoryItem?.name || "All";
   const categoryId = categoryItem?.id || "";
+  const isMenFashionListing = categoryId === "fashion-men";
   const categoryPath = categoryId === "fashion-men" ? searchParams.get("categoryPath") || "men" : "";
   const categoryPathLabel = getMenCategoryPathLabel(categoryPath);
   const isFormalShirtListing = categoryId === "fashion-men" && categoryPath === "formal-shirts";
@@ -1974,18 +1983,20 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     ? categoryProducts
     : isTopwearListing
       ? getProductsForMenCategoryPath(allProducts, categoryPath)
-      : formalShirtProducts;
+      : isMenFashionListing ? categoryProducts : formalShirtProducts;
   const activeFilterSections = isSareeListing
     ? getSareeFilterSections(filterProducts)
     : isTopwearListing
       ? getTopwearFilterSections(filterProducts, categoryPath)
-      : shirtFilterSections;
+      : isMenFashionListing ? getMenFashionFilterSections(filterProducts) : shirtFilterSections;
   const formalFilters = readFormalShirtFilters(searchParams, activeFilterSections);
   const pricePresets = isSareeListing
     ? getSareePricePresets(filterProducts, formalFilters)
-    : (isTopwearListing
-      ? getTopwearPricePresets(filterProducts)
-      : getFormalShirtPricePresets(filterProducts)).map((preset) => ({
+    : isMenFashionListing && !isTopwearListing
+      ? getMenFashionPricePresets(filterProducts, formalFilters)
+      : (isTopwearListing
+        ? getTopwearPricePresets(filterProducts)
+        : getFormalShirtPricePresets(filterProducts)).map((preset) => ({
       ...preset,
       selected: formalFilters.pricePreset === preset.value,
     }));
@@ -2014,6 +2025,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   function clearShopFilterParams(params) {
     new Set([
       ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
+      ...MEN_FASHION_FILTER_KEYS.map((key) => `filter_${key}`),
       ...SAREE_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
       "filter_brand", "minPrice", "maxPrice", "pricePreset",
@@ -2043,6 +2055,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
 
   function selectMenCategoryPath(path) {
     updateSearchParams((params) => {
+      clearShopFilterParams(params);
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2101,6 +2114,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
       ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
+      : isMenFashionListing
+        ? getMenFashionProducts(matchingSearch, formalFilters, activeFilterSections)
       : matchingSearch.filter((product) => {
       const matchesPrice = priceRange === "all"
         || (priceRange === "under1000" && product.price < 1000)
@@ -2114,6 +2129,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   const visible = [...filteredProducts].sort((a, b) => {
     if (sortOrder === "price-low") return a.price - b.price;
     if (sortOrder === "price-high") return b.price - a.price;
+    if (sortOrder === "discount") {
+      const discount = (product) => Number(product.originalPrice) > Number(product.price)
+        ? (Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)
+        : 0;
+      return discount(b) - discount(a);
+    }
     if (sortOrder === "popularity") {
       const popularity = (product) => product.popularity || product.salesCount || product.orderCount || product.ratingCount || 0;
       return popularity(b) - popularity(a);
@@ -2126,7 +2147,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
     return 0;
   });
   const visibleProducts = visible.slice(0, visibleCount);
-  const filterChips = isTopwearListing || isSareeListing
+  const filterChips = isMenFashionListing || isSareeListing
     ? activeFilterSections
       .filter((section) => !["brand", "price"].includes(section.key))
       .flatMap((section) => (formalFilters[section.key] || []).map((value) => ({
@@ -2135,14 +2156,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
       label: section.options.find((option) => option.value === value)?.label || value,
       })))
     : [];
-  if (isTopwearListing && formalFilters.brand.length) {
+  if (isMenFashionListing && formalFilters.brand.length) {
     filterChips.push(...formalFilters.brand.map((value) => ({ key: "brand", value, label: value })));
   }
-  if ((isTopwearListing && (formalFilters.pricePreset || formalFilters.minPrice || formalFilters.maxPrice))
+  if ((isMenFashionListing && (formalFilters.pricePreset || formalFilters.minPrice || formalFilters.maxPrice))
     || (isSareeListing && (formalFilters.minPrice || formalFilters.maxPrice))) {
-    const preset = isSareeListing
-      ? pricePresets.find((item) => item.selected)
-      : pricePresets.find((item) => item.value === formalFilters.pricePreset);
+    const preset = pricePresets.find((item) => item.selected || item.value === formalFilters.pricePreset);
     filterChips.push({
       key: "price",
       value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
@@ -2233,7 +2252,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
   }
 
   return (
-    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isSareeListing ? " saree-listing" : ""}`}>
+    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
@@ -2245,7 +2264,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
           ))}
         </nav>
       )}
-      {!isTopwearListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
+      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
         {categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
@@ -2258,7 +2277,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
             pricePresets={pricePresets}
             categoryPath={categoryPath}
             onCategoryPathChange={selectMenCategoryPath}
-            showFormalFilters={isTopwearListing || isSareeListing}
+            showFormalFilters={isMenFashionListing || isSareeListing}
             showCategoryHierarchy={!isSareeListing}
             filterSections={activeFilterSections}
           />
@@ -2283,7 +2302,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
           </aside>
         )}
         <section className="shop-results">
-          {isTopwearListing && (
+          {isMenFashionListing && (
             <nav className="shop-breadcrumb" aria-label="Breadcrumb">
               <Link to="/shop">Shop</Link>
               {getMenCategoryBreadcrumbs(categoryPath).map((item) => {
@@ -2307,22 +2326,23 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
               {!isTopwearListing && !isSareeListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
               <label className="sort-bar">Sort By
                 <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
-                  <option value="recommended">Recommended</option>
+                  <option value="recommended">{isMenFashionListing ? "Relevance" : "Recommended"}</option>
                   <option value="popularity">Popularity</option>
                   <option value="price-low">Price Low to High</option>
                   <option value="price-high">Price High to Low</option>
                   <option value="newest" disabled={!hasListingDates}>Newest First</option>
                   <option value="rating">Customer Rating</option>
+                  {isMenFashionListing && <option value="discount">Best Discount</option>}
                 </select>
               </label>
             </div>
             <div className="mobile-shop-controls">
-              <button type="button" className="mobile-filter-button" onClick={openFilterDrawer}>Filters</button>
-              <label className="sort-bar mobile-sort">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
+              {!isMenFashionListing && !isSareeListing && <button type="button" className="mobile-filter-button" onClick={openFilterDrawer}>Filters</button>}
+              <label className="sort-bar mobile-sort">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}><option value="recommended">{isMenFashionListing ? "Relevance" : "Recommended"}</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>{isMenFashionListing && <><option value="newest" disabled={!hasListingDates}>Newest First</option><option value="rating">Customer Rating</option><option value="discount">Best Discount</option></>}</select></label>
             </div>
           </div>
           <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
-          {(isTopwearListing || isSareeListing) && filterChips.length > 0 && (
+          {(isMenFashionListing || isSareeListing) && filterChips.length > 0 && (
             <div className="applied-filter-bar">
               <div className="applied-filter-chips" aria-label="Applied filters">
                 {filterChips.map((chip) => (
@@ -2654,10 +2674,56 @@ function FashionSizeChartModal({ product, open, onClose }) {
 }
 
 function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
+  const { id } = useParams();
+  const localProduct = allProducts.find((item) => String(item.id) === id);
+  const [apiProduct, setApiProduct] = useState(null);
+  const [productLoading, setProductLoading] = useState(false);
+  const [productError, setProductError] = useState(false);
+  const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+
+  useEffect(() => {
+    if (localProduct || !isDatabaseId) {
+      setApiProduct(null);
+      setProductLoading(false);
+      setProductError(false);
+      return undefined;
+    }
+
+    let active = true;
+    setApiProduct(null);
+    setProductError(false);
+    setProductLoading(true);
+    getProductById(id)
+      .then((product) => {
+        if (active) setApiProduct(product);
+      })
+      .catch(() => {
+        if (active) setProductError(true);
+      })
+      .finally(() => {
+        if (active) setProductLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [id, isDatabaseId, localProduct]);
+
+  const product = localProduct || (String(apiProduct?.id) === id ? apiProduct : null);
+  if (!product) {
+    return (
+      <main className="inner-page product-detail product-detail-unavailable">
+        {productLoading
+          ? <p role="status">Loading product details…</p>
+          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn’t load this product right now." : "This product could not be found."}</p>}
+      </main>
+    );
+  }
+
+  return <ProductDetailsContent product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
+}
+
+function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
   const cartState = useContext(CartQuantityContext);
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
-  const { id } = useParams();
-  const product = allProducts.find((item) => item.id === Number(id)) || products[0];
   const sellerProfile = businesses.find((business) => business.name === product.seller);
   const [quantity, setQuantity] = useState(1);
   const [imageFailed, setImageFailed] = useState(false);
@@ -2668,6 +2734,41 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
   const isOutOfStock = product.inStock === false || product.stock <= 0;
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
   const specifications = Object.entries(product.specifications || {});
+  const localRecommendations = useMemo(() => getSimilarProducts(allProducts, product), [product]);
+  const [recommendationState, setRecommendationState] = useState({ id: "", products: [], loading: false, error: false });
+  const productId = String(product.id);
+  const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId);
+  const activeRecommendationState = recommendationState.id === productId ? recommendationState : null;
+
+  useEffect(() => {
+    if (!isDatabaseId) {
+      setRecommendationState({ id: productId, products: [], loading: false, error: false });
+      return undefined;
+    }
+
+    let active = true;
+    setRecommendationState({ id: productId, products: [], loading: true, error: false });
+    getProductRecommendations(productId)
+      .then((recommendations) => {
+        if (!Array.isArray(recommendations)) throw new Error("Invalid recommendation response.");
+        if (active) setRecommendationState({ id: productId, products: recommendations, loading: false, error: false });
+      })
+      .catch(() => {
+        if (active) setRecommendationState({ id: productId, products: [], loading: false, error: true });
+      });
+
+    return () => { active = false; };
+  }, [isDatabaseId, productId]);
+  const recommendationProducts = activeRecommendationState?.products.length
+    ? activeRecommendationState.products
+    : localRecommendations;
+  const recommendationError = activeRecommendationState?.error && !localRecommendations.length
+    ? "Similar products are temporarily unavailable."
+    : "";
+  const recommendationLoading = isDatabaseId && (!activeRecommendationState || activeRecommendationState.loading);
+  const recommendationDelivery = deliveryLocation
+    ? `Delivery by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}`
+    : "Choose a location to see delivery estimate";
 
   useEffect(() => {
     const storageKey = `genbazaar:recently-viewed:${cartState?.user?.id || "guest"}`;
@@ -2730,6 +2831,17 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
           : <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
+      <ProductRecommendations
+        title="Similar Products"
+        products={recommendationProducts}
+        onAdd={onAdd}
+        wishlist={wishlist}
+        onToggleWishlist={onToggleWishlist}
+        deliveryLabel={recommendationDelivery}
+        viewAllHref={`/shop?category=${encodeURIComponent(product.category || "")}`}
+        loading={recommendationLoading}
+        error={recommendationError}
+      />
       <FashionSizeChartModal product={product} open={sizeChartOpen} onClose={() => setSizeChartOpen(false)} />
     </main>
   );
@@ -3085,10 +3197,10 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
   const [selectedCategory, setSelectedCategory] = useState("All categories");
   const [removedItem, setRemovedItem] = useState(null);
   const savedProducts = wishlistEntries.flatMap((entry, savedIndex) => {
-    const product = allProducts.find((item) => item.id === entry.id);
+    const product = allProducts.find((item) => String(item.id) === String(entry.id)) || entry.productSnapshot;
     return product ? [{ product, entry, savedIndex }] : [];
   });
-  const availableCategories = [...new Set(allProducts.map((product) => product.category))].sort();
+  const availableCategories = [...new Set([...allProducts, ...savedProducts.map(({ product }) => product)].map((product) => product.category).filter(Boolean))].sort();
   const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
   const movableIds = new Set(inStockItems.map(({ product }) => product.id));
   const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
@@ -5448,20 +5560,20 @@ export default function App() {
     }));
   }
 
-  function toggleWishlist(productId) {
-    const product = allProducts.find((item) => item.id === productId);
+  function toggleWishlist(productId, productSnapshot) {
+    const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
     if (!product) return;
-    const isAdding = !wishlistEntries.some((entry) => entry.id === productId);
-    setWishlistEntries((items) => items.some((entry) => entry.id === productId)
-      ? items.filter((entry) => entry.id !== productId)
+    const isAdding = !wishlistEntries.some((entry) => String(entry.id) === String(productId));
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
+      ? items.filter((entry) => String(entry.id) !== String(productId))
       : [...items, createWishlistEntry(product)]);
     showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
   }
 
   function ensureWishlisted(productId) {
-    const product = allProducts.find((item) => item.id === productId);
+    const product = allProducts.find((item) => String(item.id) === String(productId));
     if (!product) return;
-    setWishlistEntries((items) => items.some((entry) => entry.id === productId) ? items : [...items, createWishlistEntry(product)]);
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId)) ? items : [...items, createWishlistEntry(product)]);
   }
 
   function placeOrder(order) {
