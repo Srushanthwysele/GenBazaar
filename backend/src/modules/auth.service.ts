@@ -245,6 +245,9 @@ export class AuthService {
             name,
             email,
             phone: input.phoneNumber,
+            ...(input.role === 'customer' && input.dateOfBirth
+              ? { dateOfBirth: new Date(input.dateOfBirth) }
+              : {}),
             emailVerified: true,
             passwordHash,
             roles: { create: { roleId: role.id } },
@@ -497,6 +500,9 @@ export class AuthService {
         : {}),
       ...(role === 'customer' || role === 'seller'
         ? { phoneNumber: user.phone ?? '' }
+        : {}),
+      ...(role === 'customer'
+        ? { dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10) ?? null }
         : {}),
       ...(role === 'seller'
         ? {

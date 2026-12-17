@@ -1,4 +1,5 @@
 import { HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS, getHealthcareProduct, getHealthcareProductImagePath } from "./healthcareCatalog.js";
+import { createFashionMetadata } from "./fashionCatalogueMetadata.js";
 
 export const DEMO_PRODUCT_CATALOG = {
   mobiles: {
@@ -178,7 +179,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Hand-Painted Ceramic Mug", "Natural Soy Candle Set", "Handwoven Jute Doormat", "Brass Decorative Diya", "Handcrafted Paper Journal",
     ],
   },
-  "medicines-healthcare": {
+  "health-wellness": {
     category: HEALTHCARE_CATEGORY_NAME,
     products: HEALTHCARE_DEMO_PRODUCTS.map(({ name }) => name),
   },
@@ -224,7 +225,7 @@ const CATEGORY_PRICE_GUIDES = {
   automotive: [599, 100],
   "jewellery-accessories": [499, 100],
   "local-handmade-products": [499, 100],
-  "medicines-healthcare": [299, 50],
+  "health-wellness": [299, 50],
 };
 
 const PRICE_OVERRIDES = [
@@ -282,7 +283,7 @@ const MATERIALS = {
   automotive: "Automotive-grade materials",
   "jewellery-accessories": "Decorative jewellery materials",
   "local-handmade-products": "Locally crafted natural materials",
-  "medicines-healthcare": "Sample healthcare accessories and wellness supplies",
+  "health-wellness": "General health and wellness accessories",
 };
 
 const COLORS = ["Classic", "Natural", "Olive", "Blue", "Multicolor"];
@@ -714,8 +715,7 @@ function roundedPrice(value) {
 }
 
 export function getDemoProductPrice(categoryId, name, productIndex, sellerIndex = 0) {
-  const healthcareProduct = categoryId === "medicines-healthcare" ? getHealthcareProduct(name) : null;
-  if (healthcareProduct?.prescriptionRequired) return healthcareProduct.price;
+  const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   if (healthcareProduct) return healthcareProduct.price + (sellerIndex % 3) * 25;
   const exactKitchenPrice = ANNAPURNA_STEEL_HOUSE_PRICES[name];
   if (categoryId === "kitchen" && exactKitchenPrice) return exactKitchenPrice;
@@ -731,9 +731,9 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
   const catalog = DEMO_PRODUCT_CATALOG[categoryId];
   if (!catalog) throw new Error(`Missing demo product catalogue for category: ${categoryId}`);
 
-  const healthcareProduct = categoryId === "medicines-healthcare" ? getHealthcareProduct(name) : null;
+  const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   const price = getDemoProductPrice(categoryId, name, productIndex, sellerIndex);
-  const stock = healthcareProduct?.prescriptionRequired ? healthcareProduct.stock : (productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22);
+  const stock = healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22));
   const brand = BRAND_PATTERNS.find(([pattern]) => pattern.test(name))?.[1];
   const priceLabel = price.toLocaleString("en-IN");
   const image = getKitchenProductImagePath(categoryId, name)
@@ -752,13 +752,17 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     || getJewelleryAccessoriesProductImagePath(categoryId, name)
     || getLocalHandmadeProductImagePath(categoryId, name)
     || getHealthcareProductImagePath(categoryId, name);
-  const options = ["fashion-men", "fashion-women", "footwear"].includes(categoryId)
+  const isKidsClothing = categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|towel|swaddle|romper/i.test(name);
+  const fashionMetadata = ["fashion-men", "fashion-women"].includes(categoryId) || isKidsClothing
+    ? createFashionMetadata(categoryId, name, productIndex)
+    : null;
+  const options = fashionMetadata ? fashionMetadata.options : (["fashion-men", "fashion-women", "footwear"].includes(categoryId)
     ? {
       label: categoryId === "footwear" ? "Size" : "Size",
       values: categoryId === "footwear" ? ["6", "7", "8", "9", "10"] : ["S", "M", "L", "XL"],
       defaultValue: categoryId === "footwear" ? "8" : "M",
     }
-    : null;
+    : null);
 
   return {
     name,
@@ -770,21 +774,27 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     sellerId: business.id,
     sellerSlug: business.slug,
     businessId: business.id,
-    description: healthcareProduct
-      ? `${name}, offered by ${business.name}. This is a fictional healthcare demo product, not medical advice. No real medicine is sold or dispensed.`
-      : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`,
+    description: fashionMetadata?.description || (healthcareProduct
+      ? healthcareProduct.description
+      : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`),
     subcategory: healthcareProduct?.subcategory || business.specializations[productIndex % business.specializations.length],
     stock,
     inStock: stock > 0,
     availability: stock > 0 ? "in_stock" : "out_of_stock",
     brand: brand || undefined,
-    specifications: {
+    specifications: fashionMetadata?.specifications || {
       productType: name,
       material: MATERIALS[categoryId],
       color: COLORS[(productIndex + sellerIndex) % COLORS.length],
       origin: "Demo local marketplace listing",
       ...(brand ? { brand } : {}),
     },
+    ...(fashionMetadata ? {
+      fashionSizeChart: fashionMetadata.sizeChart,
+      packageContents: fashionMetadata.packageContents,
+      washCare: fashionMetadata.washCare,
+      isDemoCatalogueMetadata: true,
+    } : {}),
     variants: options ? options.values.map((value) => ({ name: options.label, value })) : [],
     options: options || undefined,
     additionalImages: [],
@@ -792,14 +802,12 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     photoPath: getDemoProductImagePath(categoryId, business.id, name),
     imagePending: !image,
     isDemoListing: true,
-    ...(categoryId === "medicines-healthcare" ? {
+    ...(categoryId === "health-wellness" ? {
       isHealthcareDemo: true,
-      isMedicine: healthcareProduct?.subcategory === "Non-Prescription Medicines" || healthcareProduct?.prescriptionRequired === true,
-      prescriptionRequired: healthcareProduct?.prescriptionRequired === true,
-      classificationSource: healthcareProduct?.classificationSource || "Non-medicine demo accessory classification",
-      manufacturer: healthcareProduct?.manufacturer || "Fictional demo maker",
-      saleRestrictions: healthcareProduct?.saleRestrictions || ["Demo sample only", "Pharmacy unverified"],
-      sellerVerificationStatus: "unverified_demo",
+      isMedicine: false,
+      classificationSource: "General health and wellness accessory",
+      saleRestrictions: ["No medicines or prescription products"],
+      sellerVerificationStatus: "wellness_demo",
       demoOnly: true,
     } : {}),
     rating: business.rating,

@@ -26,7 +26,7 @@ const CATEGORY_CONTENT = {
   "Shipping and Delivery": ["How can I track an existing order?", "Where is the delivery location managed?", "How do I report a missing or damaged delivery?"],
   "Seller Related Issues": ["How do I report a seller concern?", "How can I find a local seller?", "What details help investigate a seller complaint?"],
   "Product Related Issues": ["How do I report a product mismatch?", "Where can I find product information?", "How do I submit an item quality concern?"],
-  "Healthcare and Prescription Related Queries": ["How do prescription demo requests work?", "What should I check before a healthcare purchase?", "How do I report a prescription workflow issue?"],
+  "Health & Wellness Product Queries": ["Where can I find Health & Wellness product information?", "How can I review wellness product details?", "How do I report a product listing concern?"],
   "Login and Registration": ["How do I create a customer account?", "What if I cannot sign in?", "How do I sign out or switch accounts?"],
 };
 
@@ -42,7 +42,7 @@ const FAQ_CATEGORIES = [
   ["Payments and Refunds", [["Are live payments available?", "No payment gateway is connected in this frontend demo. Payment and refund timelines are not configured."]]],
   ["Sign Up and Login", [["How do customer accounts work?", "Use Login / Signup to access a demo customer account. Authentication is handled through the project's existing demo authentication service."]]],
   ["Local Sellers", [["How do I discover local sellers?", "Use Local Businesses or Browse Categories to explore sellers and products in the marketplace."]]],
-  ["Healthcare Products", [["Are healthcare requests reviewed by a pharmacist?", "The current project provides a frontend prescription workflow demo only. It does not provide genuine pharmacist review or medicine fulfillment."]]],
+  ["Health & Wellness Products", [["What Health & Wellness products are available?", "Browse the Health & Wellness catalogue for eligible non-pharmaceutical wellness products."]]],
   ["Privacy and Security", [["Where is personal data stored?", "Demo support tickets are stored only in this browser's local storage and are clearly marked as demo records."]]],
 ];
 

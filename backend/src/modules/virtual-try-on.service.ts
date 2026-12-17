@@ -13,6 +13,7 @@ import { isIP } from 'node:net';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthUser } from './auth/auth-user.interface';
 import type { CreateVirtualTryOnDto, UpdateVirtualTryOnSettingsDto } from './virtual-try-on.dto';
+import { HuggingFaceTryOnProvider } from './virtual-try-on-huggingface.provider';
 
 type MemoryUpload = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 type TemporaryResult = { dataUri: string; expiresAt: number };
@@ -31,6 +32,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly huggingFaceProvider: HuggingFaceTryOnProvider,
   ) {}
 
   onModuleDestroy() {
@@ -60,10 +62,19 @@ export class VirtualTryOnService implements OnModuleDestroy {
   }
 
   private getMode(): 'demo' | 'live' {
-    const apiKey = this.config.get<string>('FASHN_API_KEY', '').trim();
-    return this.config.get<string>('VIRTUAL_TRYON_MODE', 'demo').toLowerCase() === 'live' && apiKey
+    const provider = this.getProvider();
+    const credentials = provider === 'huggingface'
+      ? this.config.get<string>('HF_TOKEN', '').trim()
+      : this.config.get<string>('FASHN_API_KEY', '').trim();
+    return this.config.get<string>('VIRTUAL_TRYON_MODE', 'demo').toLowerCase() === 'live' && credentials
       ? 'live'
       : 'demo';
+  }
+
+  private getProvider(): 'fashn' | 'huggingface' {
+    return this.config.get<string>('VIRTUAL_TRYON_PROVIDER', 'fashn').toLowerCase() === 'huggingface'
+      ? 'huggingface'
+      : 'fashn';
   }
 
   private detectImageMime(buffer: Buffer): string | null {
@@ -101,20 +112,21 @@ export class VirtualTryOnService implements OnModuleDestroy {
     const hostname = parsed.hostname.toLowerCase();
     const ipAddress = hostname.replace(/^\[|\]$/g, '');
     if (
-      parsed.protocol !== 'https:' ||
+      (parsed.protocol !== 'https:' && !(this.config.get<string>('NODE_ENV') !== 'production' && ['localhost', '127.0.0.1'].includes(hostname))) ||
       parsed.username ||
       parsed.password ||
-      hostname === 'localhost' ||
+      (parsed.protocol === 'https:' && (hostname === 'localhost' || hostname === '127.0.0.1')) ||
       hostname.endsWith('.local') ||
-      isIP(ipAddress)
+      (isIP(ipAddress) && !['localhost', '127.0.0.1'].includes(hostname))
     ) {
-      throw new BadRequestException('Live Virtual Try-On requires a publicly reachable HTTPS product image.');
+      throw new BadRequestException('Live Virtual Try-On requires an approved HTTPS product image or a permitted local development image.');
     }
     const allowedHosts = this.config
       .get<string>('VIRTUAL_TRYON_ALLOWED_PRODUCT_HOSTS', '')
       .split(',')
       .map((host) => host.trim().toLowerCase())
       .filter(Boolean);
+    if (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(hostname)) return parsed.toString();
     if (!allowedHosts.length || !allowedHosts.includes(hostname)) {
       throw new BadRequestException('This product image host is not enabled for live try-on.');
     }
@@ -159,12 +171,23 @@ export class VirtualTryOnService implements OnModuleDestroy {
   }
 
   async getPublicConfig() {
-    const settings = await this.ensureSettings();
-    return {
-      enabled: settings.enabled && this.isEnabledByEnvironment(),
-      mode: this.getMode(),
-      dailyLimit: settings.dailyLimit,
-    };
+    try {
+      const settings = await this.ensureSettings();
+      return {
+        enabled: settings.enabled && this.isEnabledByEnvironment(),
+        mode: this.getMode(),
+        provider: this.getProvider(),
+        dailyLimit: settings.dailyLimit,
+      };
+    } catch {
+      return {
+        enabled: false,
+        mode: this.getMode(),
+        provider: this.getProvider(),
+        dailyLimit: Number(this.config.get('VIRTUAL_TRYON_DAILY_LIMIT', 2)),
+        unavailableReason: 'Virtual Try-On settings could not be loaded. Check the database migration.',
+      };
+    }
   }
 
   async createRequest(user: AuthUser, dto: CreateVirtualTryOnDto, file?: MemoryUpload, parentRequestId?: string) {
@@ -175,8 +198,16 @@ export class VirtualTryOnService implements OnModuleDestroy {
     if (!settings.enabled || !this.isEnabledByEnvironment()) throw new ServiceUnavailableException('Virtual Try-On is currently unavailable.');
     const mode = this.getMode();
     const apiKey = this.config.get<string>('FASHN_API_KEY', '').trim();
+    const provider = this.getProvider();
     const selectedProduct = mode === 'live'
-      ? await this.resolveLiveProduct(dto)
+      ? (provider === 'huggingface' && this.config.get<string>('NODE_ENV') !== 'production' && !UUID_PATTERN.test(dto.productId)
+        ? {
+          id: dto.productId,
+          name: dto.productName,
+          category: dto.productCategory,
+          imageUrl: this.assertProductImageUrl(dto.productImageUrl),
+        }
+        : await this.resolveLiveProduct(dto))
       : {
         id: dto.productId,
         name: dto.productName,
@@ -254,6 +285,38 @@ export class VirtualTryOnService implements OnModuleDestroy {
 
     if (mode === 'live') {
       try {
+        if (provider === 'huggingface') {
+          let garmentBuffer: Buffer | undefined;
+          let garmentMime: string | undefined;
+          try {
+            const garmentResponse = await fetch(selectedProduct.imageUrl, { signal: AbortSignal.timeout(30_000) });
+            if (!garmentResponse.ok) throw new Error(`Garment image download failed (${garmentResponse.status}).`);
+            garmentBuffer = Buffer.from(await garmentResponse.arrayBuffer());
+            garmentMime = garmentResponse.headers.get('content-type') || undefined;
+          } catch {
+            throw new Error('The garment image could not be securely loaded.');
+          }
+          const result = await this.huggingFaceProvider.generate({
+            personBuffer: file!.buffer,
+            personMime: mime,
+            garmentUrl: selectedProduct.imageUrl,
+            garmentBuffer,
+            garmentMime,
+            productName: selectedProduct.name,
+            productCategory: selectedProduct.category,
+          });
+          this.cacheResult(request.id, result.dataUri);
+          request = await this.prisma.virtualTryOnRequest.update({
+            where: { id: request.id },
+            data: {
+              status: VirtualTryOnStatus.COMPLETED,
+              providerPredictionId: result.providerPredictionId,
+              creditsConsumed: 1,
+              estimatedCost: 0,
+              resultExpiresAt: new Date(Date.now() + RESULT_TTL_MS),
+            },
+          });
+        } else {
         const imageData = `data:${mime};base64,${file!.buffer.toString('base64')}`;
         const response = await fetch(`${PROVIDER_URL}/v1/run`, {
           method: 'POST',
@@ -276,9 +339,11 @@ export class VirtualTryOnService implements OnModuleDestroy {
         const payload = await response.json() as { id?: string; error?: { message?: string }; message?: string };
         if (!response.ok || !payload.id) throw new Error(payload.error?.message || payload.message || `FASHN request failed (${response.status}).`);
         request = await this.prisma.virtualTryOnRequest.update({ where: { id: request.id }, data: { providerPredictionId: payload.id } });
+        }
       } catch (error) {
         request = await this.prisma.virtualTryOnRequest.update({ where: { id: request.id }, data: { status: VirtualTryOnStatus.FAILED, errorCode: 'PROVIDER_START_FAILED' } });
         if (error instanceof Error && error.name === 'TimeoutError') throw new ServiceUnavailableException('The provider took too long to accept the request. Please retry.');
+        if (error instanceof ServiceUnavailableException) throw error;
         throw new ServiceUnavailableException('The try-on provider could not start this request. Please retry later.');
       }
     }
@@ -430,6 +495,8 @@ export class VirtualTryOnService implements OnModuleDestroy {
       enabled: settings.enabled && this.isEnabledByEnvironment(),
       environmentOverride: !this.isEnabledByEnvironment(),
       apiKeyConfigured: Boolean(this.config.get<string>('FASHN_API_KEY', '').trim()),
+      provider: this.getProvider(),
+      huggingFaceConfigured: Boolean(this.config.get<string>('HF_TOKEN', '').trim()),
     };
   }
 
@@ -444,6 +511,8 @@ export class VirtualTryOnService implements OnModuleDestroy {
       mode: this.getMode(),
       environmentOverride: !this.isEnabledByEnvironment(),
       apiKeyConfigured: Boolean(this.config.get<string>('FASHN_API_KEY', '').trim()),
+      provider: this.getProvider(),
+      huggingFaceConfigured: Boolean(this.config.get<string>('HF_TOKEN', '').trim()),
     };
   }
 

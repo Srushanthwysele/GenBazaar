@@ -93,6 +93,7 @@ function asPublicUser(user) {
   }
   if (user.role === "customer") {
     publicUser.phoneNumber = user.phoneNumber || "";
+    publicUser.dateOfBirth = user.dateOfBirth || "";
     publicUser.emailVerified = Boolean(user.emailVerified);
     publicUser.profilePhoto = user.profilePhoto || "";
     publicUser.addresses = Array.isArray(user.addresses) ? user.addresses : [];
@@ -120,6 +121,7 @@ export async function registerDemoUser({
   password,
   role,
   phoneNumber,
+  dateOfBirth,
   businessName,
   emailVerified = false,
   sellerType,
@@ -172,6 +174,7 @@ export async function registerDemoUser({
         password,
         role,
         phoneNumber,
+        ...(role === "customer" && dateOfBirth ? { dateOfBirth } : {}),
         ...(role === "seller" ? {
           businessName: businessName.trim(),
           sellerType,
@@ -201,6 +204,7 @@ export async function registerDemoUser({
     role,
     ...(role === "customer" ? {
       phoneNumber,
+      dateOfBirth: dateOfBirth || "",
       emailVerified: true,
       profilePhoto: "",
       addresses: [],
@@ -230,6 +234,7 @@ export function updateDemoCustomerProfile(userId, updates) {
   const nextName = typeof updates.name === "string" ? updates.name.trim() : currentUser.name;
   const nextEmail = typeof updates.email === "string" ? updates.email.trim().toLowerCase() : currentUser.email;
   const nextPhone = typeof updates.phoneNumber === "string" ? updates.phoneNumber : currentUser.phoneNumber;
+  const nextDateOfBirth = typeof updates.dateOfBirth === "string" ? updates.dateOfBirth : currentUser.dateOfBirth || "";
   if (!nextName) throw new Error("Full name is required.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) throw new Error("Enter a valid email address.");
   if (!/^\+91[6-9]\d{9}$/.test(nextPhone || "")) throw new Error("Enter a valid 10-digit Indian mobile number.");
@@ -266,6 +271,7 @@ export function updateDemoCustomerProfile(userId, updates) {
     name: nextName,
     email: nextEmail,
     phoneNumber: nextPhone,
+    dateOfBirth: nextDateOfBirth,
     emailVerified: true,
     profilePhoto: updates.profilePhoto === undefined ? (currentUser.profilePhoto || "") : updates.profilePhoto,
     addresses: updates.addresses === undefined ? (currentUser.addresses || []) : updates.addresses,
