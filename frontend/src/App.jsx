@@ -4812,12 +4812,13 @@ function Account({
           {activeSection === "gift-cards" && <AccountPaymentsSection type="gifts" />}
           {activeSection === "security" && <AccountSecuritySection user={user} />}
           {activeSection === "support" && <AccountSupportSection />}
+          {activeSection === "overview" && <>
+            <section className="panel" id="orders"><h2>Recent orders</h2>{orders.filter((order) => order?.customerId === user.id).length
+              ? <div className="account-recent-orders">{orders.filter((order) => order?.customerId === user.id).slice(0, 2).map((order) => <article key={order.id}><div><b>{order.orderNumber || "Order"}</b><span>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}</span></div><OrderBreakdown summary={order.summary} /></article>)}<Link className="text-link" to="/orders">View all orders</Link></div>
+              : <div className="empty-state compact"><p>No orders are available for this account.</p></div>}</section>
+            <section className="panel" id="reviews"><h2>My reviews</h2><div className="empty-state compact"><p>No reviews are available for this account.</p></div></section>
+          </>}
         </section>
-        <AddressBookSection user={user} onUserUpdated={onUserUpdated} />
-        <section className="panel" id="orders"><h2>Recent orders</h2>{orders.filter((order) => order?.customerId === user.id).length
-          ? <div className="account-recent-orders">{orders.filter((order) => order?.customerId === user.id).slice(0, 2).map((order) => <article key={order.id}><div><b>{order.orderNumber || "Order"}</b><span>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}</span></div><OrderBreakdown summary={order.summary} /></article>)}<Link className="text-link" to="/orders">View all orders</Link></div>
-          : <div className="empty-state compact"><p>No orders are available for this account.</p></div>}</section>
-        <section className="panel" id="reviews"><h2>My reviews</h2><div className="empty-state compact"><p>No reviews are available for this account.</p></div></section>
       </div>
     </main>
   );
