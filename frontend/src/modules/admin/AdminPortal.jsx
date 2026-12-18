@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Component, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "../../components/Ui";
 import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
-import { clearDemoSession, registerDemoUser, signInDemoUser } from "../../services/demoAuth";
+import { registerDemoUser, signInDevelopmentSuperAdmin } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
 import { supportTicketService } from "../../services/supportTicketService";
 import { apiRequest, saveApiSession } from "../../services/api";
@@ -20,6 +20,7 @@ const TITLES = {
   categories: "Category management",
   "virtual-try-on": "AI Virtual Try-On",
   orders: "Order management",
+  subscriptions: "Subscription management",
   complaints: "Complaint management",
   reviews: "Review moderation",
   reports: "Marketplace reports",
@@ -30,9 +31,39 @@ const TITLES = {
 
 const ADMIN_LOGIN_PHOTO = "https://images.unsplash.com/photo-1681276145283-dc19e0ffb8d1?auto=format&fit=crop&fm=jpg&q=85&w=1800";
 
+export class AdminRenderErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error) {
+    console.error("DailyMrt admin route error", error);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const message = this.state.error instanceof Error
+      ? this.state.error.message
+      : "The Admin page could not be displayed.";
+    return <main className="admin-gate"><section className="panel" role="alert">
+      <span className="eyebrow">Admin portal error</span>
+      <h1>This page could not be displayed</h1>
+      <p>{message}</p>
+      <div className="admin-modal-actions">
+        <Button variant="secondary" onClick={() => window.location.reload()}>Reload page</Button>
+        <Link className="button primary" to="/">Return home</Link>
+      </div>
+    </section></main>;
+  }
+}
+
 export function AdminLogin({ user, onAuthenticated }) {
   const navigate = useNavigate();
-  const [loginMode, setLoginMode] = useState("demo");
   const [selectedRole, setSelectedRole] = useState("super_admin");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,35 +76,33 @@ export function AdminLogin({ user, onAuthenticated }) {
     setBusy(true);
     const form = new FormData(event.currentTarget);
     try {
-      if (loginMode === "backend") {
-        const result = await apiRequest("/auth/login", {
-          method: "POST",
-          body: {
-            email: String(form.get("email") || ""),
-            password: String(form.get("password") || ""),
-            role: "admin",
-          },
-        });
-        if (result.user?.role !== "admin" || !["super_admin", "operations_admin"].includes(result.user.adminRole)) {
-          throw new Error("This backend account cannot manage Virtual Try-On.");
+      const email = String(form.get("email") || "");
+      const password = String(form.get("password") || "");
+      if (selectedRole === "super_admin") {
+        const developmentUser = await signInDevelopmentSuperAdmin({ email, password });
+        if (developmentUser) {
+          onAuthenticated(developmentUser);
+          navigate("/admin", { replace: true });
+          return;
         }
-        onAuthenticated(saveApiSession(result));
-        navigate("/admin", { replace: true });
-        return;
       }
-
-      const account = await signInDemoUser({
-        email: String(form.get("email") || ""),
-        password: String(form.get("password") || ""),
-        role: "admin",
+      const result = await apiRequest("/auth/login", {
+        method: "POST",
+        body: {
+          email,
+          password,
+          role: "admin",
+        },
       });
-      const isSuperAdmin = account.adminRole === "super_admin";
-      if ((selectedRole === "super_admin") !== isSuperAdmin) {
-        await clearDemoSession();
-        setError("The selected account type does not match this account's role.");
-        return;
+      const adminRole = result.user?.adminRole;
+      const validAdminRole = ["super_admin", "verification_admin", "operations_admin"].includes(adminRole);
+      const selectedRoleMatches = selectedRole === "super_admin"
+        ? adminRole === "super_admin"
+        : validAdminRole && adminRole !== "super_admin";
+      if (result.user?.role !== "admin" || !validAdminRole || !selectedRoleMatches) {
+        throw new Error("This account's permissions do not match the selected admin type.");
       }
-      onAuthenticated(account);
+      onAuthenticated(saveApiSession(result));
       navigate("/admin", { replace: true });
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Could not sign in.");
@@ -88,18 +117,11 @@ export function AdminLogin({ user, onAuthenticated }) {
     </section>
     <section className="admin-login-content">
       <div className="admin-login-form-wrap">
-        <div className="admin-login-tabs" role="group" aria-label="Admin authentication method">
-          <button type="button" className={loginMode === "demo" ? "selected" : ""} aria-pressed={loginMode === "demo"} onClick={() => { setLoginMode("demo"); setError(""); }}>Demo portal</button>
-          <button type="button" className={loginMode === "backend" ? "selected" : ""} aria-pressed={loginMode === "backend"} onClick={() => { setLoginMode("backend"); setError(""); }}>Backend account</button>
-        </div>
-        {loginMode === "demo"
-          ? <p className="admin-login-subtitle">Demo workspace only. Use Backend account for protected analytics and settings.</p>
-          : <p className="admin-login-subtitle">Sign in with an administrator provisioned in the GenBazaar backend.</p>}
-        {loginMode === "demo" && <div className="admin-login-tabs" role="tablist" aria-label="Demo admin account type">
+        <div className="admin-login-tabs admin-login-role-tabs" role="tablist" aria-label="Admin account type">
           <button type="button" role="tab" aria-selected={selectedRole === "super_admin"} className={selectedRole === "super_admin" ? "selected" : ""} onClick={() => { setSelectedRole("super_admin"); setError(""); }}>Super Admin</button>
           <button type="button" role="tab" aria-selected={selectedRole !== "super_admin"} className={selectedRole !== "super_admin" ? "selected" : ""} onClick={() => { setSelectedRole("admin"); setError(""); }}>Admin</button>
-        </div>}
-        <span className="admin-login-eyebrow">GENBAZAAR OPERATIONS</span>
+        </div>
+        <span className="admin-login-eyebrow">DailyMrt OPERATIONS</span>
         <h2>Welcome back</h2>
         <form className="admin-login-form" onSubmit={submit}>
           <label htmlFor="admin-login-email">Email address</label>
@@ -109,7 +131,7 @@ export function AdminLogin({ user, onAuthenticated }) {
           <button className="admin-login-submit" type="submit" disabled={busy}>{busy ? "Signing in…" : "Secure Access"}<span aria-hidden="true">→</span></button>
           {error && <p className="admin-login-error" role="alert">{error}</p>}
         </form>
-        <div className="admin-login-security"><span aria-hidden="true">◆</span> GenBazaar Security</div>
+        <div className="admin-login-security"><span aria-hidden="true">◆</span> DailyMrt Security</div>
       </div>
     </section>
   </main>;
@@ -527,6 +549,29 @@ function Orders({ actor }) {
   ]} rows={orders} /></section>;
 }
 
+function Subscriptions({ actor }) {
+  const subscriptions = adminService.getSubscriptions(actor);
+  return <section className="panel"><h2>Seller subscriptions · sample records</h2><Table columns={[
+    { label: "Subscription", key: "id" }, { label: "Seller", key: "seller" }, { label: "Plan", key: "plan" },
+    { label: "Billing", key: "billing" }, { label: "Amount", render: (row) => `₹${row.amount.toLocaleString("en-IN")}` },
+    { label: "Status", render: (row) => <Status value={row.status} /> }, { label: "Renews", key: "renewsAt" },
+  ]} rows={subscriptions} /></section>;
+}
+
+function Reviews({ actor, run }) {
+  const reviews = adminService.getReviews(actor);
+  const [reasons, setReasons] = useState({});
+  return <section className="panel"><h2>Customer reviews</h2><Table columns={[
+    { label: "Review", render: (row) => <><b>{row.customer}</b><small className="admin-cell-subtitle">{row.id}</small></> },
+    { label: "Product", key: "product" },
+    { label: "Rating", render: (row) => `${row.rating} / 5` },
+    { label: "Feedback", key: "text" },
+    { label: "Status", render: (row) => <Status value={row.status} /> },
+    { label: "Moderation", render: (row) => <div className="admin-product-actions"><input aria-label={`Moderation reason for ${row.id}`} placeholder="Reason required" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" disabled={row.status === "hidden"} onClick={() => run(() => adminService.moderateReview(row.id, "hidden", reasons[row.id] || "", actor))}>Hide</Button><Button variant="danger" disabled={row.status === "removed"} onClick={() => run(() => adminService.moderateReview(row.id, "removed", reasons[row.id] || "", actor))}>Remove</Button></div> },
+  ]} rows={reviews} />
+  </section>;
+}
+
 function Complaints({ actor, run }) {
   const complaints = adminService.getComplaints(actor);
   const [resolution, setResolution] = useState({});
@@ -572,6 +617,22 @@ function Complaints({ actor, run }) {
       { label: "Response", render: (row) => <div className="admin-case-actions"><input aria-label={`Response for ${row.id}`} placeholder="Add demo response" value={response[row.id] ?? row.response ?? ""} onChange={(event) => setResponse((old) => ({ ...old, [row.id]: event.target.value }))}/><Button variant="secondary" onClick={() => updateSupportTicket(row.id, { response: response[row.id] || "" })}>Send demo response</Button></div> },
     ]} rows={matchingTickets} empty="No support tickets found." />
   </section>;
+}
+
+function Reports({ actor }) {
+  const reports = adminService.getReports(actor);
+  const maxSales = Math.max(1, ...reports.monthlySales.map((item) => item.amount));
+  const orderStatusRows = reports.orderStatuses.map((item) => ({ id: item.status, ...item }));
+  const categoryRows = reports.topCategories.map((item) => ({ ...item, id: item.id || item.name }));
+
+  return <div className="admin-stack">
+    <section className="panel"><h2>Monthly sales</h2><p className="admin-help">Sample figures by month.</p><div className="admin-bars" aria-label="Monthly sales sample chart">{reports.monthlySales.map((item) => <div key={item.month}><span title={`₹${item.amount.toLocaleString("en-IN")}`} style={{ height: `${Math.max(14, (item.amount / maxSales) * 100)}%` }} /><small>{item.month}</small></div>)}</div></section>
+    <div className="workspace-grid">
+      <section className="panel"><h2>Top products by price</h2><Table columns={[{ label: "Product", key: "name" }, { label: "Seller", key: "seller" }, { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` }]} rows={reports.topProducts} /></section>
+      <section className="panel"><h2>Category coverage</h2><Table columns={[{ label: "Category", key: "name" }, { label: "Products", key: "products" }, { label: "Status", render: (row) => <Status value={row.status} /> }]} rows={categoryRows} /></section>
+    </div>
+    <section className="panel"><h2>Orders by status</h2><Table columns={[{ label: "Status", key: "status" }, { label: "Orders", key: "count" }]} rows={orderStatusRows} /></section>
+  </div>;
 }
 
 function AdminManagement({ actor, run, refresh }) {
@@ -668,7 +729,7 @@ export function AdminInviteAcceptance({ onAuthenticated }) {
   </section></main>;
 }
 
-export default function AdminPortal({ user, onSignOut }) {
+export default function AdminPortal({ user, onSignOut, prescriptionRequests = [], onPrescriptionStatusChange }) {
   const location = useLocation();
   const section = location.pathname.split("/")[2] || "overview";
   const [revision, setRevision] = useState(0);
@@ -681,7 +742,9 @@ export default function AdminPortal({ user, onSignOut }) {
     catch (error) { setFeedback(error instanceof Error ? error.message : "The Admin action failed."); }
   };
   if (!user) return <Navigate to="/admin/login" replace />;
-  if (user.role !== "admin") return <main className="admin-gate"><section className="panel"><span className="eyebrow">Restricted area</span><h1>Access denied</h1><p>Your account does not have permission to access the Admin workspace.</p><Link className="button primary" to="/">Back to Home</Link></section></main>;
+  if (user.role !== "admin" || user.status === "inactive" || !Object.hasOwn(ADMIN_ROLE_LABELS, user.adminRole)) {
+    return <main className="admin-gate"><section className="panel"><span className="eyebrow">Restricted area</span><h1>Access denied</h1><p>Your account does not have an active, recognized Admin role for this workspace.</p><div className="admin-modal-actions"><Link className="button primary" to="/admin/login">Admin sign in</Link><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></section></main>;
+  }
   if (!adminService.canAccess(user, section)) {
     return <main className="admin-gate"><section className="panel"><h1>Access not permitted</h1><p>Your {ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} role does not have permission to view this section.</p><Link className="button primary" to="/admin">Return to overview</Link></section></main>;
   }
@@ -695,6 +758,7 @@ export default function AdminPortal({ user, onSignOut }) {
     categories: <CategoryManagement actor={user} run={run} />,
     "virtual-try-on": <VirtualTryOnAnalytics onSignOut={onSignOut} />,
     orders: <Orders actor={user} />,
+    subscriptions: <Subscriptions actor={user} />,
     complaints: <Complaints actor={user} run={run} />,
     reviews: <Reviews actor={user} run={run} />,
     reports: <Reports actor={user} />,
@@ -710,4 +774,9 @@ export default function AdminPortal({ user, onSignOut }) {
       {content}
     </section>
   </main>;
+}
+
+function HealthcareDemoManagement({ requests, onStatusChange }) {
+  const statuses = ["Pending Verification", "Under Review", "Approved", "Rejected", "Resubmission Required"];
+  return <div className="admin-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Simulated workflow</h2><p>All pharmacies are unverified demo storefronts. License checks, document review and prescription decisions are not performed. Status changes below are for UI testing only and never authorize a sale.</p><p>Real prescription files and patient information are not collected or stored.</p></section><section className="panel"><h2>Pharmacy verification</h2><p>Demo Local Pharmacy · Unverified · License not submitted in this demo</p><p>Demo Wellness Supply Store · Unverified · License not submitted in this demo</p><p>Unverified pharmacies and their medicine listings remain unavailable for real purchase.</p></section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? <div className="prescription-request-list">{requests.map((item) => <article className="prescription-request-card" key={item.id}><div><b>{item.reference}</b><p>{item.productName} · Customer session {item.customerId}</p><span className="prescription-status">{item.status}</span><p>Fictional preview · no real document</p></div><label>Simulate status<select value={item.status} onChange={(event) => onStatusChange?.(item.id, event.target.value)} aria-label={`Simulate status for ${item.reference}`}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div> : <p>No mock requests submitted.</p>}</section></div>;
 }

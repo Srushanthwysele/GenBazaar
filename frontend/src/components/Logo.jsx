@@ -14,9 +14,9 @@ function GoldenStoreCartMark() {
 }
 
 export default function Logo({ size = "default", hero = false, navbar = false, className = "" }) {
-  const name = "GenBazaar";
+  const name = "DailyMrt";
   return <Link className={`brand brand-golden ${hero ? "gb-home-hero-logo" : ""} ${navbar ? "brand-navbar" : ""} ${className}`} to="/" aria-label={`${name} home`}>
     <GoldenStoreCartMark />
-    <span className="brand-word"><span className="brand-name">{name}</span></span>
+    <span className="brand-word"><span className="brand-name"><span className="brand-daily">Daily</span><span className="brand-mrt">Mrt</span></span></span>
   </Link>;
 }

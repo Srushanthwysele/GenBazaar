@@ -321,17 +321,17 @@ export const CATEGORY_NAVIGATION = [
   { label: "ELECTRONICS", groupIds: ["electronics", "tv-home-appliances", "gaming-virtual-reality"] },
   { label: "FOOTWEAR", groupIds: ["footwear"] },
   { label: "HEALTH & WELLNESS", groupIds: ["medical-personal-care-supplies"] },
-  { label: "SPORTS", groupIds: ["sports-fitness-outdoors"] },
   {
     label: "MORE",
     groupIds: [
       "books-stationery-learning",
+      "kids-baby-toys",
       "automotive",
       "industrial-scientific-safety",
       "music-movies-entertainment",
       "gaming-virtual-reality",
-      "jewellery-accessories",
       "local-handmade-products",
+      "sports-fitness-outdoors",
     ],
   },
 ];

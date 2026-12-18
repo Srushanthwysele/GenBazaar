@@ -281,7 +281,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
     gallery: [image],
     isDemo: true,
     isDemoSeller,
-    history: `${name} is a fictional GenBazaar demo storefront created to show how neighbourhood businesses can present their products online.`,
+    history: `${name} is a fictional DailyMrt demo storefront created to show how neighbourhood businesses can present their products online.`,
     specializations: subcategories[categoryId],
     services: ["Local delivery", "Store pickup", "Product assistance"],
     policies: ["Demo listing only; availability and policies are sample information.", "Returns and exchanges should be confirmed with the seller."],
@@ -411,15 +411,17 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
       };
     };
 
+    const isDemoRxProduct = (product) => business.categoryId === "medicines-healthcare" && product.name === "Demo-Rx Medicine";
     const existing = existingProducts
-      .filter((product) => product.seller === business.name)
+      .filter((product) => product.seller === business.name && (!isDemoRxProduct(product) || business.name === "Demo Local Pharmacy"))
       .map((product, index) => enrichExisting(product, index, true));
     const featured = demoProducts
-      .filter((product) => product.seller === business.name)
+      .filter((product) => product.seller === business.name && (!isDemoRxProduct(product) || business.name === "Demo Local Pharmacy"))
       .map((product, index) => enrichExisting(product, index));
     const establishedProducts = [...existing, ...featured];
     const legacyTemplates = demoProducts
       .filter((product) => product.category === business.category)
+      .filter((product) => !isDemoRxProduct(product) || business.name === "Demo Local Pharmacy")
       .slice(0, Math.max(0, 4 - establishedProducts.length));
     const legacyGenerated = legacyTemplates.map((template, index) => {
       const product = {
@@ -442,6 +444,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
     for (let catalogIndex = 0; catalogIndex < rotatedProducts.length && currentCount + generated.length < 20; catalogIndex += 1) {
       const name = rotatedProducts[catalogIndex];
       if (seenNames.has(seenName(name))) continue;
+      if (business.categoryId === "medicines-healthcare" && name === "Demo-Rx Medicine" && business.name !== "Demo Local Pharmacy") continue;
 
       const product = createDemoProductDetails(
         business.categoryId,

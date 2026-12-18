@@ -19,6 +19,15 @@ function fileError(files) {
   return "";
 }
 
+function getTomorrowDateInputValue() {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const year = tomorrow.getFullYear();
+  const month = String(tomorrow.getMonth() + 1).padStart(2, "0");
+  const day = String(tomorrow.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function getInitialConditionalIds(initialSubmission, initialDraft) {
   const ids = Array.isArray(initialSubmission?.conditionalIds)
     ? initialSubmission.conditionalIds
@@ -258,7 +267,7 @@ export default function SellerVerificationForm({
         key={document.id}
         document={document}
         files={files}
-        error={fileErrors[document.id]}
+        error={fileErrors[document.id] || (attemptedSubmit && pharmacySelected ? pharmacyValidation.uploadErrors[document.id] : "")}
         existing={previousDocuments.find((item) => item.id === document.id)}
         approved={approvedIds.has(document.id) && files.length === 0}
       required={isRequired && requiredIds.has(document.id)}
@@ -348,6 +357,17 @@ export default function SellerVerificationForm({
     setAttemptedSubmit(true);
     setFormError("");
     setSuccessMessage("");
+    if (pharmacySelected && pharmacyValidation.firstInvalidField) {
+      setHealthFieldTouched(Object.fromEntries(requiredHealthFields.map((field) => [field.id, true])));
+      setFormError("Complete the required pharmacy licence details and uploads.");
+      requestAnimationFrame(() => formRef.current?.querySelector(`#health-field-${pharmacyValidation.firstInvalidField}`)?.focus());
+      return;
+    }
+    if (pharmacySelected && Object.keys(pharmacyValidation.uploadErrors).length > 0) {
+      setFormError("Upload all five required pharmacy documents.");
+      formRef.current?.querySelector(`#seller-document-${PHARMACY_DOCUMENT_IDS.find((id) => pharmacyValidation.uploadErrors[id])}`)?.focus();
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const submittedEmail = String(formData.get("email") || email).trim().toLowerCase();
     if (!verifiedEmail || verifiedEmail !== submittedEmail) {
@@ -678,7 +698,7 @@ export default function SellerVerificationForm({
             </label>
             <label className="seller-choice">
               <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => setRestrictedDrugDeclaration(event.target.checked)} required />
-              <span>I will not list medicines, prescription products or pharmaceutical goods on GenBazaar.</span>
+              <span>I will not list medicines, prescription products or pharmaceutical goods on DailyMrt.</span>
             </label>
           </>}
         </fieldset>
@@ -718,7 +738,7 @@ export default function SellerVerificationForm({
             <p><strong>Demo terms · version {SELLER_AGREEMENT_VERSION}</strong></p>
             <p>Sellers agree to provide accurate product information, offer genuine and lawful products, and maintain any licences or approvals that apply to their activity.</p>
             <p>Sellers must cooperate with verification and provide ownership, sourcing or compliance evidence when requested. Product listings remain subject to marketplace review.</p>
-            <p>This demo summary is not a substitute for the final marketplace agreement. GenBazaar must publish and review complete terms before production.</p>
+            <p>This demo summary is not a substitute for the final marketplace agreement. DailyMrt must publish and review complete terms before production.</p>
           </div>
         </Modal>
       </section>

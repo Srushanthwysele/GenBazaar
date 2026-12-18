@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FORMAL_SHIRT_CATEGORY_PATHS,
   FORMAL_SHIRT_FILTER_SECTIONS,
+  MEN_FASHION_CATEGORY_PATHS,
   TOPWEAR_SUBCATEGORY_PATHS,
   getAvailableFormalShirtPrices,
   getFormalShirtFilterValues,
@@ -31,7 +32,7 @@ const colorSwatches = {
   Multicolor: "linear-gradient(135deg,#d45a55 0 25%,#eac950 25% 50%,#4d8c68 50% 75%,#5f76ae 75%)",
 };
 
-function FilterSection({ section, products, selected, onToggle, initialOpen = false }) {
+function FilterSection({ section, products, selected, onToggle, selectedCount = 0, initialOpen = false }) {
   const [expanded, setExpanded] = useState(false);
   const [searchText, setSearchText] = useState("");
   const options = useMemo(() => {
@@ -62,7 +63,10 @@ function FilterSection({ section, products, selected, onToggle, initialOpen = fa
     <details className={`product-filter-section${section.key === "brand" ? " brand-filter-section" : ""}`} open={initialOpen}>
       <summary>
         <span>{section.label}</span>
-        <span className="filter-section-chevron" aria-hidden="true">⌄</span>
+        <span className="filter-section-summary-actions">
+          {selectedCount > 0 && <span className="filter-section-count" aria-label={`${selectedCount} selected`}>{selectedCount}</span>}
+          <span className="filter-section-chevron" aria-hidden="true">⌄</span>
+        </span>
       </summary>
       <div className="filter-section-content">
         {section.searchPlaceholder && (
@@ -77,11 +81,11 @@ function FilterSection({ section, products, selected, onToggle, initialOpen = fa
           </label>
         )}
         {section.key === "price" ? (
-          <PriceFilter {...section.props} />
+          <PriceFilter {...section.props} applyButton={section.applyButton} />
         ) : (
           <>
             <div className="product-filter-options">
-              {filteredOptions.map((option) => {
+              {visibleOptions.map((option) => {
                 const checked = selected.includes(String(option.value));
                 const available = availableValues.has(String(option.value).toLocaleLowerCase());
                 return (
@@ -130,7 +134,9 @@ function FilterSection({ section, products, selected, onToggle, initialOpen = fa
   );
 }
 
-function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset }) {
+function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset, applyButton = false }) {
+  const [draftMinimum, setDraftMinimum] = useState(minPrice);
+  const [draftMaximum, setDraftMaximum] = useState(maxPrice);
   const prices = getAvailableFormalShirtPrices(products);
   const floor = prices[0] ?? 0;
   const ceiling = prices[prices.length - 1] ?? 0;
@@ -138,49 +144,98 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
   const maximum = maxPrice === "" ? ceiling : Number(maxPrice);
   const setMinimum = (value) => onChange(value, Math.max(Number(value), maximum));
   const setMaximum = (value) => onChange(Math.min(minimum, Number(value)), value);
+  const invalidDraftRange = draftMinimum !== "" && draftMaximum !== ""
+    && Number(draftMinimum) > Number(draftMaximum);
+
+  useEffect(() => {
+    setDraftMinimum(minPrice);
+    setDraftMaximum(maxPrice);
+  }, [minPrice, maxPrice]);
 
   return (
     <div className="price-filter-content">
-      <div className="price-selectors">
-        <label>
-          <span>Min</span>
-          <select
-            aria-label="Minimum price"
-            value={minPrice}
-            disabled={!prices.length}
-            onChange={(event) => {
-              const nextMinimum = event.target.value;
-              const nextMaximum = maxPrice !== "" && nextMinimum !== "" && Number(maxPrice) < Number(nextMinimum)
-                ? nextMinimum
-                : maxPrice;
-              onChange(nextMinimum, nextMaximum);
-            }}
+      {applyButton ? (
+        <div className="price-custom-controls">
+          <div className="price-selectors">
+            <label>
+              <span>Minimum price</span>
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                aria-label="Minimum price"
+                value={draftMinimum}
+                placeholder="Any"
+                disabled={!prices.length}
+                onChange={(event) => setDraftMinimum(event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Maximum price</span>
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                aria-label="Maximum price"
+                value={draftMaximum}
+                placeholder="Any"
+                disabled={!prices.length}
+                onChange={(event) => setDraftMaximum(event.target.value)}
+              />
+            </label>
+          </div>
+          {invalidDraftRange && <p className="filter-data-note" role="alert">Minimum price must not exceed maximum price.</p>}
+          <button
+            type="button"
+            className="price-apply-button"
+            disabled={!prices.length || invalidDraftRange}
+            onClick={() => onChange(draftMinimum, draftMaximum)}
           >
-            <option value="">Any</option>
-            {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
-          </select>
-        </label>
-        <span aria-hidden="true">–</span>
-        <label>
-          <span>Max</span>
-          <select
-            aria-label="Maximum price"
-            value={maxPrice}
-            disabled={!prices.length}
-            onChange={(event) => {
-              const nextMaximum = event.target.value;
-              const nextMinimum = minPrice !== "" && nextMaximum !== "" && Number(minPrice) > Number(nextMaximum)
-                ? nextMaximum
-                : minPrice;
-              onChange(nextMinimum, nextMaximum);
-            }}
-          >
-            <option value="">Any</option>
-            {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
-          </select>
-        </label>
-      </div>
-      {prices.length > 0 ? (
+            Apply price range
+          </button>
+        </div>
+      ) : (
+        <div className="price-selectors">
+          <label>
+            <span>Min</span>
+            <select
+              aria-label="Minimum price"
+              value={minPrice}
+              disabled={!prices.length}
+              onChange={(event) => {
+                const nextMinimum = event.target.value;
+                const nextMaximum = maxPrice !== "" && nextMinimum !== "" && Number(maxPrice) < Number(nextMinimum)
+                  ? nextMinimum
+                  : maxPrice;
+                onChange(nextMinimum, nextMaximum);
+              }}
+            >
+              <option value="">Any</option>
+              {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
+            </select>
+          </label>
+          <span aria-hidden="true">–</span>
+          <label>
+            <span>Max</span>
+            <select
+              aria-label="Maximum price"
+              value={maxPrice}
+              disabled={!prices.length}
+              onChange={(event) => {
+                const nextMaximum = event.target.value;
+                const nextMinimum = minPrice !== "" && nextMaximum !== "" && Number(minPrice) > Number(nextMaximum)
+                  ? nextMaximum
+                  : minPrice;
+                onChange(nextMinimum, nextMaximum);
+              }}
+            >
+              <option value="">Any</option>
+              {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {!applyButton && prices.length > 0 ? (
         <div className="price-range-controls">
           <label>
             <span className="visually-hidden">Minimum price slider</span>
@@ -192,7 +247,7 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
           </label>
           <div className="price-range-labels"><span>₹{floor.toLocaleString("en-IN")}</span><span>₹{ceiling.toLocaleString("en-IN")}</span></div>
         </div>
-      ) : <p className="filter-data-note">No product prices are available.</p>}
+      ) : !prices.length ? <p className="filter-data-note">No product prices are available.</p> : null}
       <div className="price-presets" aria-label="Preset price ranges">
         {presets.map((preset) => (
           <button
@@ -211,11 +266,17 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
 }
 
 function CategoryHierarchy({ selectedPath, onSelect }) {
-  const categories = FORMAL_SHIRT_CATEGORY_PATHS.flatMap((category) => (
-    category.value === "topwear"
-      ? [category, ...TOPWEAR_SUBCATEGORY_PATHS.filter((item) => item.value !== "formal-shirts")]
-      : [category]
-  ));
+  const categories = [
+    ...FORMAL_SHIRT_CATEGORY_PATHS.map((category, index) => ({
+      ...category,
+      depth: index === 0 ? 0 : index < 3 ? index : index < 4 ? 3 : 4,
+    })),
+    ...TOPWEAR_SUBCATEGORY_PATHS.filter((item) => item.value !== "formal-shirts").map((category) => ({
+      ...category,
+      depth: 4,
+    })),
+    ...MEN_FASHION_CATEGORY_PATHS.map((category) => ({ ...category, depth: 2 })),
+  ];
   return (
     <details className="product-filter-section category-hierarchy" open>
       <summary>
@@ -223,11 +284,11 @@ function CategoryHierarchy({ selectedPath, onSelect }) {
         <span className="filter-section-chevron" aria-hidden="true">⌄</span>
       </summary>
       <nav className="category-hierarchy-links" aria-label="Men's apparel categories">
-        {categories.map((category, index) => (
+        {categories.map((category) => (
           <button
             type="button"
             key={category.value}
-            className={`${index ? "is-nested" : ""}${index > 1 ? " is-deep-nested" : ""}${selectedPath === category.value ? " is-selected" : ""}`}
+            className={`${category.depth ? "is-nested" : ""}${category.depth > 2 ? " is-deep-nested" : ""}${selectedPath === category.value ? " is-selected" : ""}`}
             aria-current={selectedPath === category.value ? "page" : undefined}
             onClick={() => onSelect(category.value)}
           >
@@ -254,6 +315,14 @@ export default function ProductFilters({
   filterSections = FORMAL_SHIRT_FILTER_SECTIONS,
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useEffect(() => {
+    if (!filtersOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [filtersOpen]);
   const priceProps = {
     products,
     minPrice: filters.minPrice,
@@ -296,22 +365,30 @@ export default function ProductFilters({
             <button type="button" className="formal-filter-close" aria-label="Close filters" onClick={() => setFiltersOpen(false)}>×</button>
           </div>
         </header>
-        {showCategoryHierarchy && (
-          <CategoryHierarchy selectedPath={categoryPath} onSelect={(path) => {
-            onCategoryPathChange(path);
-            setFiltersOpen(false);
-          }} />
-        )}
-        {showFormalFilters && sections.map((section) => (
-          <FilterSection
-            key={section.key}
-            section={section}
-            products={products}
-            selected={filters[section.key] || []}
-            onToggle={onToggle}
-            initialOpen={section.key === "occasion"}
-          />
-        ))}
+        <div className="formal-filter-scroll">
+          {showCategoryHierarchy && (
+            <CategoryHierarchy selectedPath={categoryPath} onSelect={(path) => {
+              onCategoryPathChange(path);
+              setFiltersOpen(false);
+            }} />
+          )}
+          {showFormalFilters && sections.map((section) => {
+            const selectedCount = section.key === "price"
+              ? Number(Boolean(filters.pricePreset || filters.minPrice || filters.maxPrice))
+              : (filters[section.key] || []).length;
+            return (
+              <FilterSection
+                key={section.key}
+                section={section}
+                products={products}
+                selected={filters[section.key] || []}
+                selectedCount={selectedCount}
+                onToggle={onToggle}
+                initialOpen={section.key === "occasion"}
+              />
+            );
+          })}
+        </div>
         <footer className="formal-filter-footer">
           <button type="button" className="formal-filter-clear" onClick={onClearAll}>Clear All</button>
           <button type="button" className="formal-filter-apply" onClick={() => setFiltersOpen(false)}>Apply Filters</button>

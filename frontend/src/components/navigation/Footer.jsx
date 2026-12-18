@@ -218,12 +218,12 @@ export default function Footer() {
       <footer className="footer" id="contact">
         <BackToTop />
         <div className="footer-main">
-          <section className="footer-brand" aria-label="About GenBazaar">
+          <section className="footer-brand" aria-label="About DailyMrt">
             <Logo className="footer-brand-logo" />
             <p className="footer-tagline">Shop Local. Shop Trusted.</p>
-            <p>GenBazaar connects local businesses across Hyderabad and Greater Hyderabad with nearby customers. Discover quality products and support independent neighbourhood stores.</p>
+            <p>DailyMrt connects local businesses across Hyderabad and Greater Hyderabad with nearby customers. Discover quality products and support independent neighbourhood stores.</p>
             {socialLinks.length > 0 && (
-              <nav className="footer-socials" aria-label="GenBazaar social media">
+              <nav className="footer-socials" aria-label="DailyMrt social media">
                 {socialLinks.map(({ label, href, icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}><FooterIcon name={icon} /></a>)}
               </nav>
             )}

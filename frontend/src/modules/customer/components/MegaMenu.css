@@ -105,6 +105,8 @@
   align-items: start;
 }
 
+.mega-menu-groups.is-uniform > .mega-menu-group { background: #fff; }
+
 .mega-menu-group {
   min-width: 0;
   padding: 22px 20px 26px;

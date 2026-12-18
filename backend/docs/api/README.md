@@ -11,6 +11,7 @@ Base URL: `/api/v1`
 - `GET /businesses/:slug`
 - `GET /products`
 - `GET /products/:id`
+- `GET /products/:id/recommendations` (up to 12 in-stock, approved products from the same category or a sibling subcategory)
 
 ## Authentication
 
