@@ -698,7 +698,7 @@ export default function SellerVerificationForm({
             </label>
             <label className="seller-choice">
               <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => setRestrictedDrugDeclaration(event.target.checked)} required />
-              <span>I will not list medicines, prescription products or pharmaceutical goods on GenBazaar.</span>
+              <span>I will not list medicines, prescription products or pharmaceutical goods on DailyMrt.</span>
             </label>
           </>}
         </fieldset>
@@ -738,7 +738,7 @@ export default function SellerVerificationForm({
             <p><strong>Demo terms · version {SELLER_AGREEMENT_VERSION}</strong></p>
             <p>Sellers agree to provide accurate product information, offer genuine and lawful products, and maintain any licences or approvals that apply to their activity.</p>
             <p>Sellers must cooperate with verification and provide ownership, sourcing or compliance evidence when requested. Product listings remain subject to marketplace review.</p>
-            <p>This demo summary is not a substitute for the final marketplace agreement. GenBazaar must publish and review complete terms before production.</p>
+            <p>This demo summary is not a substitute for the final marketplace agreement. DailyMrt must publish and review complete terms before production.</p>
           </div>
         </Modal>
       </section>

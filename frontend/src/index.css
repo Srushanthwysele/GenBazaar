@@ -1,5 +1,7 @@
 ﻿@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap");
 
+@import "./styles/global.css";
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@700;800&display=swap");
 :root {
   --olive: #4b5d3a;
   --deep-olive: #263321;
@@ -67,9 +69,9 @@ button { cursor: pointer; }
 .intro-panel-three { animation: intro-panel-three 4.5s ease-in-out forwards; }
 .intro-cart { animation: intro-cart 4.5s cubic-bezier(.2,.9,.3,1.15) forwards; }
 .intro-spark { transform-box: fill-box; transform-origin: center; animation: intro-spark 4.5s ease-in-out forwards; }
-.intro-wordmark { display: flex; align-items: center; font-family: "Space Grotesk", "Inter", sans-serif; font-size: clamp(24px, 3.9vw, 54px); font-weight: 700; letter-spacing: clamp(-1.5px, -.1vw, -.6px); color: var(--soft); white-space: nowrap; }
+.intro-wordmark { display: flex; align-items: center; font-family: "Poppins", sans-serif; font-size: clamp(28px, 4.2vw, 58px); font-weight: 700; letter-spacing: clamp(-1.5px, -.1vw, -.6px); color: var(--soft); white-space: nowrap; }
 .intro-word-one { display: inline-block; margin-right: clamp(2px, .3vw, 6px); padding: 0 clamp(5px, .55vw, 10px); border-radius: clamp(6px, .65vw, 12px); background: var(--ink); color: var(--soft); animation: intro-word-one 4.5s cubic-bezier(.2,.8,.2,1) forwards; }
-.intro-word-two { display: inline-block; animation: intro-word-two 4.5s cubic-bezier(.2,.8,.2,1) forwards; }
+.intro-word-two { display: inline-block; color: #F3AE8D; animation: intro-word-two 4.5s cubic-bezier(.2,.8,.2,1) forwards; }
 .intro-content { display: flex; flex-direction: column; align-items: center; gap: 20px; color: var(--soft); animation: splash-arrive .8s cubic-bezier(.2,.8,.2,1) both; }
 .brand-splash { flex-direction: column; gap: 18px; pointer-events: none; }
 .brand-splash .brand-mark { width: 132px; height: 132px; }
@@ -1797,6 +1799,7 @@ body:has(.account-page) { background: #fff; }
 .admin-login-content { min-height: 100vh; display: grid; place-items: center; padding: 54px clamp(28px, 7vw, 104px); }
 .admin-login-form-wrap { width: min(100%, 420px); }
 .admin-login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 5px; margin-bottom: 46px; border: 1px solid #e5e5dc; border-radius: 9px; background: #eeeee7; }
+.admin-login-role-tabs { margin-bottom: 30px; }
 .admin-login-tabs button { min-height: 42px; border: 0; border-radius: 6px; background: transparent; color: #6f7269; font-size: 13px; font-weight: 600; cursor: pointer; }
 .admin-login-tabs button.selected { background: #fff; color: var(--ink); box-shadow: 0 1px 5px rgba(37,41,31,.1); }
 .admin-login-eyebrow { color: var(--olive); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
@@ -2238,7 +2241,7 @@ body:has(.account-page) { background: #fff; }
   .admin-login-page { display: block; }
   .admin-login-visual { display: none; }
   .admin-login-content { min-height: 100vh; padding: 36px 24px; }
-  .admin-login-tabs { margin-bottom: 38px; }
+  .admin-login-tabs { margin-bottom: 30px; }
 }
 
 .cart-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 370px); align-items: start; gap: 30px; }
@@ -2840,7 +2843,7 @@ body:has(.account-page) { background: #fff; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   width: max-content;
   max-width: 100%;
   padding: 6px 11px;
@@ -2854,19 +2857,23 @@ body:has(.account-page) { background: #fff; }
 }
 .brand-golden-mark { display: block; width: 46px; height: 46px; flex: 0 0 auto; overflow: visible; }
 .brand-golden .brand-word { display: inline-flex; align-items: center; margin: 0; color: #263321; line-height: 1; }
-.brand-golden .brand-name { color: #263321; font-family: "DM Sans", sans-serif; font-size: 20px; font-style: italic; font-weight: 800; letter-spacing: -.6px; line-height: 1; }
+.brand-golden .brand-name { font-family: "Poppins", sans-serif; font-size: 24px; font-style: normal; font-weight: 800; letter-spacing: -.6px; line-height: 1; }
+.brand-golden .brand-daily { color: #263D25; }
+.brand-golden .brand-mrt { color: #AD5429; }
+.navbar .brand-golden .brand-daily { color: #263D25; }
+.navbar .brand-golden .brand-mrt { color: #AD5429; }
 .brand-golden:hover, .brand-golden:focus-visible { background: #F5D77B; color: #263321; opacity: 1; transform: none; }
 .brand-golden.footer-brand-logo, .brand-golden.footer-locale-logo { flex: 0 0 auto; align-items: center; transition: none; }
 .brand-golden.footer-brand-logo:hover, .brand-golden.footer-locale-logo:hover { opacity: 1; transform: none; }
 @media (max-width: 700px) {
   .brand-golden { gap: 6px; padding: 4px 8px; border-radius: 10px; }
   .brand-golden-mark { width: 36px; height: 36px; }
-  .brand-golden .brand-name { font-size: 16px; }
+  .brand-golden .brand-name { font-size: 19px; }
 }
 @media (max-width: 380px) {
   .brand-golden { gap: 5px; padding: 3px 6px; }
   .brand-golden-mark { width: 30px; height: 30px; }
-  .brand-golden .brand-name { font-size: 14px; }
+  .brand-golden .brand-name { font-size: 17px; }
 }
 
 /* Navbar-only compact sizing for the shared golden logo. */
@@ -2874,7 +2881,7 @@ body:has(.account-page) { background: #fff; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 7px;
   height: 35px;
   padding: 2px 6px;
   border-radius: 8px;
@@ -2895,8 +2902,9 @@ body:has(.account-page) { background: #fff; }
   align-items: center;
   margin: 0;
   color: #263321;
-  font-size: 11px;
-  font-style: italic;
+  font-family: "Poppins", sans-serif;
+  font-size: 16px;
+  font-style: normal;
   font-weight: 800;
   letter-spacing: -.25px;
   line-height: 1;
@@ -2911,19 +2919,19 @@ body:has(.account-page) { background: #fff; }
   font: inherit;
 }
 @media (max-width: 1280px) and (min-width: 701px) {
-  .navbar .brand-navbar { height: 34px; gap: 3px; padding: 2px 5px; }
+  .navbar .brand-navbar { height: 34px; gap: 5px; padding: 2px 5px; }
   .navbar .brand-golden-mark { width: 23px; height: 23px; }
-  .navbar .brand-navbar .brand-word { font-size: 10px; }
+  .navbar .brand-navbar .brand-word { font-size: 14px; }
 }
 @media (max-width: 700px) {
-  .navbar .brand-navbar { height: 27px; gap: 2px; padding: 1px 4px; border-radius: 6px; }
+  .navbar .brand-navbar { height: 30px; gap: 4px; padding: 1px 4px; border-radius: 6px; }
   .navbar .brand-golden-mark { width: 18px; height: 18px; }
-  .navbar .brand-navbar .brand-word { font-size: 10px; letter-spacing: -.2px; }
+  .navbar .brand-navbar .brand-word { font-size: 12px; letter-spacing: -.2px; }
 }
 @media (max-width: 380px) {
-  .navbar .brand-navbar { gap: 2px; padding: 1px 3px; }
+  .navbar .brand-navbar { gap: 3px; padding: 1px 3px; }
   .navbar .brand-golden-mark { width: 16px; height: 16px; }
-  .navbar .brand-navbar .brand-word { font-size: 9px; letter-spacing: -.15px; }
+  .navbar .brand-navbar .brand-word { font-size: 11px; letter-spacing: -.15px; }
 }
 /* Category navigation refinement */
 @media (min-width: 701px) {
@@ -2943,7 +2951,7 @@ body:has(.account-page) { background: #fff; }
 @media (max-width: 820px) {
   .workspace-sidebar .brand-golden.workspace-brand { display: inline-flex; height: 40px; flex: 0 0 auto; margin: 0 10px 0 0; padding: 3px 7px; gap: 5px; }
   .workspace-sidebar .brand-golden.workspace-brand .brand-golden-mark { width: 28px; height: 28px; }
-  .workspace-sidebar .brand-golden.workspace-brand .brand-name { font-size: 13px; }
+  .workspace-sidebar .brand-golden.workspace-brand .brand-name { font-size: 16px; }
 }
 /* Formal shirt listing filters */
 .formal-shirt-listing .shop-layout, .men-fashion-listing .shop-layout, .saree-listing .shop-layout { grid-template-columns: minmax(280px, 310px) minmax(0, 1fr); gap: clamp(22px, 3vw, 38px); }

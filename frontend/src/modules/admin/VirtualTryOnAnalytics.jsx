@@ -36,7 +36,7 @@ export default function VirtualTryOnAnalytics({ onSignOut }) {
   useEffect(() => {
     let active = true;
     if (!hasApiSession()) {
-      setError("This section requires a backend-authenticated administrator. Sign out, then choose Backend account at the Admin login screen.");
+      setError("This section requires an administrator account with the required backend permissions. Sign in with an authorized Admin or Super Admin account.");
       setLoading(false);
       return () => {
         active = false;

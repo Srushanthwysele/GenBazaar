@@ -776,7 +776,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     businessId: business.id,
     description: fashionMetadata?.description || (healthcareProduct
       ? healthcareProduct.description
-      : `${name}, offered by ${business.name}. This is a fictional GenBazaar demo listing; price, stock and specifications are sample data.`),
+      : `${name}, offered by ${business.name}. This is a fictional DailyMrt demo listing; price, stock and specifications are sample data.`),
     subcategory: healthcareProduct?.subcategory || business.specializations[productIndex % business.specializations.length],
     stock,
     inStock: stock > 0,

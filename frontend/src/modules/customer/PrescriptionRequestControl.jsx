@@ -38,7 +38,7 @@ export default function PrescriptionRequestControl({ product, requests = [], use
         <button type="button" className="button secondary" onClick={() => setSampleSelected(true)}>Use Sample Prescription</button>
         {sampleSelected && <div className="mock-prescription-preview" aria-label="Fictional sample prescription preview">
           <span>SAMPLE ONLY · NOT A VALID PRESCRIPTION</span>
-          <b>GENBAZAAR DEMO CLINIC</b>
+          <b>DailyMrt DEMO CLINIC</b>
           <p>Fictional sample · no patient details</p>
           <p>Demo-Rx Medicine · sample quantity 2</p>
           <small>Illustrative preview only · not for medical use</small>

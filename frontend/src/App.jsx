@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, usePa
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
-import AdminPortal, { AdminInviteAcceptance, AdminLogin } from "./modules/admin/AdminPortal";
+import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundary } from "./modules/admin/AdminPortal";
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, getLicenceExpiryStatus } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
@@ -86,7 +86,7 @@ class AccountRouteErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
-    console.error("GenBazaar account route error", error);
+    console.error("DailyMrt account route error", error);
   }
 
   render() {
@@ -113,7 +113,7 @@ function readDeliveryLocation() {
       localStorage.setItem(DELIVERY_LOCATION_STORAGE_KEY, JSON.stringify(location));
     }
     if (!isValidDeliveryLocation(location)) {
-      return { location: null, error: "GenBazaar is currently available in Hyderabad. Please choose a Hyderabad locality." };
+      return { location: null, error: "DailyMrt is currently available in Hyderabad. Please choose a Hyderabad locality." };
     }
 
     return {
@@ -132,7 +132,7 @@ function validateDeliveryEntry(city, pinCode) {
   if (!city.trim() && !pinCode) return "Search for a Hyderabad locality or PIN code.";
   const locality = getHyderabadLocality(city) || getHyderabadLocalityByPin(pinCode);
   if (!locality || (pinCode && pinCode !== locality[1])) {
-    return "GenBazaar is currently available in Hyderabad. We look forward to serving your city soon!";
+    return "DailyMrt is currently available in Hyderabad. We look forward to serving your city soon!";
   }
   return "";
 }
@@ -140,8 +140,8 @@ function validateDeliveryEntry(city, pinCode) {
 const categories = [
   { id: "mobiles", name: "Mobiles", image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "electronics", name: "Electronics", image: "https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
-  { id: "fashion-men", name: "Fashion â€“ Men", image: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
-  { id: "fashion-women", name: "Fashion â€“ Women", image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-men", name: "Fashion – Men", image: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
+  { id: "fashion-women", name: "Fashion – Women", image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "kids-baby", name: "Kids & Baby", image: "https://images.unsplash.com/photo-1503919005314-30d93d07d823?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "home-furniture", name: "Home & Furniture", image: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "kitchen", name: "Kitchen", image: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
@@ -203,7 +203,7 @@ const homeCampaigns = [
     eyebrow: "Style with a story",
     title: "Discover independent local style.",
     description: "Explore clothing and thoughtful finds from neighbourhood sellers.",
-    category: "Fashion â€“ Women",
+    category: "Fashion – Women",
     action: "Explore fashion",
     image: "/images/business-categories/fashion-women.jpg",
     alt: "Colorful clothing displayed at an Indian market.",
@@ -230,20 +230,20 @@ const homeCampaigns = [
 
 const salesSlides = [
   {
-    category: "Fashion â€“ Men",
+    category: "Fashion – Men",
     discount: "UP TO 50% OFF",
     headline: "Upgrade Your Style",
     image: "/images/sales/fashion-men.png",
-    alt: "Fashion â€“ Men promotional photograph with a model in green casual wear",
+    alt: "Fashion – Men promotional photograph with a model in green casual wear",
     imagePosition: "50% 0%",
     imagePositionMobile: "70% 50%",
   },
   {
-    category: "Fashion â€“ Women",
+    category: "Fashion – Women",
     discount: "UP TO 60% OFF",
     headline: "The Grand Style Sale",
     image: "/images/sales/fashion-women.png",
-    alt: "Fashion â€“ Women promotional photograph with a model in floral clothing",
+    alt: "Fashion – Women promotional photograph with a model in floral clothing",
     imagePosition: "50% 0%",
     imagePositionMobile: "70% 50%",
   },
@@ -642,6 +642,8 @@ function Icon({ name, size = 20, className = "" }) {
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7"/></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
+    arrowLeft: <><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></>,
+    spark: <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
     pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
     package: <><path d="m3 7 9-4 9 4v10l-9 4-9-4Z"/><path d="m3 7 9 4 9-4M12 11v10M7.5 5l9 4"/></>,
@@ -758,10 +760,10 @@ function IntroSplash() {
 
   if (!visible) return null;
   return (
-    <div className="intro-splash" aria-label="GenBazaar loading" role="status">
+    <div className="intro-splash" aria-label="DailyMrt loading" role="status">
       <div className="intro-logo-art">
         <div className="intro-logo-lockup">
-          <svg className="intro-logo-mark" viewBox="0 0 120 120" role="img" aria-label="GenBazaar mark">
+          <svg className="intro-logo-mark" viewBox="0 0 120 120" role="img" aria-label="DailyMrt mark">
             <path className="intro-panel-one" d="M26 10H48.67L44.67 32A15.33 15.33 0 0 1 14 32Z" fill="#F4F5F0" />
             <path className="intro-panel-two" d="M48.67 10H71.33L75.33 32A15.33 15.33 0 0 1 44.67 32Z" fill="#C98D67" />
             <path className="intro-panel-three" d="M71.33 10H94L106 32A15.33 15.33 0 0 1 75.33 32Z" fill="#F4F5F0" />
@@ -774,8 +776,8 @@ function IntroSplash() {
             <path className="intro-spark" d="M68 67l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#121212" />
           </svg>
           <div className="intro-wordmark">
-            <span className="intro-word-one">Gen</span>
-            <span className="intro-word-two">Bazaar</span>
+            <span className="intro-word-one">Daily</span>
+            <span className="intro-word-two">Mrt</span>
           </div>
         </div>
       </div>
@@ -1121,16 +1123,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   function handleProfileTriggerClick(event) {
     window.clearTimeout(profileCloseTimerRef.current);
-    const isTouchOrKeyboard = event.detail === 0 || profilePointerTypeRef.current === "touch";
-    if (isTouchOrKeyboard) {
-      setProfileOpen((open) => !open);
-      return;
-    }
-    if (profileOpen && Date.now() - profileOpenedAtRef.current > 250) {
-      setProfileOpen(false);
-    } else {
-      setProfileOpen(true);
-    }
+    setProfileOpen(false);
+    navigate(user?.role === "customer" ? "/account#profile" : user?.role === "seller" ? "/seller/profile" : user?.role === "admin" ? "/admin" : "/login/customer");
   }
 
   function handleProfileTriggerKeyDown(event) {
@@ -1426,7 +1420,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryInfo("");
     setSearchedLocation(null);
     setDeliveryOpen(false);
-    setDeliveryNotice(`Delivery location saved: ${location.city} â€“ ${location.pinCode}`);
+    setDeliveryNotice(`Delivery location saved: ${location.city} – ${location.pinCode}`);
     deliveryTriggerRef.current?.focus();
   }
 
@@ -1565,7 +1559,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   aria-describedby={deliveryError ? "delivery-location-error" : undefined}
                 />
                 <datalist id="hyderabad-locality-options">
-                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} â€“ {code}</option>)}
+                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} – {code}</option>)}
                 </datalist>
               </div>
               <div>
@@ -1660,7 +1654,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                     LOGIN / SIGNUP
                   </Link>
                   <Link className="profile-seller-link" to="/login/seller" role="menuitem" onClick={closeProfileMenu}>
-                    <span>Sell on GenBazaar</span>
+                    <span>Sell on DailyMrt</span>
                     <Icon name="arrow" size={15} />
                   </Link>
                   <hr className="profile-dropdown-divider" />
@@ -1813,7 +1807,7 @@ function CheckoutHeader({ activeStep }) {
       <nav aria-label="Checkout progress"><ol>
         {steps.map((step, index) => <li key={step} className={index === activeIndex ? "is-current" : index < activeIndex ? "is-complete" : ""} aria-current={index === activeIndex ? "step" : undefined}>{step}</li>)}
       </ol></nav>
-      <span className="checkout-secure"><span aria-hidden="true">âœ“</span>Secure checkout</span>
+      <span className="checkout-secure"><Icon name="check" size={15} />Secure checkout</span>
     </div>
   </header>;
 }
@@ -1823,7 +1817,7 @@ function Drawer({ open, onClose }) {
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Mobile navigation">
-        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">Ã—</button></div>
+        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">×</button></div>
         <nav>
           <NavLink to="/" onClick={onClose}>Home</NavLink>
           <NavLink to="/shop" onClick={onClose}>Shop</NavLink>
@@ -1881,7 +1875,7 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist }) {
       <span className="eyebrow">Everyday health & wellbeing</span>
       <h1>Health & Wellness</h1>
       <p>Shop practical health monitoring, hygiene, fitness, mobility and daily-care accessories from local storefronts.</p>
-      <p className="healthcare-demo-notice" role="note">General wellness accessories only. Medicines, prescription products and pharmaceutical goods are not sold on GenBazaar.</p>
+      <p className="healthcare-demo-notice" role="note">General wellness accessories only. Medicines, prescription products and pharmaceutical goods are not sold on DailyMrt.</p>
       <Link className="button primary" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore Health & Wellness</Link>
     </section>
 
@@ -2258,7 +2252,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
           <Link to="/">Home</Link>
           {categoryBrowseBreadcrumb.map((item, index) => (
             <span className="shop-breadcrumb-item" key={`${item.label}-${index}`}>
-              <span aria-hidden="true">â€º</span>
+              <span aria-hidden="true">›</span>
               {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
             </span>
           ))}
@@ -2491,7 +2485,7 @@ function Businesses() {
               <h3>{business.name}</h3>
             </div>
             <span className="business-discovery-category">{business.categoryLabel}</span>
-            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} â€“ {business.pincode}</span>
+            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} – {business.pincode}</span>
             <div className="business-discovery-meta">
               <span><Icon name="star" size={15} /> {business.rating} ({business.reviewCount} reviews)</span>
               <span><Icon name="package" size={15} /> {count} products</span>
@@ -2807,7 +2801,7 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
         <strong className="detail-price">₹{product.price.toLocaleString("en-IN")}</strong>
         <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: ₹{(product.price * quantity).toLocaleString("en-IN")}</span>
-        {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on GenBazaar.</p>}
+        {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on DailyMrt.</p>}
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
         {specifications.length > 0 && !["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
@@ -2819,7 +2813,7 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         ) : product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
-          <p>{deliveryLocation ? `${deliveryLocation.city} Â· ${deliveryLocation.pinCode} Â· Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
+          <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
           <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
@@ -2875,7 +2869,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
           </select>
         </label>
       </div>
-      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} Â· Returns: {item.returnPolicy || "7-day returns"}</p>
+      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
         <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
@@ -2885,7 +2879,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
       {discount > 0 && <small>{discount}% off</small>}
     </div>
-    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>Ã—</button>
+    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
   </article>;
 }
 
@@ -2903,7 +2897,7 @@ function OrderBreakdown({ summary, priceLabel }) {
     ...(summary && typeof summary === "object" ? summary : {}),
   };
   const feeDescriptions = {
-    platformFee: "Supports the GenBazaar marketplace and its services.",
+    platformFee: "Supports the DailyMrt marketplace and its services.",
     handlingFee: "Covers careful preparation and packing of your order.",
     convenienceFee: "Helps maintain a safe and reliable checkout experience.",
   };
@@ -2962,7 +2956,7 @@ function CouponEntry({ cart, couponCode, setCouponCode }) {
 function DeliveryPincode({ variant = "summary" }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   return <div className={`delivery-location${variant === "cart" ? " cart-delivery-check" : ""}`}>
-    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} Â· ${deliveryLocation.city}` : "Choose your location"}</strong></div>
+    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} · ${deliveryLocation.city}` : "Choose your location"}</strong></div>
     <button type="button" className={variant === "cart" ? "cart-pincode-button" : "cart-text-action"} onClick={requestDeliveryPicker}>{deliveryLocation ? "Change" : variant === "cart" ? "Enter Pincode" : "Choose location"}</button>
   </div>;
 }
@@ -3081,7 +3075,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   return <main className={`inner-page cart-page${cart.length === 0 ? " is-empty" : ""}`}>
     {cart.length > 0 && <div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div><span>{cart.reduce((sum, item) => sum + item.quantity, 0)} items</span></div>}
     {cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title">
-      <div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark">âœ¦</span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div>
+      <div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark"><Icon name="spark" size={18} /></span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div>
       <span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2>
       <p>Discover thoughtful products from independent makers and nearby businesses.</p>
       <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
@@ -3100,7 +3094,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
         <div className="cart-items">
           {cart.map((item) => <CartItemRow key={`${item.id}-${item.selectedOption || ""}`} item={item} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} />)}
         </div>
-        {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true">â™¡</span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
+        {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true"><Icon name="heart" size={18} /></span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
       </div>
       <div className="cart-summary-column">
         <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} showDeliveryLocation={false} />
@@ -3145,7 +3139,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
     const url = new URL(`/product/${product.id}`, window.location.origin).toString();
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: product.name, text: `Take a look at ${product.name} on GenBazaar.`, url });
+        await navigator.share({ title: product.name, text: `Take a look at ${product.name} on DailyMrt.`, url });
         setFeedback("Product shared.");
       } else if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
@@ -3176,13 +3170,13 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
         </div>
         <div className="wishlist-seller-rating">
           <Link className="cart-item-seller" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}><Icon name="store" size={14} />{product.seller}</Link>
-          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">â˜…</b> {rating.toFixed(1)}</span>
+          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">★</b> {rating.toFixed(1)}</span>
         </div>
-        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} â€“ ${product.pinCode}` : "Seller location unavailable"}</span>
+        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} – ${product.pinCode}` : "Seller location unavailable"}</span>
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
-            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`Weâ€™ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
             : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
           <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
         </div>
@@ -3279,14 +3273,14 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
         <section className="empty-wishlist" aria-labelledby="wishlist-empty-title">
           <div className="wishlist-illustration" aria-hidden="true">
             <span className="wishlist-orbit" />
-            <span className="wishlist-spark wishlist-spark-one">âœ¦</span>
-            <span className="wishlist-spark wishlist-spark-two">âœ§</span>
+            <span className="wishlist-spark wishlist-spark-one" aria-hidden="true"><Icon name="spark" size={14} /></span>
+            <span className="wishlist-spark wishlist-spark-two" aria-hidden="true"><Icon name="spark" size={11} /></span>
             <span className="wishlist-floating-heart"><Icon name="heart" size={28} /></span>
             <span className="wishlist-heart"><Icon name="heart" size={68} /></span>
           </div>
           <span className="eyebrow">A little space for lovely things</span>
           <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
-          <p>Save the local finds you love and theyâ€™ll be here when youâ€™re ready.</p>
+          <p>Save the local finds you love and they’ll be here when you’re ready.</p>
           <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
         </section>
       )}
@@ -3321,7 +3315,7 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
   }
   if (!cart.length) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">No items selected</span><h1>Select items for checkout</h1><p>Choose at least one item in your cart to continue.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
   if (user?.role !== "customer") {
-    return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account required</span><h1>Sign in to place your order</h1><p>You can browse GenBazaar without an account. Sign in or create a customer account when you are ready to order.</p><Link className="button primary" to="/login/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Customer sign in</Link><Link className="text-link" to="/register/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Create customer account</Link></div></main>;
+    return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account required</span><h1>Sign in to place your order</h1><p>You can browse DailyMrt without an account. Sign in or create a customer account when you are ready to order.</p><Link className="button primary" to="/login/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Customer sign in</Link><Link className="text-link" to="/register/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Create customer account</Link></div></main>;
   }
   return <main className="inner-page checkout">
     <div className="page-heading"><div><span className="eyebrow">Checkout</span><h1>Delivery details</h1></div></div>
@@ -3379,12 +3373,12 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
 function OrderConfirmation({ orders }) {
   const { orderId } = useParams();
   const order = orders.find((item) => item.id === orderId);
-  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldnâ€™t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>âœ“</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
+    <div className="empty-state success"><span>✓</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
     <section className="order-confirmation-details">
-      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
-      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ")}</p></div>
+      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
     <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
@@ -3413,7 +3407,7 @@ function OrderHistory({ user, orders, onSignOut }) {
     );
   }
   const customerOrders = orders.filter((order) => order.customerId === user.id);
-  return <Workspace title="Order history" subtitle="Your GenBazaar purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
+  return <Workspace title="Order history" subtitle="Your DailyMrt purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
       <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">{order.status || "Confirmed"}</span></header>
       <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
@@ -3462,7 +3456,7 @@ function Coupons({ user, onSignOut }) {
             </p>
             <div className="coupon-card-actions">
               <button type="button" className="button secondary" onClick={() => copyCode(code)}>
-                {copiedCode === code ? "Copied âœ“" : "Copy code"}
+                {copiedCode === code ? "Copied ✓" : "Copy code"}
               </button>
               <Link className="button primary" to="/cart">Use in cart</Link>
             </div>
@@ -3544,11 +3538,11 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
   }));
 
   function demoAction(message) {
-    window.alert(`${message}\n\nThis is a fictional GenBazaar demo store. No real person or business will be contacted.`);
+    window.alert(`${message}\n\nThis is a fictional DailyMrt demo store. No real person or business will be contacted.`);
   }
 
   async function shareStore() {
-    const shareData = { title: business.name, text: `Explore ${business.name} on GenBazaar`, url: window.location.href };
+    const shareData = { title: business.name, text: `Explore ${business.name} on DailyMrt`, url: window.location.href };
     if (navigator.share) {
       try { await navigator.share(shareData); } catch (error) { /* User cancelled sharing. */ }
     } else {
@@ -3591,8 +3585,8 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
             <p className="store-profile-category">{business.categoryLabel}</p>
             <div className="store-profile-summary">
               <span><Icon name="star" size={16} /> <b>{averageRating}</b> ({business.reviewCount} reviews)</span>
-              <span><Icon name="pin" size={16} /> {business.district}, {business.state} â€“ {business.pincode}</span>
-              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} Â· {business.openingHours.opens}â€“{business.openingHours.closes}</span>
+              <span><Icon name="pin" size={16} /> {business.district}, {business.state} – {business.pincode}</span>
+              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} · {business.openingHours.opens}–{business.openingHours.closes}</span>
             </div>
           </div>
           <button type="button" className="store-share-button" onClick={shareStore}><Icon name="share" size={17} /> Share Store</button>
@@ -3611,7 +3605,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
             <div className="store-products-toolbar">
               <label><Icon name="search" size={18} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search within this store..." /></label>
               <select aria-label="Product subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="all">All subcategories</option>{[...new Set(storeProducts.map((product) => product.subcategory).filter(Boolean))].map((value) => <option key={value}>{value}</option>)}</select>
-              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select>
+              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select>
               <select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               <select aria-label="Sort products by price" value={priceSort} onChange={(event) => setPriceSort(event.target.value)}><option value="recommended">Recommended</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Alphabetical</option></select>
             </div>
@@ -3636,21 +3630,21 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
               <h3>Store policies</h3><div className="store-policies">{business.policies.map((policy) => <p key={policy}>{policy}</p>)}</div>
             </article>
             <aside className="store-about-aside">
-              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery Â· " : ""}{business.deliveryOptions.pickup ? "Store pickup Â· " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
+              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery · " : ""}{business.deliveryOptions.pickup ? "Store pickup · " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
             </aside>
           </section>
         )}
 
         {activeTab === "reviews" && (
           <section className="store-reviews-layout">
-            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>â˜…â˜…â˜…â˜…â˜…</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}â˜…</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
-            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 â˜…</strong></div><p>{review.description}</p></article>)}</div>
+            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>★★★★★</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}★</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
+            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 ★</strong></div><p>{review.description}</p></article>)}</div>
           </section>
         )}
 
         {activeTab === "contact" && (
           <section className="store-contact-layout">
-            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd></dl>
+            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd></dl>
               <div className="store-contact-actions">
                 <button type="button" onClick={() => demoAction("Calling is disabled for this demo listing.")}><Icon name="phone" size={17} /> Call Store</button>
                 <button type="button" onClick={() => demoAction("Email is disabled for this fictional demo listing.")}><Icon name="mail" size={17} /> Send Email</button>
@@ -3658,7 +3652,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
                 <button type="button" onClick={() => demoAction("Map directions open only for a verified configured location.")}><Icon name="navigation" size={17} /> Get Directions</button>
               </div>
             </div>
-            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} â€“ {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
+            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} – {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
           </section>
         )}
       </div>
@@ -3689,7 +3683,7 @@ function AuthPage({ mode, onAuthenticated }) {
   const roleInfo = {
     customer: { title: "Welcome back", subtitle: "Sign in to find your local favourites and manage your orders." },
     seller: { title: "Welcome back, seller", subtitle: "Sign in to manage your business, products and orders." },
-    admin: { title: "Administrator sign in", subtitle: "Secure access for GenBazaar marketplace operations." },
+    admin: { title: "Administrator sign in", subtitle: "Secure access for DailyMrt marketplace operations." },
   }[role];
   const roleNames = { customer: "Customer", seller: "Seller", admin: "Admin" };
   const developmentAdminLogin = role === "admin" && isDevelopmentAdminLoginAvailable();
@@ -3750,7 +3744,7 @@ function AuthPage({ mode, onAuthenticated }) {
   return (
     <main className={`auth-page${register && role === "seller" ? " auth-page-seller-registration" : ""}`}>
       <section className="auth-panel">
-        <div className="auth-branding"><Logo /><span className="eyebrow">YOUR GENBAZAAR ACCOUNT</span></div>
+        <div className="auth-branding"><Logo /><span className="eyebrow">YOUR DailyMrt ACCOUNT</span></div>
         <h2>{register ? role === "seller" ? "Create your seller account" : "Create your account" : roleInfo.title}</h2>
         <p>{register ? "Choose how you would like to get started." : roleInfo.subtitle}</p>
         {location.state?.message && <p className="cart-login-message" role="status">{location.state.message}</p>}
@@ -3802,6 +3796,7 @@ function AuthPage({ mode, onAuthenticated }) {
         ) : (
           <form onSubmit={async (event) => {
             event.preventDefault();
+            if (submitting) return;
             setFeedback("");
             setSubmitting(true);
             try {
@@ -3833,7 +3828,7 @@ function AuthPage({ mode, onAuthenticated }) {
               <div className="auth-password-input auth-has-leading-icon"><Icon name="lock" size={18} /><input id="auth-password" name="password" required minLength={8} type={showPassword ? "text" : "password"} autoComplete={register ? "new-password" : "current-password"} placeholder={register ? "At least 8 characters" : "Enter your password"} /><PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
             </div>
             {!register && <div className="auth-extra"><Link to="/forgot-password">Forgot password?</Link></div>}
-            <button className="button primary wide" type="submit" disabled={submitting}>{submitting ? "Please waitâ€¦" : register ? "Create account" : `Sign in as ${roleNames[role].toLowerCase()}`}</button>
+            <button className="button primary wide" type="submit" disabled={submitting}>{submitting ? <><span className="auth-spinner" aria-hidden="true" />{register ? "Creating account..." : "Signing in..."}</> : register ? "Create account" : `Sign in as ${roleNames[role].toLowerCase()}`}</button>
             {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
           </form>
         )}
@@ -3845,8 +3840,8 @@ function AuthPage({ mode, onAuthenticated }) {
         {role !== "customer" && <Link className="auth-preview-link" to={`/${role}`}><span>Just looking around?</span><b>Preview {role} workspace without signing in <Icon name="arrow" size={16} /></b></Link>}
         {role === "admin"
           ? <div className="auth-switch">Admin accounts are invitation-only. Contact a Super Admin.</div>
-          : <div className="auth-switch">{register ? "Already have an account?" : "New to GenBazaar?"} <Link to={`/${register ? "login" : "register"}/${role}`} state={location.state}>{register ? "Sign in" : "Create an account"}</Link></div>}
-        <Link className="back-market" to="/">â† Back to marketplace</Link>
+          : <div className="auth-switch">{register ? "Already have an account?" : "New to DailyMrt?"} <Link to={`/${register ? "login" : "register"}/${role}`} state={location.state}>{register ? "Sign in" : "Create an account"}</Link></div>}
+        <Link className="back-market" to="/"><Icon name="arrowLeft" size={17} /> Back to marketplace</Link>
       </section>
     </main>
   );
@@ -3925,7 +3920,7 @@ function CustomerRegistrationForm({ onSubmit }) {
         {confirmPasswordError && <small id="customer-confirm-error" className="auth-inline-error" role="alert">{confirmPasswordError}</small>}
       </div>
       <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />
-      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating accountâ€¦" : "Create customer account"}</button>
+      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating account…" : "Create customer account"}</button>
       {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
       <p className="auth-privacy-note">Your account is stored by the backend. Development OTP codes are for local testing only; configure email delivery before production.</p>
     </form>
@@ -3939,7 +3934,7 @@ function ForgotPasswordPage() {
       <section className="auth-panel">
         <div className="auth-branding"><Logo /><span className="eyebrow">ACCOUNT SUPPORT</span></div>
         <h2>Reset your password</h2>
-        <p>Enter your email address and weâ€™ll help you get back into your account.</p>
+        <p>Enter your email address and we’ll help you get back into your account.</p>
         {submitted ? (
           <p className="auth-feedback" role="status">Password reset is not connected to an authentication service yet.</p>
         ) : (
@@ -3948,7 +3943,7 @@ function ForgotPasswordPage() {
             <button className="button primary wide" type="submit">Continue</button>
           </form>
         )}
-        <Link className="back-market" to="/login/customer">â† Back to sign in</Link>
+        <Link className="back-market" to="/login/customer"><Icon name="arrowLeft" size={17} /> Back to sign in</Link>
       </section>
     </main>
   );
@@ -4042,7 +4037,7 @@ function AddressBookSection({ user, onUserUpdated }) {
   return (
     <section className="account-section account-addresses" id="addresses">
       <div className="account-section-heading">
-        <div><span className="eyebrow">Delivery details</span><h2>Saved addresses</h2><p>Manage where your GenBazaar orders should arrive.</p></div>
+        <div><span className="eyebrow">Delivery details</span><h2>Saved addresses</h2><p>Manage where your DailyMrt orders should arrive.</p></div>
         <button type="button" className="button primary" onClick={() => openAddressForm()}><Icon name="pin" size={17} />Add new address</button>
       </div>
       {addressError && <p className="auth-feedback" role="alert">{addressError}</p>}
@@ -4052,7 +4047,6 @@ function AddressBookSection({ user, onUserUpdated }) {
           <span className="account-empty-icon"><Icon name="map" size={30} /></span>
           <h3>No saved addresses yet</h3>
           <p>Add a delivery address to make checkout faster.</p>
-          <button type="button" className="button primary" onClick={() => openAddressForm()}>Add an address</button>
         </div>
       ) : (
         <ul className="address-list">
@@ -4121,7 +4115,7 @@ function AccountOrdersSection({ orders, user, onAdd }) {
   }).sort((left, right) => new Date(right.placedAt || 0) - new Date(left.placedAt || 0));
   return (
     <section className="account-section account-orders">
-      <div className="account-section-heading"><div><span className="eyebrow">Purchase history</span><h2>My Orders</h2><p>Track your latest GenBazaar purchases.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Purchase history</span><h2>My Orders</h2><p>Track your latest DailyMrt purchases.</p></div></div>
       {customerOrders.length ? (
         <>
           <div className="account-order-toolbar">
@@ -4232,7 +4226,7 @@ function AccountReviewsSection() {
 function AccountSupportSection() {
   return (
     <section className="account-section account-support">
-      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open GenBazaar’s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrt’s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
       <div className="account-support-links">
         <article><Icon name="package" size={22} /><div><h3>Orders and delivery</h3><p>View order status and available tracking updates.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "orders", category: SUPPORT_CATEGORIES.orders })}>Open order assistance</Link></div></article>
         <article><Icon name="chat" size={22} /><div><h3>Help Centre</h3><p>Browse FAQs, use the support chat or create a ticket.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })}>Open Help Centre</Link></div></article>
@@ -4256,7 +4250,7 @@ function AccountPaymentsSection({ type = "overview" }) {
   return (
     <section className="account-section account-payments">
       <div className="account-section-heading"><div><span className="eyebrow">Secure payments</span><h2>{title}</h2><p>{description}</p></div></div>
-      <div className="account-payment-notice"><Icon name="shield" size={24} /><div><h3>Secure payment integration unavailable</h3><p>GenBazaar does not store raw card numbers, CVV, UPI PINs or gift card balances. This section will show provider-returned, masked information after integration.</p></div></div>
+      <div className="account-payment-notice"><Icon name="shield" size={24} /><div><h3>Secure payment integration unavailable</h3><p>DailyMrt does not store raw card numbers, CVV, UPI PINs or gift card balances. This section will show provider-returned, masked information after integration.</p></div></div>
       <Link className="button secondary" to={SUPPORT_ROUTE} state={createSupportState({ section: "contact", category: SUPPORT_CATEGORIES.payments, subject: type === "refunds" ? "Refund assistance" : "Payment assistance" })}>{type === "refunds" ? "Refund assistance" : "Payment assistance"}</Link>
     </section>
   );
@@ -4265,7 +4259,7 @@ function AccountPaymentsSection({ type = "overview" }) {
 function AccountSecuritySection({ user }) {
   return (
     <section className="account-section account-security">
-      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by GenBazaar’s current authentication service.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt’s current authentication service.</p></div></div>
       <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow. Password changes and sensitive account actions require a verified recovery process.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
       <Link className="button secondary" to={SUPPORT_ROUTE} state={createSupportState({ section: "contact", category: SUPPORT_CATEGORIES.account, subject: "Account assistance" })}>Account assistance</Link>
       <div className="account-security-status"><span>Email</span><strong>{user.emailVerified ? "Verified" : "Verification status unavailable"}</strong><span>Mobile number</span><strong>Phone verification is not supported by the current customer API.</strong></div>
@@ -4302,7 +4296,7 @@ function AccountRecentlyViewedSection({ user, onAdd }) {
 }
 
 function AccountUnavailableSection({ title, icon, explanation }) {
-  return <section className="account-section"><div className="account-section-heading"><div><span className="eyebrow">Account services</span><h2>{title}</h2><p>{explanation}</p></div></div><div className="account-payment-notice"><Icon name={icon} size={24} /><div><h3>Feature unavailable</h3><p>This feature will appear when its authenticated GenBazaar service is implemented. No sample records are shown.</p></div></div></section>;
+  return <section className="account-section"><div className="account-section-heading"><div><span className="eyebrow">Account services</span><h2>{title}</h2><p>{explanation}</p></div></div><div className="account-payment-notice"><Icon name={icon} size={24} /><div><h3>Feature unavailable</h3><p>This feature will appear when its authenticated DailyMrt service is implemented. No sample records are shown.</p></div></div></section>;
 }
 
 function AccountLocalStoresSection({ user }) {
@@ -4360,7 +4354,7 @@ function AccountLocalStoresSection({ user }) {
           const isFollowed = followed.includes(store.id);
           return <article key={store.id}>
             <div className="account-store-heading"><span className="account-store-icon" aria-hidden="true">{store.logo || <Icon name="store" size={21} />}</span><div><h3>{store.name}</h3><p>{store.district}, Hyderabad · {store.categoryLabel}</p></div></div>
-            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products · {store.description || "Explore this local GenBazaar business."}</p>
+            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products · {store.description || "Explore this local DailyMrt business."}</p>
             <div className="account-store-actions">
               <button type="button" className={`button ${isFollowed ? "secondary" : "primary"}`} onClick={() => toggleFollow(store.id)}>{isFollowed ? "Unfollow" : "Follow store"}</button>
               <Link className="button secondary" to={`/business/${store.slug}`}>Visit store</Link>
@@ -4530,7 +4524,7 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
       <section className="account-welcome">
         <div className="account-welcome-person">
           {profilePhoto ? <img src={profilePhoto} alt={`${name || "Customer"} profile`} /> : <span aria-hidden="true">{(name || "C").slice(0, 1).toUpperCase()}</span>}
-          <div><span className="eyebrow">Personal Shopping Hub</span><h1>Welcome back, {name || "Customer"}</h1><p>Everything for your GenBazaar shopping journey in one place.</p></div>
+          <div><span className="eyebrow">Personal Shopping Hub</span><h1>Welcome back, {name || "Customer"}</h1><p>Everything for your DailyMrt shopping journey in one place.</p></div>
         </div>
         <button type="button" className="button primary" onClick={() => onSelect("profile")}><Icon name="edit" size={16} />Edit profile</button>
       </section>
@@ -4832,7 +4826,7 @@ function Account({
 function Workspace({ title, subtitle, role, nav, children, user, onSignOut }) {
   const activeUser = user?.role === role ? user : null;
   return (
-    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode Â· no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
+    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
   );
 }
 
@@ -4841,20 +4835,20 @@ function PrescriptionHistory({ user, requests, onSignOut }) {
   const mine = requests.filter((item) => item.customerId === user.id);
   return <Workspace title="My prescriptions" subtitle="View mock prescription requests" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     <section className="panel prescription-demo-banner"><h2>Demo workflow only</h2><p>No real prescription files or patient information are accepted or stored. Every review status is simulated. No real medicine can be purchased or dispensed through this demo.</p></section>
-    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} Â· Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
+    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} · Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
   </Workspace>;
 }
 
 function SellerHealthcareDemo({ products, requests, user }) {
   const rx = products.filter((item) => item.categoryId === HEALTHCARE_CATEGORY_ID && item.prescriptionRequired);
-  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} Â· Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} Â· {item.productName} Â· {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
+  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} · Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} · {item.productName} · {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
 }
 
 function SellerDashboard({ user, onSignOut }) {
   const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Healthcare demo","/seller/healthcare"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
   const submission = useSellerSubmissions().find((item) => item.sellerId === user?.id);
   const licenceStatus = getLicenceExpiryStatus(submission?.healthFields?.licenceValidityDate);
-  const metrics = [["Products","â€”"],["Active products","â€”"],["Orders","â€”"],["Pending","â€”"]];
+  const metrics = [["Products","—"],["Active products","—"],["Orders","—"],["Pending","—"]];
   return <Workspace title="Good morning" subtitle="Manage your local business" role="seller" nav={nav} user={user} onSignOut={onSignOut}>{licenceStatus !== "none" && licenceStatus !== "valid" && <section className="seller-licence-banner" role="status"><b>{licenceStatus === "expired" ? "Your drug licence has expired. Upload a renewed licence to resume selling." : "Your drug licence expires within 30 days. Upload a renewed licence before it expires."}</b></section>}<div className="stat-grid">{metrics.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Available after data is connected</small></article>)}</div><div className="workspace-grid"><section className="panel"><h2>Recent orders</h2><div className="empty-state compact"><p>No orders yet.</p></div></section><section className="panel"><h2>Store readiness</h2><div className="progress"><span style={{width:"25%"}} /></div><p>Complete your business profile and verification to prepare your store.</p><Link className="text-link" to="/seller/profile">Continue setup <Icon name="arrow" /></Link></section></div></Workspace>;
 }
 
@@ -5100,7 +5094,7 @@ function AdminSellerVerification({ user }) {
           )}
           {error && <p className="seller-form-error" role="alert">{error}</p>}
           <div className="admin-review-actions">
-            <Button type="submit" disabled={saving || (reviewAction !== "approved" && !reason.trim())}>{saving ? "Savingâ€¦" : "Confirm"}</Button>
+            <Button type="submit" disabled={saving || (reviewAction !== "approved" && !reason.trim())}>{saving ? "Saving…" : "Confirm"}</Button>
             <Button variant="secondary" onClick={() => setReviewAction("")}>Cancel</Button>
           </div>
         </form>
@@ -5171,7 +5165,7 @@ function AdminProductModeration({ user }) {
                   : fssai?.status === "approved"
                     ? "Approved (demo)"
                     : fssai?.files.length
-                      ? "On file â€” pending"
+                      ? "On file — pending"
                       : "Not on file";
                 return <tr key={product.id}><td>{product.name}</td><td>{product.sellerName}</td><td>{category?.name || "Category unavailable"}</td><td>{product.subcategory || "—"}</td><td>{category?.requiresHealthcareReview ? "Health & Wellness compliance review" : "—"}</td><td>{fssaiLabel}</td><td><Badge tone="pending">{product.status}</Badge></td></tr>;
               })}
@@ -5282,7 +5276,7 @@ function SellerProductManagement({ user }) {
               onChange={(event) => { setSelectedCategoryId(event.target.value); setEditingProduct((current) => ({ ...current, subcategory: "" })); }}
               options={[
                 { value: "", label: "Choose a category" },
-                ...marketplace.categories.map((category) => ({ value: category.id, label: `${category.name}${category.requiresFssai ? " â€” Requires FSSAI" : ""}` })),
+                ...marketplace.categories.map((category) => ({ value: category.id, label: `${category.name}${category.requiresFssai ? " — Requires FSSAI" : ""}` })),
               ]}
             />
             {marketplace.categories.find((category) => category.id === selectedCategoryId)?.subcategories && <>
@@ -5336,7 +5330,7 @@ function SellerProductManagement({ user }) {
 
 function AdminDashboard({ user, onSignOut }) {
   const nav = [["Overview","/admin"],["Users","/admin/users"],["Sellers","/admin/sellers"],["Verification","/admin/verification"],["Products","/admin/products"],["Categories","/admin/categories"],["Orders","/admin/orders"],["Complaints","/admin/complaints"],["Subscriptions","/admin/subscriptions"]];
-  const metrics = [["Customers","â€”"],["Sellers","â€”"],["Pending verification","â€”"],["Open complaints","â€”"]];
+  const metrics = [["Customers","—"],["Sellers","—"],["Pending verification","—"],["Open complaints","—"]];
   return <Workspace title="Marketplace overview" subtitle="Operational summary" role="admin" nav={nav} user={user} onSignOut={onSignOut}><div className="stat-grid">{metrics.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Awaiting marketplace data</small></article>)}</div><section className="panel"><h2>Marketplace activity</h2><div className="empty-table">No activity is available.</div></section></Workspace>;
 }
 
@@ -5359,7 +5353,7 @@ function NotFound() {
 }
 
 function PolicyPlaceholder({ title }) {
-  return <main className="inner-page"><div className="empty-state"><span className="eyebrow">GenBazaar demo</span><h1>{title}</h1><p>Policy content is not configured in this local demo yet.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
+  return <main className="inner-page"><div className="empty-state"><span className="eyebrow">DailyMrt demo</span><h1>{title}</h1><p>Policy content is not configured in this local demo yet.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
 }
 
 function readPersistentArray(key, label) {
@@ -5543,7 +5537,7 @@ export default function App() {
     const request = createPendingMockPrescription({ id: crypto.randomUUID(), reference: `RX-DEMO-${Math.floor(100000 + Math.random() * 900000)}`, product, customer: authState.user, createdAt });
     if (!request) return;
     setPrescriptionRequests((items) => [...items, { ...request, requestedQuantity }]);
-    showActionToast("Pending Verification Â· demo only. No pharmacist review occurs.");
+    showActionToast("Pending Verification · demo only. No pharmacist review occurs.");
   }
 
   function simulatePrescriptionStatus(requestId, status) {
@@ -5647,7 +5641,7 @@ export default function App() {
           <Route path="/terms-of-use" element={<PolicyPlaceholder title="Terms of Use" />} />
           <Route path="/privacy-policy" element={<PolicyPlaceholder title="Privacy Policy" />} />
           <Route path="/admin/invite/:token" element={<AdminInviteAcceptance onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
-          <Route path="/admin/login" element={<AdminLogin user={authState.user} onAuthenticated={(user) => setAuthState({ user, error: "" })} />} />
+          <Route path="/admin/login" element={<AdminRenderErrorBoundary><AdminLogin user={authState.user} onAuthenticated={(user) => setAuthState({ user, error: "" })} /></AdminRenderErrorBoundary>} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/account" element={<AccountRouteErrorBoundary>{authState.user?.role === "customer"
             ? <Account user={authState.user} orders={orders} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} setCouponCode={setCouponCode} />
@@ -5661,8 +5655,8 @@ export default function App() {
           <Route path="/track-order/:orderId" element={<TrackOrder user={authState.user} orders={orders} />} />
           <Route path="/seller" element={<SellerDashboard user={authState.user} onSignOut={signOut} />} />
           <Route path="/seller/:view" element={<SellerRoute user={authState.user} onSignOut={signOut} />} />
-          <Route path="/admin" element={<AdminPortal user={authState.user} onSignOut={signOut} prescriptionRequests={prescriptionRequests} onPrescriptionStatusChange={simulatePrescriptionStatus} />} />
-          <Route path="/admin/:view" element={<AdminPortal user={authState.user} onSignOut={signOut} prescriptionRequests={prescriptionRequests} onPrescriptionStatusChange={simulatePrescriptionStatus} />} />
+          <Route path="/admin" element={<AdminRenderErrorBoundary><AdminPortal user={authState.user} onSignOut={signOut} prescriptionRequests={prescriptionRequests} onPrescriptionStatusChange={simulatePrescriptionStatus} /></AdminRenderErrorBoundary>} />
+          <Route path="/admin/:view" element={<AdminRenderErrorBoundary><AdminPortal user={authState.user} onSignOut={signOut} prescriptionRequests={prescriptionRequests} onPrescriptionStatusChange={simulatePrescriptionStatus} /></AdminRenderErrorBoundary>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </div>

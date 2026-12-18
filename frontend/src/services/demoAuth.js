@@ -71,7 +71,7 @@ async function signInDevelopmentAdmin(credentials) {
   const user = {
     ...existing,
     id: existing?.id || crypto.randomUUID(),
-    name: "GenBazaar Development Super Admin",
+    name: "DailyMrt Development Super Admin",
     email: credentials.email,
     role: "admin",
     adminRole: "super_admin",
@@ -83,6 +83,16 @@ async function signInDevelopmentAdmin(credentials) {
   else users.push(user);
   writeStorage(USERS_KEY, JSON.stringify(users));
   return saveSession(user);
+}
+
+export async function signInDevelopmentSuperAdmin({ email, password }) {
+  if (!import.meta.env.DEV || !isLocalDevelopmentHost()) return null;
+  const { DEVELOPMENT_ADMIN_CREDENTIALS } = await import("./developmentAdminCredentials.js");
+  if (email.trim().toLowerCase() !== DEVELOPMENT_ADMIN_CREDENTIALS.email) return null;
+  if (password !== DEVELOPMENT_ADMIN_CREDENTIALS.password) {
+    throw new Error("Email or password is incorrect.");
+  }
+  return signInDevelopmentAdmin(DEVELOPMENT_ADMIN_CREDENTIALS);
 }
 
 function asPublicUser(user) {
@@ -285,14 +295,9 @@ export async function signInDemoUser({ email, password, role }) {
   const cleanEmail = email.trim().toLowerCase();
   if (!ROLES.has(role)) throw new Error("Choose a valid account type.");
 
-  if (role === "admin" && import.meta.env.DEV && isLocalDevelopmentHost()) {
-    const { DEVELOPMENT_ADMIN_CREDENTIALS } = await import("./developmentAdminCredentials.js");
-    if (cleanEmail === DEVELOPMENT_ADMIN_CREDENTIALS.email) {
-      if (password !== DEVELOPMENT_ADMIN_CREDENTIALS.password) {
-        throw new Error("Email or password is incorrect.");
-      }
-      return signInDevelopmentAdmin(DEVELOPMENT_ADMIN_CREDENTIALS);
-    }
+  if (role === "admin") {
+    const developmentUser = await signInDevelopmentSuperAdmin({ email: cleanEmail, password });
+    if (developmentUser) return developmentUser;
   }
 
   const result = await apiRequest("/auth/login", {

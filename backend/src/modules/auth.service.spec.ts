@@ -26,7 +26,7 @@ describe('AuthService', () => {
       postalCode: string;
     }[];
     roles: { role: { name: string } }[];
-    adminProfile: null;
+    adminProfile: { role: string } | null;
     sellerProfile: null;
   };
   const prisma = {
@@ -109,5 +109,23 @@ describe('AuthService', () => {
         role: 'customer',
       }),
     ).rejects.toThrow('Email or password is incorrect.');
+  });
+
+  it.each([
+    ['SUPER_ADMIN', 'super_admin'],
+    ['OPERATIONS_ADMIN', 'operations_admin'],
+  ])('authenticates an Admin account with the %s profile role', async (profileRole, expectedRole) => {
+    user.roles = [{ role: { name: 'ADMIN' } }];
+    user.adminProfile = { role: profileRole };
+
+    const result = await service.login({
+      email: user.email,
+      password: 'StrongPassword123',
+      role: 'admin',
+    });
+
+    expect(result.user).toMatchObject({ role: 'admin', adminRole: expectedRole });
+    expect(result.accessToken).toBe('access-token');
+    expect(result.refreshToken).toBe('refresh-token');
   });
 });

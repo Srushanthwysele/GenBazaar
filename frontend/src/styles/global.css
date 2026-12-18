@@ -1,0 +1,18 @@
+:root {
+  scroll-padding-top: 6rem;
+}
+
+.auth-spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: .55em;
+  vertical-align: -.15em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: auth-spin .7s linear infinite;
+}
+
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+

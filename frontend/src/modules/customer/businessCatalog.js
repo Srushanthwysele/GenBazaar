@@ -281,7 +281,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
     gallery: [image],
     isDemo: true,
     isDemoSeller,
-    history: `${name} is a fictional GenBazaar demo storefront created to show how neighbourhood businesses can present their products online.`,
+    history: `${name} is a fictional DailyMrt demo storefront created to show how neighbourhood businesses can present their products online.`,
     specializations: subcategories[categoryId],
     services: ["Local delivery", "Store pickup", "Product assistance"],
     policies: ["Demo listing only; availability and policies are sample information.", "Returns and exchanges should be confirmed with the seller."],

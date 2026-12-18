@@ -49,7 +49,7 @@ function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, delive
       </div>
       <div className="recommendation-card-info">
         <Link to={productHref} className="recommendation-product-name">{product.name}</Link>
-        <span className="recommendation-seller">{product.seller || "GenBazaar seller"}</span>
+        <span className="recommendation-seller">{product.seller || "DailyMrt seller"}</span>
         <div className="recommendation-rating" aria-label={`${Number(product.rating || 0).toFixed(1)} out of 5, ${Number(product.ratingCount) || 0} reviews`}>
           <span aria-hidden="true">★</span>
           <b>{Number(product.rating || 0).toFixed(1)}</b>

@@ -40,7 +40,7 @@ export default function HomeHero() {
               Explore Local Stores
             </Link>
           </div>
-          <ul className="gb-home-hero-benefits" aria-label="Why shop with GenBazaar">
+          <ul className="gb-home-hero-benefits" aria-label="Why shop with DailyMrt">
             {benefits.map(({ title, detail, icon }) => (
               <li key={title}>
                 <BenefitIcon name={icon} />
