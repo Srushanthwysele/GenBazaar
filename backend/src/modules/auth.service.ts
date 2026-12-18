@@ -218,6 +218,20 @@ export class AuthService {
           'Accept the current Seller Agreement before registering.',
         );
       }
+      if (input.gstStatus === 'gst_registered' && !/^\d{2}[A-Z0-9]{13}$/.test(input.gstNumber ?? '')) {
+        throw new UnprocessableEntityException('Enter a valid GSTIN for a GST-registered seller.');
+      }
+      if (input.gstStatus === 'gst_enrolment' && !input.gstEligibilityConfirmed) {
+        throw new UnprocessableEntityException('Confirm GST enrolment eligibility before submitting.');
+      }
+      if (input.selectedProductTypes?.includes('healthcare')) {
+        if (!input.selectedHealthTypes?.length || !input.healthBusinessType) {
+          throw new UnprocessableEntityException('Choose Health & Wellness products and a business type.');
+        }
+        if (!input.healthLegalDeclaration || !input.restrictedDrugDeclaration) {
+          throw new UnprocessableEntityException('Accept the Health & Wellness product restrictions before submitting.');
+        }
+      }
     }
 
     try {
@@ -258,6 +272,16 @@ export class AuthService {
                     create: {
                       sellerType: input.sellerType,
                       selectedProductTypes: input.selectedProductTypes ?? [],
+                      selectedHealthTypes: input.selectedHealthTypes ?? [],
+                      conditionalIds: input.conditionalIds ?? [],
+                      gstStatus: input.gstStatus,
+                      gstNumber: input.gstNumber,
+                      gstEligibilityConfirmed: input.gstEligibilityConfirmed ?? false,
+                      healthBusinessType: input.healthBusinessType,
+                      healthLegalDeclaration: input.healthLegalDeclaration ?? false,
+                      restrictedDrugDeclaration: input.restrictedDrugDeclaration ?? false,
+                      sellerChecklistAcknowledged: input.sellerChecklistAcknowledged ?? false,
+                      sellerDeclarationAccepted: input.sellerDeclarationAccepted ?? false,
                       agreementVersion: input.agreementAcceptance?.version,
                       agreementAcceptedAt:
                         input.agreementAcceptance?.acceptedAt,

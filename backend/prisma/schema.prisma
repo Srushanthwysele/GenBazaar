@@ -172,6 +172,16 @@ model SellerProfile {
   userId         String             @unique @db.Uuid
   sellerType     String?            @db.VarChar(40)
   selectedProductTypes String[]     @default([])
+  selectedHealthTypes String[]      @default([])
+  conditionalIds String[]            @default([])
+  gstStatus String?                  @db.VarChar(24)
+  gstNumber String?                  @db.VarChar(15)
+  gstEligibilityConfirmed Boolean   @default(false)
+  healthBusinessType String?         @db.VarChar(24)
+  healthLegalDeclaration Boolean     @default(false)
+  restrictedDrugDeclaration Boolean  @default(false)
+  sellerChecklistAcknowledged Boolean @default(false)
+  sellerDeclarationAccepted Boolean  @default(false)
   agreementVersion String?          @db.VarChar(40)
   agreementAcceptedAt DateTime?
   verificationStatus VerificationStatus @default(DRAFT)

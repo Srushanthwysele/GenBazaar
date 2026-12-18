@@ -23,6 +23,8 @@ describe('AdminService', () => {
       findFirst: jest.fn(),
       update: jest.fn(),
     },
+    business: { updateMany: jest.fn() },
+    businessDocument: { updateMany: jest.fn() },
     refreshToken: {
       updateMany: jest.fn(),
     },
@@ -183,6 +185,12 @@ describe('AdminService', () => {
   it('persists seller approval and an audit record', async () => {
     transaction.sellerProfile.findFirst.mockResolvedValue({
       userId: '00000000-0000-4000-8000-000000000002',
+      sellerType: 'individual',
+      selectedProductTypes: [],
+      conditionalIds: [],
+      gstStatus: 'gst_enrolment',
+      healthBusinessType: null,
+      businesses: [{ id: 'business-1', documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({ type })) }],
     });
 
     await service.updateSellerStatus(
@@ -203,6 +211,14 @@ describe('AdminService', () => {
         data: expect.objectContaining({ action: 'Seller approved' }),
       }),
     );
+    expect(transaction.business.updateMany).toHaveBeenCalledWith({
+      where: { seller: { userId: '00000000-0000-4000-8000-000000000002' } },
+      data: { status: 'ACTIVE' },
+    });
+    expect(transaction.businessDocument.updateMany).toHaveBeenCalledWith({
+      where: { business: { seller: { userId: '00000000-0000-4000-8000-000000000002' } } },
+      data: { status: VerificationStatus.APPROVED, reason: null },
+    });
   });
 
   it('revokes seller refresh tokens when suspending the account', async () => {

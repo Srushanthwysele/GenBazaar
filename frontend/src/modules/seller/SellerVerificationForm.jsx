@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
+import { Upload, FileText, X, ChevronLeft, ChevronRight, ShoppingBasket, Monitor, Sparkles, Layers, Heart } from "lucide-react";
 import { sellerService } from "../../services/sellerService";
 import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
 const ACCEPTED_EXTENSIONS = /\.(pdf|jpe?g|png)$/i;
+const PRODUCT_ICONS = { food: ShoppingBasket, electronics: Monitor, beauty: Sparkles, general: Layers, healthcare: Heart };
 
 function isAllowedFile(file) {
   return (ACCEPTED_MIME_TYPES.has(file.type) || ACCEPTED_EXTENSIONS.test(file.name)) && file.size <= MAX_FILE_SIZE;
@@ -40,6 +42,7 @@ function getInitialConditionalIds(initialSubmission, initialDraft) {
 }
 
 function DocumentUpload({ document, files, error, existing, approved, required, complete, onChange, onRemove }) {
+  const inputRef = useRef(null);
   const statusLabels = {
     not_uploaded: "Not uploaded",
     pending: "Pending review",
@@ -48,7 +51,7 @@ function DocumentUpload({ document, files, error, existing, approved, required, 
     rejected: "Rejected",
   };
   return (
-    <div className="seller-upload-item">
+    <div className={`seller-upload-item seller-upload-card${files.length ? " has-files" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onChange({ currentTarget: { files: event.dataTransfer.files, value: "" } }); }}>
       <div className="seller-upload-heading">
         <label htmlFor={`seller-document-${document.id}`}>{document.label}</label>
         {required && <Badge tone="required">Required</Badge>}
@@ -69,6 +72,7 @@ function DocumentUpload({ document, files, error, existing, approved, required, 
         error={error}
         onChange={onChange}
       />
+      <div className="seller-upload-prompt"><Upload size={20} aria-hidden="true" /><span>Drag and drop or <label htmlFor={`seller-document-${document.id}`}>browse files</label></span><small>PDF, JPG or PNG · up to 5 MB per file</small></div>
       {files.length > 0 && (
         <div className="seller-selected-files">
           <ul aria-label={`Selected files for ${document.label}`}>
@@ -96,6 +100,11 @@ export default function SellerVerificationForm({
   onSubmit,
 }) {
   const [sellerType, setSellerType] = useState(initialSubmission?.sellerType || initialDraft?.sellerType || "");
+  const [currentStep, setCurrentStep] = useState(0);
+  const [gstStatus, setGstStatus] = useState(initialSubmission?.gstStatus || initialDraft?.gstStatus || "");
+  const [gstNumber, setGstNumber] = useState(initialSubmission?.gstNumber || initialDraft?.gstNumber || "");
+  const [gstEligibilityConfirmed, setGstEligibilityConfirmed] = useState(Boolean(initialSubmission?.gstEligibilityConfirmed || initialDraft?.gstEligibilityConfirmed));
+  const [healthBusinessType, setHealthBusinessType] = useState(initialSubmission?.healthBusinessType || initialDraft?.healthBusinessType || "");
   const [selectedProductTypes, setSelectedProductTypes] = useState(() => (initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []).filter((id) => Object.hasOwn(PRODUCT_TYPES, id)));
   const [selectedHealthTypes, setSelectedHealthTypes] = useState(() => (initialSubmission?.selectedHealthTypes || initialDraft?.selectedHealthTypes || []).filter((id) => Object.hasOwn(HEALTH_TYPES, id)));
   const [conditionalIds, setConditionalIds] = useState(() => getInitialConditionalIds(initialSubmission, initialDraft));
@@ -135,13 +144,15 @@ export default function SellerVerificationForm({
   const [accountDetailsComplete, setAccountDetailsComplete] = useState(() => !children);
 
   const profile = SELLER_TYPES[sellerType];
+  const effectiveConditions = [...conditionalIds, ...(gstStatus ? [gstStatus] : [])];
+  const documentOptions = { gstStatus, healthBusinessType };
   const configuredDocuments = useMemo(
-    () => sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes),
-    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes]
+    () => sellerDocumentRequirements(sellerType, effectiveConditions, selectedProductTypes, selectedHealthTypes, documentOptions),
+    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes, gstStatus, healthBusinessType]
   );
   const computedRequiredDocuments = useMemo(
-    () => requiredDocs(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes),
-    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes]
+    () => requiredDocs(sellerType, effectiveConditions, selectedProductTypes, selectedHealthTypes, documentOptions),
+    [sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes, gstStatus, healthBusinessType]
   );
   const previousDocuments = initialSubmission?.documents || [];
   const approvedIds = new Set(previousDocuments.filter((document) => document.status === "approved").map((document) => document.id));
@@ -180,19 +191,11 @@ export default function SellerVerificationForm({
   ));
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
-  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || selectedHealthTypes.length > 0) && emailIsVerified);
+  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || (selectedHealthTypes.length > 0 && healthBusinessType)) && gstStatus && (gstStatus !== "gst_registered" || /^\d{2}[A-Z0-9]{13}$/.test(gstNumber.trim().toUpperCase())) && (gstStatus !== "gst_enrolment" || gstEligibilityConfirmed));
   const declarationsComplete = sellerChecklistAcknowledged && sellerDeclarationAccepted && Boolean(agreementAcceptance)
     && (!healthcareSelected || (healthLegalDeclaration && restrictedDrugDeclaration));
-  const progressIndex = !accountDetailsComplete
-    ? 0
-    : !sellerDetailsComplete
-      ? 1
-      : !documentsComplete
-        ? 2
-        : !declarationsComplete
-          ? 3
-          : 4;
-  const progressSteps = ["Account Details", "Seller Details", "Documents", "Declarations", "Submit"];
+  const progressIndex = currentStep;
+  const progressSteps = ["Account Details", "Seller & Business Details", "Document Verification", "Declarations & Agreement", "Review & Submit"];
 
   function updateAccountProgress(event) {
     setDraftMessage("");
@@ -273,7 +276,8 @@ export default function SellerVerificationForm({
       required={isRequired && requiredIds.has(document.id)}
       complete={hasSubmittedDocument(document)}
         onChange={(event) => {
-          const nextFiles = Array.from(event.currentTarget.files || []);
+          const pickedFiles = Array.from(event.currentTarget.files || []);
+          const nextFiles = document.multiple ? pickedFiles : pickedFiles.slice(0, 1);
           const error = fileError(nextFiles);
           if (error || nextFiles.some((file) => !isAllowedFile(file))) {
             setFileErrors((current) => ({ ...current, [document.id]: error || "Choose a PDF, JPG or PNG file under 5 MB." }));
@@ -408,6 +412,10 @@ export default function SellerVerificationForm({
         sellerType,
         selectedProductTypes,
         selectedHealthTypes,
+        gstStatus,
+        gstNumber,
+        gstEligibilityConfirmed,
+        healthBusinessType,
         conditionalIds,
         healthLegalDeclaration: healthcareSelected && healthLegalDeclaration,
         restrictedDrugDeclaration: healthcareSelected && restrictedDrugDeclaration,
@@ -444,6 +452,10 @@ export default function SellerVerificationForm({
         sellerType,
         selectedProductTypes,
         selectedHealthTypes,
+        gstStatus,
+        gstNumber,
+        gstEligibilityConfirmed,
+        healthBusinessType,
         conditionalIds,
         healthLegalDeclaration,
         restrictedDrugDeclaration,
@@ -473,7 +485,6 @@ export default function SellerVerificationForm({
       onChange={() => setDraftMessage("")}
       onSubmit={handleSubmit}
     >
-      {children}
       <section className="seller-onboarding" aria-labelledby="seller-verification-title">
         <h2 id="seller-verification-title">Seller verification</h2>
         <ol className="seller-registration-progress" aria-label="Registration progress">
@@ -487,7 +498,19 @@ export default function SellerVerificationForm({
             </li>
           ))}
         </ol>
-        <p className="seller-demo-notice" role="note">Demo: files are not uploaded or stored. Do not select real identity or bank documents.</p>
+        <p className="seller-demo-notice" role="note">Your application is reviewed before seller access is enabled. Do not store passwords or document files in drafts.</p>
+        {currentStep === 0 && <section className="seller-step-panel" aria-label="Account details">{children}
+        {!children && <p>Account details are already on file for this seller.</p>}
+        <section className="seller-email-verification" aria-labelledby="seller-email-verification-heading">
+          <div className="seller-email-verification-head"><h3 id="seller-email-verification-heading">Verify your email</h3>{emailIsVerified && <Badge tone="approved">Verified</Badge>}</div>
+          <p className="seller-form-hint">Account email: <strong>{email || "Enter your email above"}</strong></p>
+          <p className="seller-form-hint">A development OTP is shown only in local development until email delivery is configured.</p>
+          <Button type="button" variant="secondary" disabled={!normalizedEmail || requestingOtp || emailIsVerified} onClick={requestEmailOtp}>{requestingOtp ? "Requesting…" : otpSentTo && otpSentTo === normalizedEmail ? "Resend OTP" : "Send email OTP"}</Button>
+          {import.meta.env.DEV && demoOtp && otpSentTo === normalizedEmail && <p className="seller-form-success" role="status">Local test OTP: <strong>{demoOtp}</strong></p>}
+          <div className="seller-email-otp-row"><Input id="seller-email-otp" type="text" label="Email verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} disabled={!otpSentTo || emailIsVerified} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} hint="Enter the 6-digit code." /><Button type="button" variant="secondary" disabled={!otpSentTo || emailIsVerified || otpCode.length !== 6} onClick={verifyEmailOtp}>Verify email</Button></div>
+          {otpError && <p className="seller-form-error" role="alert">{otpError}</p>}{otpStatus && <p className="seller-form-success" role="status">{otpStatus}</p>}
+        </section></section>}
+        {currentStep === 1 && <section className="seller-step-panel" aria-label="Seller and business details">
         <Select
           id="seller-profile"
           name="sellerType"
@@ -517,31 +540,16 @@ export default function SellerVerificationForm({
               <div key={id} className="seller-product-type-option">
                 <label className="seller-choice">
                   <input type="checkbox" checked={selectedProductTypes.includes(id)} onChange={() => toggleProductType(id)} />
-                  <span>{productType.label}</span>
+                  <span className="seller-category-card-content">{(() => { const Icon = PRODUCT_ICONS[id]; return <Icon size={22} aria-hidden="true" />; })()}<strong>{productType.label}</strong></span>
                 </label>
-                {selectedProductTypes.includes(id) && <div className="seller-option-documents">
-                  {productType.docs.length
-                    ? productType.docs.map((document) => renderDocument(document))
-                    : id !== "healthcare" && <p className="seller-form-hint">No additional document for this product type.</p>}
-                  {(productType.conditional || []).map((condition) => {
-                    const checked = conditionalIds.includes(condition.id);
-                    const rows = checked ? condition.docs.map((document) => renderDocument(document)).filter(Boolean) : [];
-                    return <fieldset key={condition.id} className="seller-condition seller-product-condition">
-                      <label className="seller-choice">
-                        <input type="checkbox" checked={checked} onChange={() => toggleConditional(condition.id)} />
-                        <span>{condition.when}</span>
-                      </label>
-                      {checked && (rows.length
-                        ? <div className="seller-option-documents">{rows}</div>
-                        : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>)}
-                    </fieldset>;
-                  })}
-                </div>}
               </div>
             ))}
           </div>
           <p className="seller-form-hint">Select every product type that applies. Applicable category documents become required.</p>
         </fieldset>
+        <section className="seller-activity-checks" aria-label="Applicable business activity checks">
+          {[...(profile?.conditional || []), ...selectedProductTypes.flatMap((id) => PRODUCT_TYPES[id]?.conditional || [])].map((condition) => <label className="seller-choice" key={condition.id}><input type="checkbox" checked={conditionalIds.includes(condition.id)} onChange={() => toggleConditional(condition.id)} /><span>{condition.when}</span></label>)}
+        </section>
         {healthcareSelected && <section className="seller-healthcare-section" aria-labelledby="seller-health-types-heading">
           <fieldset className="seller-health-types">
             <legend id="seller-health-types-heading">What kind of health products?</legend>
@@ -552,76 +560,16 @@ export default function SellerVerificationForm({
               </label>)}
             </div>
           </fieldset>
-          {selectedHealthTypes.map((healthTypeId) => {
-            const healthType = HEALTH_TYPES[healthTypeId];
-            if (!healthType) return null;
-            const healthDocuments = healthType.docs.map((document) => renderDocument(document)).filter(Boolean);
-            return <section className="seller-health-panel" key={healthTypeId} aria-labelledby={`health-panel-${healthTypeId}`}>
-              <h3 id={`health-panel-${healthTypeId}`}>{healthType.label}</h3>
-              {healthDocuments.length > 0 && <div className="seller-health-upload-grid">{healthDocuments}</div>}
-              {(healthType.conditional || []).map((condition) => {
-                const checked = conditionalIds.includes(condition.id);
-                const rows = checked ? condition.docs.map((document) => renderDocument(document)).filter(Boolean) : [];
-                return <fieldset className="seller-condition seller-product-condition" key={condition.id}>
-                  <label className="seller-choice"><input type="checkbox" checked={checked} onChange={() => toggleConditional(condition.id)} /><span>{condition.when}</span></label>
-                  {checked && (rows.length ? <div className="seller-health-upload-grid">{rows}</div> : <p className="seller-form-hint">This document is already requested once for another selected requirement.</p>)}
-                </fieldset>;
-              })}
-            </section>;
-          })}
+          <fieldset className="seller-health-business-type"><legend>Health & Wellness business type</legend><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "medical_shop"} onChange={() => setHealthBusinessType("medical_shop")} /><span>Medical Shop / Pharmacy</span></label><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "general_store"} onChange={() => setHealthBusinessType("general_store")} /><span>General Health & Wellness Store</span></label><p className="seller-form-hint">Medicines, prescription and pharmaceutical products cannot be listed.</p></fieldset>
         </section>}
-        <section className="seller-email-verification" aria-labelledby="seller-email-verification-heading">
-          <div className="seller-email-verification-head">
-            <h3 id="seller-email-verification-heading">Verify your email</h3>
-            {emailIsVerified && <Badge tone="approved">Verified (demo)</Badge>}
-          </div>
-          <p className="seller-form-hint">Account email: <strong>{email || "Enter your email above"}</strong></p>
-          <p className="seller-form-hint">Development OTP verification is handled by the backend. No email is sent until an email provider is configured.</p>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!normalizedEmail || requestingOtp || emailIsVerified}
-            onClick={requestEmailOtp}
-          >
-            {requestingOtp ? "Requesting…" : otpSentTo && otpSentTo === normalizedEmail ? "Resend demo OTP" : "Send email OTP"}
-          </Button>
-          {import.meta.env.DEV && demoOtp && otpSentTo === normalizedEmail && (
-            <p className="seller-form-success" role="status">Demo OTP for local testing: <strong>{demoOtp}</strong>. It was not emailed.</p>
-          )}
-          <div className="seller-email-otp-row">
-            <Input
-              id="seller-email-otp"
-              type="text"
-              label="Email verification code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              pattern="[0-9]{6}"
-              value={otpCode}
-              disabled={!otpSentTo || emailIsVerified}
-              onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              hint="Enter the 6-digit code."
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!otpSentTo || emailIsVerified || otpCode.length !== 6}
-              onClick={verifyEmailOtp}
-            >
-              Verify email
-            </Button>
-          </div>
-          {otpError && <p className="seller-form-error" role="alert">{otpError}</p>}
-          {otpStatus && <p className="seller-form-success" role="status">{otpStatus}</p>}
-        </section>
-
+        <fieldset className="seller-gst-choice"><legend>GST registration status</legend><label className="seller-choice"><input type="radio" name="gstStatus" checked={gstStatus === "gst_registered"} onChange={() => { setGstStatus("gst_registered"); setGstEligibilityConfirmed(false); }} /><span>GST-registered seller</span></label><label className="seller-choice"><input type="radio" name="gstStatus" checked={gstStatus === "gst_enrolment"} onChange={() => { setGstStatus("gst_enrolment"); setGstEligibilityConfirmed(false); }} /><span>Eligible unregistered goods seller</span></label>{gstStatus === "gst_registered" && <Input id="seller-gstin" name="gstNumber" label="GSTIN" value={gstNumber} onChange={(event) => setGstNumber(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 15))} placeholder="15-character GSTIN" hint="Upload the GST registration certificate in Document Verification." />}{gstStatus === "gst_enrolment" && <><p className="seller-form-hint">Provide the applicable GST portal enrolment details and proof. Eligibility must be verified before sales are enabled.</p><label className="seller-choice"><input type="checkbox" checked={gstEligibilityConfirmed} onChange={(event) => setGstEligibilityConfirmed(event.target.checked)} /><span>I confirm I am eligible to sell goods under the applicable GST enrolment rules.</span></label></>}</fieldset>
+        </section>}
+        {currentStep === 2 && <section className="seller-step-panel" aria-label="Document verification">
         {profile && (
           <>
             <section className="seller-upload-section" aria-labelledby="required-documents-heading">
               <h3 id="required-documents-heading">Upload required documents</h3>
-              <div className="seller-upload-grid">
-                {coreRequiredDocuments.map((document) => renderDocument(document))}
-              </div>
+              <div className="seller-upload-grid">{required.map((document) => renderDocument(document))}</div>
             </section>
             {optional.length > 0 && (
               <details className="seller-optional-section">
@@ -657,6 +605,8 @@ export default function SellerVerificationForm({
           </>
         )}
 
+        </section>}
+        {currentStep === 3 && <section className="seller-step-panel" aria-label="Declarations and seller agreement">
         <fieldset className="seller-declarations">
           <legend>Declarations</legend>
           <label className="seller-choice">
@@ -711,16 +661,12 @@ export default function SellerVerificationForm({
           {agreementAcceptance && <p className="seller-form-hint">Accepted {new Date(agreementAcceptance.acceptedAt).toLocaleString()} · version {agreementAcceptance.version}</p>}
         </fieldset>
 
+        </section>}
+        {currentStep === 4 && <section className="seller-step-panel" aria-label="Review and submit"><h3>Review your application</h3><dl className="seller-review-summary"><dt>Seller profile</dt><dd>{profile?.label || "Not selected"}</dd><dt>Categories</dt><dd>{selectedProductTypes.map((id) => PRODUCT_TYPES[id].label).join(", ") || "None selected"}</dd><dt>GST status</dt><dd>{gstStatus === "gst_registered" ? `GST registered · ${gstNumber}` : gstStatus === "gst_enrolment" ? "Eligible unregistered goods seller" : "Not selected"}</dd><dt>Documents</dt><dd>{required.filter(hasSubmittedDocument).length} of {required.length} required documents provided</dd></dl><p>Your application will remain pending until Admin verification is complete.</p></section>}
         {formError && <p className="seller-form-error" role="alert">{formError}</p>}
         {successMessage && <p className="seller-form-success" role="status">{successMessage}</p>}
         {draftMessage && <p className="seller-form-success" role="status">{draftMessage}</p>}
-        {children && (
-          <>
-            <Button type="button" variant="secondary" className="wide" disabled={submitting} onClick={saveDraft}>Save as Draft</Button>
-            <p className="seller-form-hint">Drafts exclude passwords, filenames and document contents.</p>
-          </>
-        )}
-        <Button type="submit" className="wide" disabled={submitting || !accountDetailsComplete || !sellerDetailsComplete || !documentsComplete || !declarationsComplete}>{submitting ? "Submitting…" : submitLabel}</Button>
+        <nav className="seller-step-actions" aria-label="Registration actions">{currentStep > 0 && <Button type="button" variant="secondary" disabled={submitting} onClick={() => { setCurrentStep((step) => step - 1); setFormError(""); }}><ChevronLeft size={16} /> Back</Button>}{children && <Button type="button" variant="secondary" disabled={submitting} onClick={saveDraft}>Save as Draft</Button>}{currentStep < 4 ? <Button type="button" disabled={submitting} onClick={() => { const okay = currentStep === 0 ? accountDetailsComplete && emailIsVerified : currentStep === 1 ? sellerDetailsComplete : currentStep === 2 ? documentsComplete : declarationsComplete; if (!okay) { setFormError(currentStep === 0 ? "Complete account details and verify your email to continue." : currentStep === 1 ? "Complete business details and GST selection." : currentStep === 2 ? "Upload all required documents before continuing." : "Complete all declarations and accept the Seller Agreement."); return; } setFormError(""); setCurrentStep((step) => step + 1); }}>Continue <ChevronRight size={16} /></Button> : <Button type="submit" disabled={submitting || !accountDetailsComplete || !sellerDetailsComplete || !documentsComplete || !declarationsComplete}>{submitting ? "Submitting…" : submitLabel}</Button>}</nav>
         <Modal open={agreementOpen} onClose={() => setAgreementOpen(false)} title="Seller Agreement / Marketplace Terms">
           <div className="seller-agreement-content">
             <p><strong>Demo terms · version {SELLER_AGREEMENT_VERSION}</strong></p>

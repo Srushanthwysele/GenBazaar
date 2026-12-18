@@ -4,14 +4,17 @@ import { HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, SELLER_TYPES } from "./verif
 
 const ids = (documents) => documents.map((document) => document.id);
 
-test("shop owner selecting electronics receives BIS and brand evidence documents", () => {
+test("electronics evidence is requested only for applicable certification or resale activity", () => {
   const documents = requiredDocs("shop_owner", [], ["electronics"]);
-  assert.ok(ids(documents).includes("bis_certificate"));
-  assert.ok(ids(documents).includes("brand_authorisation"));
+  assert.ok(!ids(documents).includes("bis_certificate"));
+  assert.ok(!ids(documents).includes("brand_authorisation"));
+  const applicable = requiredDocs("shop_owner", ["electronics_bis", "electronics_brand_authorisation"], ["electronics"]);
+  assert.ok(ids(applicable).includes("bis_certificate"));
+  assert.ok(ids(applicable).includes("brand_authorisation"));
 });
 
 test("food product and food seller condition share one FSSAI upload", () => {
-  const documents = requiredDocs("individual", ["food_seller"], ["food"]);
+  const documents = requiredDocs("individual", [], ["food"]);
   assert.equal(ids(documents).filter((id) => id === "fssai").length, 1);
 });
 
@@ -50,9 +53,9 @@ test("every product type and conditional has documented upload definitions", () 
   }
 });
 
-test("health monitoring devices add applicable compliance evidence", () => {
+test("Health & Wellness subcategories do not create duplicate upload requirements", () => {
   const documents = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"]);
-  assert.ok(ids(documents).includes("health_device_compliance"));
+  assert.deepEqual(ids(documents), ids(SELLER_TYPES.shop_owner.required));
 });
 
 test("general wellness types add no medicine or pharmacy documents", () => {
@@ -60,10 +63,13 @@ test("general wellness types add no medicine or pharmacy documents", () => {
   assert.deepEqual(ids(documents), ids(SELLER_TYPES.shop_owner.required));
 });
 
-test("deselecting Health & Wellness removes its compliance documents", () => {
-  const selected = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"]);
-  const deselected = requiredDocs("shop_owner", [], [], []);
-  assert.ok(ids(selected).includes("health_device_compliance"));
-  assert.ok(!ids(deselected).includes("health_device_compliance"));
+test("medical shop alone requires pharmacy documents and GST choices are independent", () => {
+  const general = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"], { gstStatus: "gst_enrolment", healthBusinessType: "general_store" });
+  const medical = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"], { gstStatus: "gst_registered", healthBusinessType: "medical_shop" });
+  assert.ok(!ids(general).includes("retail_drug_licence"));
+  assert.ok(ids(general).includes("gst_enrolment"));
+  assert.ok(ids(medical).includes("retail_drug_licence"));
+  assert.ok(ids(medical).includes("registered_pharmacist_certificate"));
+  assert.ok(ids(medical).includes("gst_registration"));
   assert.deepEqual(Object.keys(HEALTH_TYPES), ["monitoring", "first_aid", "hygiene", "fitness", "orthopaedic", "elderly", "oral", "baby", "daily"]);
 });
