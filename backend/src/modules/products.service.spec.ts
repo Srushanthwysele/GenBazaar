@@ -25,6 +25,7 @@ function makeProduct(
     business: { name: 'Local Store', slug: 'local-store', seller: {} },
     images: [{ url: `/images/${id}.jpg` }],
     inventory,
+    variants: [],
     reviews: [{ rating: 5 }],
   };
 }
@@ -87,5 +88,33 @@ describe('ProductsService', () => {
       NotFoundException,
     );
     expect(prisma.product.findMany).not.toHaveBeenCalled();
+  });
+
+  it('lists published products with search and pagination', async () => {
+    const products = [
+      makeProduct('first', 'fashion', null),
+      makeProduct('second', 'fashion', null),
+    ];
+    prisma.product.findMany.mockResolvedValue(products);
+
+    const result = await service.findAll({
+      page: 1,
+      limit: 1,
+      search: 'first',
+      category: 'fashion',
+      sort: 'recommended',
+      availability: 'all',
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.total).toBe(2);
+    expect(prisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.any(Array),
+          category: expect.any(Object),
+        }),
+      }),
+    );
   });
 });

@@ -7,8 +7,9 @@ import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundar
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, getLicenceExpiryStatus } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
-import { changeCustomerPassword, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
-import { hasApiSession } from "./services/api";
+import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
+import { hasApiSession, isBackendSession } from "./services/api";
+import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
 import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
@@ -18,7 +19,8 @@ import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
 import { getSimilarProducts } from "./modules/customer/recommendationService";
-import { getProductById, getProductRecommendations } from "./services/productService";
+import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
+import { isDatabaseProductId, mapDatabaseProduct } from "./services/catalogueMapper";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -1847,7 +1849,8 @@ function CategoryCard({ category, onSelect, selectedCategoryId }) {
   );
 }
 
-function Home({ onAdd, wishlist, onToggleWishlist }) {
+function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus }) {
+  const allProducts = catalogueProducts;
   return (
     <>
       <main>
@@ -1861,13 +1864,14 @@ function Home({ onAdd, wishlist, onToggleWishlist }) {
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
-        <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
       </main>
     </>
   );
 }
 
-function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist }) {
+function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, catalogueProducts }) {
+  const allProducts = catalogueProducts;
   const healthcareProducts = allProducts.filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID);
   const pharmacies = businesses.filter((business) => business.categoryId === HEALTHCARE_CATEGORY_ID);
 
@@ -1908,7 +1912,8 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist }) {
   </main>;
 }
 
-function Shop({ onAdd, wishlist, onToggleWishlist }) {
+function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus, catalogueError }) {
+  const allProducts = catalogueProducts;
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = searchParams.toString();
   const requestedCategory = searchParams.get("category");
@@ -2357,7 +2362,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist }) {
               <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
-          {visible.length > 0 ? <>
+          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
+            {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
           </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
@@ -3209,13 +3215,17 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
 
   function moveToCart(savedProduct) {
     onAdd(savedProduct.product, 1);
+    onToggleWishlist(savedProduct.product.id, savedProduct.product);
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
     setRemovedItem(null);
   }
 
   function moveAllToCart() {
     if (!inStockItems.length) return;
-    inStockItems.forEach(({ product }) => onAdd(product, 1));
+    inStockItems.forEach(({ product }) => {
+      onAdd(product, 1);
+      onToggleWishlist(product.id, product);
+    });
     setWishlistEntries((items) => items.filter((entry) => !movableIds.has(entry.id)));
     setRemovedItem(null);
   }
@@ -3224,6 +3234,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
     const index = wishlistEntries.findIndex((entry) => entry.id === savedProduct.product.id);
     if (index < 0) return;
     setRemovedItem({ entry: wishlistEntries[index], index });
+    onToggleWishlist(savedProduct.product.id, savedProduct.product);
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
 
@@ -3490,7 +3501,8 @@ function SavedAddresses({ user, onSignOut, onUserUpdated }) {
   );
 }
 
-function BusinessProfile({ onAdd, wishlist, onToggleWishlist }) {
+function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts }) {
+  const allProducts = catalogueProducts;
   const { slug } = useParams();
   const [activeTab, setActiveTab] = useState("products");
   const [productSearch, setProductSearch] = useState("");
@@ -4167,15 +4179,16 @@ function AccountOrdersSection({ orders, user, onAdd }) {
 
 function AccountWishlistSection({ wishlistEntries, setWishlistEntries, onAdd, onToggleWishlist }) {
   const savedProducts = wishlistEntries.flatMap((entry, savedIndex) => {
-    const product = allProducts.find((item) => item.id === entry.id);
+    const product = allProducts.find((item) => String(item.id) === String(entry.id)) || entry.productSnapshot;
     return product ? [{ product, entry, savedIndex }] : [];
   });
   function moveToCart(savedProduct) {
     onAdd(savedProduct.product, 1);
+    onToggleWishlist(savedProduct.product.id, savedProduct.product);
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
   function removeItem(savedProduct) {
-    onToggleWishlist(savedProduct.product.id);
+    onToggleWishlist(savedProduct.product.id, savedProduct.product);
   }
   return (
     <section className="account-section account-wishlist">
@@ -4257,7 +4270,7 @@ function AccountPaymentsSection({ type = "overview" }) {
   );
 }
 
-function AccountSecuritySection({ user }) {
+function AccountSecuritySection({ user, onSignOut }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -4267,6 +4280,17 @@ function AccountSecuritySection({ user }) {
   const [passwordSubmitting, setPasswordSubmitting] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [deactivationOpen, setDeactivationOpen] = useState(false);
+  const [deactivationPassword, setDeactivationPassword] = useState("");
+  const [deactivationSubmitting, setDeactivationSubmitting] = useState(false);
+  const [deactivationError, setDeactivationError] = useState("");
+  const [deactivationSuccess, setDeactivationSuccess] = useState("");
+  const [deletionOpen, setDeletionOpen] = useState(false);
+  const [deletionPassword, setDeletionPassword] = useState("");
+  const [deletionConfirmation, setDeletionConfirmation] = useState("");
+  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+  const [deletionError, setDeletionError] = useState("");
+  const [deletionSuccess, setDeletionSuccess] = useState("");
 
   async function submitPasswordChange(event) {
     event.preventDefault();
@@ -4311,10 +4335,99 @@ function AccountSecuritySection({ user }) {
     }
   }
 
+  function closeDeactivation() {
+    setDeactivationOpen(false);
+    setDeactivationPassword("");
+    setDeactivationError("");
+    setDeactivationSuccess("");
+  }
+
+  async function submitDeactivation(event) {
+    event.preventDefault();
+    setDeactivationError("");
+    setDeactivationSuccess("");
+    if (!deactivationPassword) {
+      setDeactivationError("Enter your current password to deactivate your account.");
+      return;
+    }
+
+    setDeactivationSubmitting(true);
+    try {
+      const result = await deactivateCustomerAccount(deactivationPassword);
+      setDeactivationPassword("");
+      setDeactivationSuccess(result.message || "Your account has been deactivated. Signing you out…");
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+      await onSignOut?.();
+    } catch (error) {
+      if (
+        error instanceof TypeError
+        || error?.status === 0
+        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+      ) {
+        setDeactivationError("Unable to connect to the server. Please try again.");
+      } else if (error?.status === 401) {
+        setDeactivationError("Your session has expired. Please sign in again.");
+      } else {
+        setDeactivationError(error instanceof Error ? error.message : "Unable to deactivate your account.");
+      }
+    } finally {
+      setDeactivationSubmitting(false);
+    }
+  }
+
+  function closeDeletion() {
+    setDeletionOpen(false);
+    setDeletionPassword("");
+    setDeletionConfirmation("");
+    setDeletionError("");
+    setDeletionSuccess("");
+  }
+
+  async function submitDeletion(event) {
+    event.preventDefault();
+    setDeletionError("");
+    setDeletionSuccess("");
+    if (!deletionPassword) {
+      setDeletionError("Enter your current password to delete your account.");
+      return;
+    }
+    if (deletionConfirmation !== "DELETE") {
+      setDeletionError('Type "DELETE" to confirm permanent account deletion.');
+      return;
+    }
+
+    setDeletionSubmitting(true);
+    try {
+      const result = await deleteCustomerAccount(
+        deletionPassword,
+        deletionConfirmation,
+      );
+      setDeletionPassword("");
+      setDeletionConfirmation("");
+      setDeletionSuccess(result.message || "Your account has been permanently deleted.");
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+      await onSignOut?.();
+    } catch (error) {
+      if (
+        error instanceof TypeError
+        || error?.status === 0
+        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+      ) {
+        setDeletionError("Unable to connect to the server. Please try again.");
+      } else if (error?.status === 401) {
+        setDeletionError("Your session has expired. Please sign in again.");
+      } else {
+        setDeletionError(error instanceof Error ? error.message : "Unable to delete your account.");
+      }
+    } finally {
+      setDeletionSubmitting(false);
+    }
+  }
+
   return (
     <section className="account-section account-security">
       <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt’s current authentication service.</p></div></div>
-      <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow. Password changes and sensitive account actions require a verified recovery process.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
+      <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow if you lose access to your account.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
       {hasApiSession() ? (
         <form className="account-password-form" onSubmit={submitPasswordChange}>
           <div className="auth-password-field">
@@ -4338,7 +4451,53 @@ function AccountSecuritySection({ user }) {
       )}
       <Link className="button secondary" to={SUPPORT_ROUTE} state={createSupportState({ section: "contact", category: SUPPORT_CATEGORIES.account, subject: "Account assistance" })}>Account assistance</Link>
       <div className="account-security-status"><span>Email</span><strong>{user.emailVerified ? "Verified" : "Verification status unavailable"}</strong><span>Mobile number</span><strong>Phone verification is not supported by the current customer API.</strong></div>
-      <div className="account-security-actions"><div><h3>Deactivate Account</h3><p>Account deactivation is unavailable until an authenticated customer lifecycle endpoint is added.</p><button type="button" className="button secondary" disabled>Deactivate Account</button></div><div><h3>Delete Account</h3><p>Permanent deletion requires re-authentication and a backend account deletion workflow.</p><button type="button" className="button secondary" disabled>Delete Account</button></div></div>
+      <div className="account-security-actions"><div><h3>Deactivate Account</h3><p>Deactivation signs you out and prevents future access. Your customer profile and order history are retained.</p>
+        {!deactivationOpen ? (
+          <>
+            {!hasApiSession() && <p className="auth-feedback" role="alert">Sign in with a backend customer account to deactivate it.</p>}
+            <button type="button" className="button secondary" disabled={!hasApiSession()} onClick={() => { setDeactivationError(""); setDeactivationSuccess(""); setDeactivationOpen(true); }}>Deactivate Account</button>
+          </>
+        ) : (
+          <form className="account-password-form" onSubmit={submitDeactivation}>
+            <p>Are you sure? Enter your current password to confirm deactivation.</p>
+            <div className="auth-password-field">
+              <label htmlFor="customer-deactivation-password">Current password</label>
+              <input id="customer-deactivation-password" type="password" autoComplete="current-password" maxLength={128} required value={deactivationPassword} onChange={(event) => setDeactivationPassword(event.target.value)} />
+            </div>
+            {deactivationError && <p className="auth-feedback" role="alert">{deactivationError}</p>}
+            {deactivationSuccess && <p className="auth-otp-success" role="status">{deactivationSuccess}</p>}
+            <div className="account-form-actions">
+              <button type="button" className="button secondary" disabled={deactivationSubmitting} onClick={closeDeactivation}>Cancel</button>
+              <button type="submit" className="button secondary" disabled={deactivationSubmitting}>{deactivationSubmitting ? "Deactivating…" : "Confirm deactivation"}</button>
+            </div>
+          </form>
+        )}
+      </div><div><h3>Permanently Delete Account</h3><p>This permanently removes your personal account details. Orders, payments, refunds and audit records are retained. Addresses linked to orders remain unchanged while the retention policy is pending.</p>
+        {!deletionOpen ? (
+          <>
+            {!hasApiSession() && <p className="auth-feedback" role="alert">Sign in with a backend customer account to delete it.</p>}
+            <button type="button" className="button danger" disabled={!hasApiSession()} onClick={() => { setDeletionError(""); setDeletionSuccess(""); setDeletionOpen(true); }}>Delete Account Permanently</button>
+          </>
+        ) : (
+          <form className="account-password-form" onSubmit={submitDeletion}>
+            <p>This action cannot be undone. Enter your current password and type DELETE to confirm.</p>
+            <div className="auth-password-field">
+              <label htmlFor="customer-deletion-password">Current password</label>
+              <input id="customer-deletion-password" type="password" autoComplete="current-password" maxLength={128} required value={deletionPassword} onChange={(event) => setDeletionPassword(event.target.value)} />
+            </div>
+            <div className="auth-password-field">
+              <label htmlFor="customer-deletion-confirmation">Type DELETE to confirm</label>
+              <input id="customer-deletion-confirmation" type="text" autoComplete="off" maxLength={6} required value={deletionConfirmation} onChange={(event) => setDeletionConfirmation(event.target.value)} />
+            </div>
+            {deletionError && <p className="auth-feedback" role="alert">{deletionError}</p>}
+            {deletionSuccess && <p className="auth-otp-success" role="status">{deletionSuccess}</p>}
+            <div className="account-form-actions">
+              <button type="button" className="button secondary" disabled={deletionSubmitting} onClick={closeDeletion}>Cancel</button>
+              <button type="submit" className="button danger" disabled={deletionSubmitting}>{deletionSubmitting ? "Deleting account…" : "Confirm permanent deletion"}</button>
+            </div>
+          </form>
+        )}
+      </div></div>
     </section>
   );
 }
@@ -4885,7 +5044,7 @@ function Account({
           {activeSection === "payments-cards" && <AccountPaymentsSection type="cards" />}
           {activeSection === "refund-history" && <AccountPaymentsSection type="refunds" />}
           {activeSection === "gift-cards" && <AccountPaymentsSection type="gifts" />}
-          {activeSection === "security" && <AccountSecuritySection user={user} />}
+          {activeSection === "security" && <AccountSecuritySection user={user} onSignOut={onSignOut} />}
           {activeSection === "support" && <AccountSupportSection />}
         </section>
         <AddressBookSection user={user} onUserUpdated={onUserUpdated} />
@@ -5470,8 +5629,9 @@ export default function App() {
   const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
   const [orders, setOrders, ordersStorageError] = usePersistentArray(ORDER_HISTORY_STORAGE_KEY, "order history");
   const [couponCode, setCouponCode] = useState("");
-  const [wishlistEntries, setWishlistEntries, wishlistStorageError] = usePersistentArray(WISHLIST_STORAGE_KEY, "your wishlist");
-  const wishlist = wishlistEntries.map((entry) => entry.id);
+  const [guestWishlistEntries, setGuestWishlistEntries, wishlistStorageError] = usePersistentArray(WISHLIST_STORAGE_KEY, "your wishlist");
+  const [backendWishlistEntries, setBackendWishlistEntries] = useState([]);
+  const [wishlistApiError, setWishlistApiError] = useState("");
   const [actionToast, setActionToast] = useState("");
   const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
   const [deliveryPickerRequest, setDeliveryPickerRequest] = useState(0);
@@ -5486,6 +5646,23 @@ export default function App() {
       return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
     }
   });
+  const apiWishlistSession = isBackendSession() && authState.user?.role === "customer";
+  const wishlistEntries = apiWishlistSession ? backendWishlistEntries : guestWishlistEntries;
+  const wishlist = wishlistEntries.map((entry) => entry.id);
+  function setWishlistEntries(updater) {
+    if (apiWishlistSession) {
+      setBackendWishlistEntries(updater);
+      setGuestWishlistEntries((guestItems) => {
+        if (typeof updater === "function") return updater(guestItems);
+        return Array.isArray(updater)
+          ? updater.filter((entry) => !isDatabaseProductId(entry.id))
+          : updater;
+      });
+      return;
+    }
+    setGuestWishlistEntries(updater);
+  }
+  const [catalogueState, setCatalogueState] = useState({ status: "loading", items: [], error: "" });
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -5518,6 +5695,86 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    getProducts({ page: 1, limit: 100 })
+      .then((response) => {
+        if (!active) return;
+        const items = Array.isArray(response?.items) ? response.items : [];
+        setCatalogueState({
+          status: "success",
+          items: items.map(mapDatabaseProduct),
+          error: "",
+        });
+      })
+      .catch((error) => {
+        if (active) {
+          setCatalogueState({
+            status: "error",
+            items: [],
+            error: error instanceof Error ? error.message : "Could not load the database catalogue.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!apiWishlistSession) {
+      setBackendWishlistEntries([]);
+      setWishlistApiError("");
+      return undefined;
+    }
+    let active = true;
+    setBackendWishlistEntries([]);
+    setWishlistApiError("");
+    const guestEntries = readPersistentArray(WISHLIST_STORAGE_KEY, "your wishlist").items;
+    const guestDatabaseEntries = guestEntries.filter((entry) => isDatabaseProductId(entry.id));
+    const guestDemoEntries = guestEntries.filter((entry) => !isDatabaseProductId(entry.id));
+    const mergedDatabaseIds = new Set();
+    getCustomerWishlist()
+      .then(async (items) => {
+        const backendEntries = Array.isArray(items) ? items.map(wishlistEntryFromApi) : [];
+        const backendIds = new Set(backendEntries.map((entry) => String(entry.id)));
+        const preservedGuestEntries = [];
+        for (const guestEntry of guestDatabaseEntries) {
+          if (backendIds.has(String(guestEntry.id))) {
+            mergedDatabaseIds.add(String(guestEntry.id));
+            continue;
+          }
+          try {
+            const item = await addCustomerWishlistItem(guestEntry.id);
+            backendEntries.push(wishlistEntryFromApi(item));
+            mergedDatabaseIds.add(String(guestEntry.id));
+          } catch (error) {
+            if (error?.status === 409) {
+              mergedDatabaseIds.add(String(guestEntry.id));
+            } else {
+              preservedGuestEntries.push(guestEntry);
+              setWishlistApiError(error instanceof Error ? error.message : "Could not merge your guest wishlist.");
+            }
+          }
+        }
+        if (active) {
+          setBackendWishlistEntries([...backendEntries, ...guestDemoEntries, ...preservedGuestEntries]);
+          setGuestWishlistEntries((items) => items.filter((entry) =>
+            !mergedDatabaseIds.has(String(entry.id))
+          ));
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setBackendWishlistEntries([...guestDatabaseEntries, ...guestDemoEntries]);
+          setWishlistApiError(error instanceof Error ? error.message : "Could not load your wishlist.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiWishlistSession, authState.user?.id]);
 
   function showActionToast(message) {
     window.clearTimeout(actionToastTimer.current);
@@ -5573,6 +5830,7 @@ export default function App() {
 
   async function signOut() {
     try {
+      if (isBackendSession()) setBackendWishlistEntries([]);
       await clearDemoSession();
       setAuthState({ user: null, error: "" });
       navigate("/");
@@ -5629,10 +5887,25 @@ export default function App() {
     }));
   }
 
-  function toggleWishlist(productId, productSnapshot) {
+  async function toggleWishlist(productId, productSnapshot) {
+    const isAdding = !wishlistEntries.some((entry) => String(entry.id) === String(productId));
+    if (isBackendSession() && isDatabaseProductId(productId)) {
+      try {
+        if (isAdding) {
+          const item = await addCustomerWishlistItem(productId);
+          setBackendWishlistEntries((items) => [...items.filter((entry) => String(entry.id) !== String(productId)), wishlistEntryFromApi(item)]);
+        } else {
+          await removeCustomerWishlistItem(productId);
+          setBackendWishlistEntries((items) => items.filter((entry) => String(entry.id) !== String(productId)));
+        }
+        showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+      } catch (error) {
+        showActionToast(error instanceof Error ? error.message : "Could not update your wishlist.");
+      }
+      return;
+    }
     const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
     if (!product) return;
-    const isAdding = !wishlistEntries.some((entry) => String(entry.id) === String(productId));
     setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
       ? items.filter((entry) => String(entry.id) !== String(productId))
       : [...items, createWishlistEntry(product)]);
@@ -5655,7 +5928,12 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
-  const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError].filter(Boolean);
+  const catalogueProducts = catalogueState.status === "success"
+    ? catalogueState.items
+    : catalogueState.status === "error"
+      ? allProducts
+      : [];
+  const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
@@ -5683,22 +5961,22 @@ export default function App() {
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
-          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} />} />
           {CATEGORY_LANDING_PAGES.map((page) => (
             <Route
               key={page.route}
               path={page.route}
-              element={<CategoryLandingPage config={page} businesses={businesses} products={allProducts} />}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} />}
             />
           ))}
-          <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-          <Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} />} />
+          <Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} />} />
           <Route path="/healthcare" element={<Navigate to="/health-wellness" replace />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />
-          <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} />} />
           <Route path="/product/:id" element={<ProductDetails onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-          <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={allProducts} user={authState.user} onAdd={addToCart} />} />
+          <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
           <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} ensureWishlisted={ensureWishlisted} onToggleWishlist={toggleWishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} />} />
           <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"

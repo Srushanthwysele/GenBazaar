@@ -53,8 +53,27 @@ npm run test:e2e
 - `POST /api/v1/customers/me/addresses`
 - `PATCH /api/v1/customers/me/addresses/:id`
 - `DELETE /api/v1/customers/me/addresses/:id`
+- `POST /api/v1/customers/me/deactivate`
+- `DELETE /api/v1/customers/me/account`
 
 Email codes are returned in API responses only when `NODE_ENV=development`; no email delivery provider is configured. Production OTP requests fail explicitly until email delivery is integrated. Admin account creation is not public; provision admins separately.
+
+### Customer account deletion and retention
+
+`DELETE /api/v1/customers/me/account` requires a customer Bearer token and a JSON body containing the current password and the exact confirmation string:
+
+```json
+{
+  "currentPassword": "your current password",
+  "confirmation": "DELETE"
+}
+```
+
+The authenticated user ID is used; clients cannot choose an account ID. The endpoint only accepts active, single-role customer accounts, verifies the current password, anonymizes the user record, disables the account, removes its customer role, and revokes refresh tokens in one transaction. Login, token refresh, and protected requests reject the resulting inactive account. Repeated deletion requests are rejected.
+
+The operation preserves the customer profile tombstone and order, payment, refund, and audit records. It removes the customer cart, notifications, virtual try-on request records, verification challenges, and addresses not linked to orders. Review text and complaint free text are redacted; review ratings and complaint case metadata remain. Addresses linked to orders remain unchanged.
+
+**Address-retention automation is blocked pending policy approval.** No retention duration, settled-refund signal, or return-workflow source is defined, so the application does not automatically redact or delete order-linked addresses. After those rules are approved, configure the validated retention duration in backend retention configuration and run the cleanup through a backend scheduled or host-run worker. Do not infer completion from the presence of a refund record.
 
 ## Frontend compatibility
 

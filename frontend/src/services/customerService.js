@@ -53,3 +53,19 @@ export function changeCustomerPassword(passwords) {
     authenticated: true,
   });
 }
+
+export function deactivateCustomerAccount(currentPassword) {
+  return apiRequest("/customers/me/deactivate", {
+    method: "POST",
+    body: { currentPassword },
+    authenticated: true,
+  });
+}
+
+export function deleteCustomerAccount(currentPassword, confirmation) {
+  return apiRequest("/customers/me/account", {
+    method: "DELETE",
+    body: { currentPassword, confirmation },
+    authenticated: true,
+  });
+}

@@ -32,11 +32,19 @@ describe('AuthService', () => {
   const prisma = {
     user: { findUnique: jest.fn() },
     refreshToken: { create: jest.fn() },
+    $transaction: jest.fn(),
+  };
+  const refreshTransaction = {
+    refreshToken: {
+      updateMany: jest.fn(),
+      create: jest.fn(),
+    },
   };
   const jwt = {
     signAsync: jest.fn(async (payload: { type: string }) =>
       payload.type === 'access' ? 'access-token' : 'refresh-token',
     ),
+    verifyAsync: jest.fn(),
   };
   const config = {
     getOrThrow: jest.fn((key: string) =>
@@ -64,6 +72,12 @@ describe('AuthService', () => {
     };
     prisma.user.findUnique.mockResolvedValue(user);
     prisma.refreshToken.create.mockResolvedValue({});
+    refreshTransaction.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+    refreshTransaction.refreshToken.create.mockResolvedValue({});
+    prisma.$transaction.mockImplementation(
+      (callback: (tx: typeof refreshTransaction) => unknown) =>
+        callback(refreshTransaction),
+    );
     service = new AuthService(
       prisma as unknown as PrismaService,
       jwt as unknown as JwtService,
@@ -109,6 +123,51 @@ describe('AuthService', () => {
         role: 'customer',
       }),
     ).rejects.toThrow('Email or password is incorrect.');
+  });
+
+  it('rejects login for an inactive customer account', async () => {
+    user.status = UserStatus.INACTIVE;
+
+    await expect(
+      service.login({
+        email: user.email,
+        password: 'StrongPassword123',
+        role: 'customer',
+      }),
+    ).rejects.toThrow('Email or password is incorrect.');
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects refresh-token use for an inactive customer account', async () => {
+    user.status = UserStatus.INACTIVE;
+    jwt.verifyAsync.mockResolvedValue({
+      sub: user.id,
+      role: 'customer',
+      type: 'refresh',
+      jti: 'refresh-token-id',
+    });
+
+    await expect(service.refresh('revoked-refresh-token')).rejects.toThrow(
+      'Your session is no longer valid.',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('continues rotating refresh tokens for active customer accounts', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: user.id,
+      role: 'customer',
+      type: 'refresh',
+      jti: 'refresh-token-id',
+    });
+
+    await expect(service.refresh('active-refresh-token')).resolves.toMatchObject({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      user: { id: user.id, role: 'customer' },
+    });
+    expect(refreshTransaction.refreshToken.updateMany).toHaveBeenCalled();
+    expect(refreshTransaction.refreshToken.create).toHaveBeenCalled();
   });
 
   it.each([

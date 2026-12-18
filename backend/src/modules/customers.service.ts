@@ -6,10 +6,19 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  BusinessStatus,
+  Prisma,
+  ProductStatus,
+  UserStatus,
+  VerificationStatus,
+} from '@prisma/client';
+import { randomBytes, randomUUID } from 'node:crypto';
 import * as argon2 from 'argon2';
 import type { AuthUser, CustomerAddress } from './auth/auth-user.interface';
 import { CustomerAddressDto } from './dto/customer-address.dto';
+import { DeactivateCustomerAccountDto } from './dto/deactivate-customer-account.dto';
+import { DeleteCustomerAccountDto } from './dto/delete-customer-account.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { PrismaService } from '../database/prisma.service';
@@ -17,6 +26,142 @@ import { PrismaService } from '../database/prisma.service';
 @Injectable()
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async getCustomerProfileId(userId: string): Promise<string> {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!profile) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    return profile.id;
+  }
+
+  private toWishlistItem(entry: {
+    id: string;
+    createdAt: Date;
+    product: {
+      id: string;
+      name: string;
+      description: string | null;
+      price: Prisma.Decimal;
+      status: ProductStatus;
+      images: Array<{ id: string; url: string; altText: string | null }>;
+      inventory: { quantity: number; reserved: number } | null;
+      business: { name: string; slug: string };
+      category: { name: string; slug: string };
+    };
+  }) {
+    const stock = Math.max(
+      0,
+      (entry.product.inventory?.quantity ?? 0) -
+        (entry.product.inventory?.reserved ?? 0),
+    );
+    return {
+      id: entry.id,
+      productId: entry.product.id,
+      name: entry.product.name,
+      description: entry.product.description,
+      images: entry.product.images,
+      image: entry.product.images[0]?.url ?? null,
+      price: Number(entry.product.price),
+      availability: stock > 0 ? 'in_stock' : 'out_of_stock',
+      inStock: stock > 0,
+      stock,
+      status: entry.product.status,
+      seller: entry.product.business.name,
+      sellerSlug: entry.product.business.slug,
+      category: entry.product.category.name,
+      categoryId: entry.product.category.slug,
+      createdAt: entry.createdAt,
+    };
+  }
+
+  async getWishlist(userId: string) {
+    const customerId = await this.getCustomerProfileId(userId);
+    const entries = await this.prisma.wishlistEntry.findMany({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        product: {
+          include: {
+            images: { orderBy: { sortOrder: 'asc' } },
+            inventory: true,
+            business: true,
+            category: true,
+          },
+        },
+      },
+    });
+    return entries.map((entry) => this.toWishlistItem(entry));
+  }
+
+  async addWishlistItem(userId: string, productId: string) {
+    const customerId = await this.getCustomerProfileId(userId);
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        status: ProductStatus.APPROVED,
+        business: {
+          is: {
+            status: BusinessStatus.ACTIVE,
+            seller: {
+              is: {
+                verificationStatus: VerificationStatus.APPROVED,
+                user: { is: { status: UserStatus.ACTIVE } },
+              },
+            },
+          },
+        },
+        category: { is: { active: true } },
+      },
+      include: {
+        images: { orderBy: { sortOrder: 'asc' } },
+        inventory: true,
+        business: true,
+        category: true,
+      },
+    });
+    if (!product) {
+      throw new NotFoundException('Product not found or unavailable.');
+    }
+
+    try {
+      const entry = await this.prisma.wishlistEntry.create({
+        data: { customerId, productId },
+        include: {
+          product: {
+            include: {
+              images: { orderBy: { sortOrder: 'asc' } },
+              inventory: true,
+              business: true,
+              category: true,
+            },
+          },
+        },
+      });
+      return this.toWishlistItem(entry);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Product is already in your wishlist.');
+      }
+      throw error;
+    }
+  }
+
+  async removeWishlistItem(
+    userId: string,
+    productId: string,
+  ): Promise<void> {
+    const customerId = await this.getCustomerProfileId(userId);
+    await this.prisma.wishlistEntry.deleteMany({
+      where: { customerId, productId },
+    });
+  }
 
   async getProfile(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({
@@ -160,6 +305,187 @@ export class CustomersService {
     });
 
     return { message: 'Your password has been changed successfully.' };
+  }
+
+  async deactivateAccount(
+    userId: string,
+    input: DeactivateCustomerAccountDto,
+  ): Promise<{ message: string }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        status: true,
+        passwordHash: true,
+        roles: { select: { role: { select: { name: true } } } },
+      },
+    });
+    if (!user || !user.roles.some(({ role }) => role.name === 'CUSTOMER')) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new ConflictException('This account is already deactivated.');
+    }
+
+    const passwordMatches = await argon2.verify(
+      user.passwordHash,
+      input.currentPassword,
+    );
+    if (!passwordMatches) {
+      throw new UnprocessableEntityException(
+        'The current password you entered is incorrect.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: {
+          id: userId,
+          status: UserStatus.ACTIVE,
+          roles: { some: { role: { name: 'CUSTOMER' } } },
+        },
+        data: { status: UserStatus.INACTIVE },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('This account is already deactivated.');
+      }
+
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    return { message: 'Your account has been deactivated.' };
+  }
+
+  async deleteAccount(
+    userId: string,
+    input: DeleteCustomerAccountDto,
+  ): Promise<{ message: string }> {
+    if (input.confirmation !== 'DELETE') {
+      throw new BadRequestException(
+        'Type DELETE to confirm permanent account deletion.',
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        status: true,
+        passwordHash: true,
+        roles: { select: { role: { select: { name: true } } } },
+        customerProfile: { select: { id: true } },
+      },
+    });
+    if (!user || !user.roles.some(({ role }) => role.name === 'CUSTOMER')) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    if (user.roles.length !== 1) {
+      throw new ConflictException(
+        'Accounts with multiple roles cannot be deleted through customer settings.',
+      );
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new ConflictException('This account is already inactive.');
+    }
+
+    const passwordMatches = await argon2.verify(
+      user.passwordHash,
+      input.currentPassword,
+    );
+    if (!passwordMatches) {
+      throw new UnprocessableEntityException(
+        'The current password you entered is incorrect.',
+      );
+    }
+
+    const deletedEmail = `deleted+${randomUUID()}@deleted.invalid`;
+    const replacementPasswordHash = await argon2.hash(
+      randomBytes(32).toString('base64url'),
+      { type: argon2.argon2id },
+    );
+
+    await this.prisma.$transaction(async (tx) => {
+      const anonymized = await tx.user.updateMany({
+        where: {
+          id: userId,
+          email: user.email,
+          status: UserStatus.ACTIVE,
+          passwordHash: user.passwordHash,
+          roles: { some: { role: { name: 'CUSTOMER' } } },
+        },
+        data: {
+          name: 'Deleted customer',
+          email: deletedEmail,
+          emailVerified: false,
+          phone: null,
+          dateOfBirth: null,
+          passwordHash: replacementPasswordHash,
+          status: UserStatus.INACTIVE,
+        },
+      });
+      if (anonymized.count !== 1) {
+        throw new ConflictException(
+          'This account has changed and could not be deleted. Please sign in again.',
+        );
+      }
+
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.emailVerificationChallenge.deleteMany({
+        where: { email: user.email },
+      });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.virtualTryOnRequest.deleteMany({
+        where: { customerId: userId },
+      });
+      await tx.review.updateMany({
+        where: { customerId: userId },
+        data: { text: null },
+      });
+      await tx.complaint.updateMany({
+        where: { customerId: userId },
+        data: {
+          subject: 'Customer details redacted',
+          message: 'Complaint details redacted following account deletion.',
+          resolution: null,
+        },
+      });
+      await tx.userRole.deleteMany({
+        where: { userId, role: { name: 'CUSTOMER' } },
+      });
+
+      if (user.customerProfile) {
+        await tx.cart.deleteMany({
+          where: { customerId: user.customerProfile.id },
+        });
+        await tx.wishlistEntry.deleteMany({
+          where: { customerId: user.customerProfile.id },
+        });
+      }
+
+      const addresses = await tx.address.findMany({
+        where: { userId },
+        select: { id: true, orders: { select: { id: true } } },
+      });
+      const unlinkedAddressIds = addresses
+        .filter((address) => address.orders.length === 0)
+        .map((address) => address.id);
+      if (unlinkedAddressIds.length > 0) {
+        await tx.address.deleteMany({
+          where: { userId, id: { in: unlinkedAddressIds } },
+        });
+      }
+    });
+
+    return {
+      message:
+        'Your account has been permanently deleted. Order, payment, refund, and audit records are retained.',
+    };
   }
 
   async listAddresses(userId: string): Promise<CustomerAddress[]> {

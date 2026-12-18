@@ -242,7 +242,9 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
   const catalog = useMemo(() => {
     const categoryGroups = categories.map((category) => {
       const categoryProducts = products.filter((product) =>
-        product.category === category.name && product.image && product.district && product.pinCode
+        product.category === category.name
+          && product.image
+          && (product.isDatabaseProduct || (product.district && product.pinCode))
       );
       const productIds = new Set(categoryProducts.map((product) => product.id));
       return [

@@ -165,6 +165,7 @@ model CustomerProfile {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   carts  Cart[]
   orders Order[]
+  wishlistEntries WishlistEntry[]
 }
 
 model SellerProfile {
@@ -249,12 +250,26 @@ model Product {
   cartItems   CartItem[]
   orderItems  OrderItem[]
   reviews     Review[]
+  wishlistEntries WishlistEntry[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   @@unique([businessId, slug])
   @@index([categoryId, status])
   @@index([businessId, status])
+}
+
+model WishlistEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @db.Uuid
+  productId  String   @db.Uuid
+  createdAt  DateTime @default(now())
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId])
+  @@index([customerId, createdAt])
+  @@index([productId])
 }
 
 model ProductVariant {

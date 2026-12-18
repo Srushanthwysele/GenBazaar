@@ -8,12 +8,18 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { ProductQueryDto } from './dto/product-query.dto';
 
 const PRODUCT_INCLUDE = {
   category: { include: { parent: true } },
   business: { include: { seller: true } },
   images: { orderBy: { sortOrder: 'asc' } },
   inventory: true,
+  variants: {
+    include: {
+      inventory: true,
+    },
+  },
   reviews: {
     where: { status: ReviewStatus.VISIBLE },
     select: { rating: true },
@@ -38,7 +44,6 @@ const PUBLISHED_PRODUCT_FILTER = {
     },
   },
   category: { is: { active: true } },
-  inventory: { is: { quantity: { gt: 0 } } },
 } satisfies Prisma.ProductWhereInput;
 
 function availableQuantity(product: ProductWithDetails) {
@@ -70,6 +75,23 @@ function toPublicProduct(product: ProductWithDetails) {
     categoryId: product.category.slug,
     subcategory: product.category.parent?.name ?? product.category.name,
     image: product.images[0]?.url ?? null,
+    images: product.images.map((image) => ({
+      id: image.id,
+      url: image.url,
+      altText: image.altText,
+      sortOrder: image.sortOrder,
+    })),
+    variants: product.variants.map((variant) => ({
+      id: variant.id,
+      name: variant.name,
+      sku: variant.sku,
+      price: variant.price === null ? null : Number(variant.price),
+      stock: Math.max(
+        0,
+        (variant.inventory?.quantity ?? 0) -
+          (variant.inventory?.reserved ?? 0),
+      ),
+    })),
     stock: availableQuantity(product),
     inStock: availableQuantity(product) > 0,
     availability: availableQuantity(product) > 0 ? 'in_stock' : 'out_of_stock',
@@ -125,6 +147,128 @@ function recommendationScore(
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findAll(query: ProductQueryDto) {
+    const where: Prisma.ProductWhereInput = {
+      ...PUBLISHED_PRODUCT_FILTER,
+      ...(query.category
+        ? {
+            category: {
+              is: {
+                active: true,
+                OR: [
+                  { slug: query.category },
+                  { name: { equals: query.category, mode: 'insensitive' } },
+                ],
+              },
+            },
+          }
+        : {}),
+      ...(query.search
+        ? {
+            OR: [
+              {
+                name: {
+                  contains: query.search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                description: {
+                  contains: query.search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                business: {
+                  is: {
+                    name: {
+                      contains: query.search,
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(query.minPrice !== undefined || query.maxPrice !== undefined
+        ? {
+            price: {
+              ...(query.minPrice !== undefined
+                ? { gte: query.minPrice }
+                : {}),
+              ...(query.maxPrice !== undefined
+                ? { lte: query.maxPrice }
+                : {}),
+            },
+          }
+        : {}),
+    };
+
+    const products = await this.prisma.product.findMany({
+      where,
+      include: PRODUCT_INCLUDE,
+      orderBy:
+        query.sort === 'price-low'
+          ? { price: 'asc' }
+          : query.sort === 'price-high'
+            ? { price: 'desc' }
+            : { createdAt: 'desc' },
+    });
+
+    const mapped = products
+      .map(toPublicProduct)
+      .filter(
+        (product) =>
+          query.availability === 'all' ||
+          (query.availability === 'in_stock'
+            ? product.inStock
+            : !product.inStock),
+      );
+    const sorted =
+      query.sort === 'rating'
+        ? mapped.sort((a, b) => b.rating - a.rating)
+        : mapped;
+    const total = sorted.length;
+    const items = sorted.slice(
+      (query.page - 1) * query.limit,
+      query.page * query.limit,
+    );
+    return {
+      items,
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    };
+  }
+
+  async getCategories() {
+    return this.prisma.category.findMany({
+      where: { active: true },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        parentId: true,
+      },
+    });
+  }
+
+  async getFeatured() {
+    const products = await this.prisma.product.findMany({
+      where: PUBLISHED_PRODUCT_FILTER,
+      include: PRODUCT_INCLUDE,
+      take: 100,
+    });
+    return products
+      .map(toPublicProduct)
+      .filter((product) => product.inStock)
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, 12);
+  }
+
   async findOne(id: string) {
     const product = await this.prisma.product.findFirst({
       where: { id, ...PUBLISHED_PRODUCT_FILTER },
@@ -153,6 +297,7 @@ export class ProductsService {
     const candidates = await this.prisma.product.findMany({
       where: {
         ...PUBLISHED_PRODUCT_FILTER,
+        inventory: { is: { quantity: { gt: 0 } } },
         id: { not: current.id },
         images: { some: {} },
         AND: [

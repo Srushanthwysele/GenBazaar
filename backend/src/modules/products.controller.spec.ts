@@ -5,6 +5,9 @@ import { ProductsService } from './products.service';
 describe('ProductsController', () => {
   let controller: ProductsController;
   const productsService = {
+    findAll: jest.fn(),
+    getCategories: jest.fn(),
+    getFeatured: jest.fn(),
     findOne: jest.fn(),
     getRecommendations: jest.fn(),
   };
@@ -29,6 +32,19 @@ describe('ProductsController', () => {
 
     await expect(controller.findOne('product-id')).resolves.toBe(product);
     expect(productsService.findOne).toHaveBeenCalledWith('product-id');
+  });
+
+  it('returns catalogue listings from the service', async () => {
+    const response = { items: [], page: 1, limit: 24, total: 0, totalPages: 0 };
+    productsService.findAll.mockResolvedValue(response);
+    await expect(controller.findAll({ page: 1, limit: 24 } as never)).resolves.toBe(response);
+  });
+
+  it('returns database categories and featured products', async () => {
+    productsService.getCategories.mockResolvedValue([]);
+    productsService.getFeatured.mockResolvedValue([]);
+    await expect(controller.getCategories()).resolves.toEqual([]);
+    await expect(controller.getFeatured()).resolves.toEqual([]);
   });
 
   it('returns product recommendations from the service', async () => {

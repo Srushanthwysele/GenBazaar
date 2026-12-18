@@ -18,6 +18,8 @@ import type { AuthUser } from './auth/auth-user.interface';
 import { CurrentUser } from './auth/current-user.decorator';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { CustomerAddressDto } from './dto/customer-address.dto';
+import { DeactivateCustomerAccountDto } from './dto/deactivate-customer-account.dto';
+import { DeleteCustomerAccountDto } from './dto/delete-customer-account.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { CustomersService } from './customers.service';
@@ -52,6 +54,54 @@ export class CustomersController {
   ) {
     this.assertCustomer(user);
     return this.customersService.changePassword(user.id, input);
+  }
+
+  @Post('me/deactivate')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  deactivateAccount(
+    @CurrentUser() user: AuthUser,
+    @Body() input: DeactivateCustomerAccountDto,
+  ) {
+    this.assertCustomer(user);
+    return this.customersService.deactivateAccount(user.id, input);
+  }
+
+  @Delete('me/account')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  deleteAccount(
+    @CurrentUser() user: AuthUser,
+    @Body() input: DeleteCustomerAccountDto,
+  ) {
+    this.assertCustomer(user);
+    return this.customersService.deleteAccount(user.id, input);
+  }
+
+  @Get('me/wishlist')
+  getWishlist(@CurrentUser() user: AuthUser) {
+    this.assertCustomer(user);
+    return this.customersService.getWishlist(user.id);
+  }
+
+  @Post('me/wishlist/:productId')
+  @HttpCode(HttpStatus.CREATED)
+  addWishlistItem(
+    @CurrentUser() user: AuthUser,
+    @Param('productId', new ParseUUIDPipe()) productId: string,
+  ) {
+    this.assertCustomer(user);
+    return this.customersService.addWishlistItem(user.id, productId);
+  }
+
+  @Delete('me/wishlist/:productId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeWishlistItem(
+    @CurrentUser() user: AuthUser,
+    @Param('productId', new ParseUUIDPipe()) productId: string,
+  ): Promise<void> {
+    this.assertCustomer(user);
+    return this.customersService.removeWishlistItem(user.id, productId);
   }
 
   @Get('me/addresses')

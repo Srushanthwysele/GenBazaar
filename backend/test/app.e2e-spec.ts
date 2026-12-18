@@ -23,6 +23,20 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('requires authentication to deactivate a customer account', () => {
+    return request(app.getHttpServer())
+      .post('/customers/me/deactivate')
+      .send({ currentPassword: 'CurrentPassword123!' })
+      .expect(401);
+  });
+
+  it('requires authentication to delete a customer account', () => {
+    return request(app.getHttpServer())
+      .delete('/customers/me/account')
+      .send({ currentPassword: 'CurrentPassword123!', confirmation: 'DELETE' })
+      .expect(401);
+  });
+
   afterEach(async () => {
     await app.close();
   });
