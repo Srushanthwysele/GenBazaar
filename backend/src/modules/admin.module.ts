@@ -8,6 +8,7 @@ import {
   Patch,
   Body,
   UseGuards,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from './auth/current-user.decorator';
@@ -53,6 +54,15 @@ export class AdminController {
   sellers(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
     return this.adminService.listSellers();
+  }
+
+  @Get('sellers/:id/documents/:documentId')
+  sellerDocument(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) sellerId: string, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.getSellerDocument(sellerId, documentId).then(({ stream, name, mime }) => new StreamableFile(stream, {
+      type: mime,
+      disposition: `attachment; filename="${name.replace(/[\r\n"\\]/g, '_')}"`,
+    }));
   }
 
   @Patch('sellers/:id/status')

@@ -2,166 +2,82 @@ export const SELLER_AGREEMENT_VERSION = "demo-v1";
 export const FSSAI_DOCUMENT_ID = "fssai";
 export const GST_CONDITION_IDS = ["gst_registered", "gst_enrolment"];
 
-const fssaiDocument = {
-  id: FSSAI_DOCUMENT_ID,
-  label: "FSSAI registration/licence",
-  multiple: false,
+const fssaiDocument = { id: FSSAI_DOCUMENT_ID, label: "Applicable FSSAI registration or licence" };
+const gstDocuments = {
+  gst_registered: { id: "gst_registration", label: "GST registration certificate", hint: "GSTIN is entered in Seller & Business Details." },
+  gst_enrolment: { id: "gst_enrolment", label: "GST portal enrolment proof", hint: "Eligibility must be reviewed before sales are enabled." },
 };
-
-const commonConditional = [
-  {
-    id: "gst_registered",
-    group: "gst",
-    when: "I am GST-registered or voluntarily registered",
-    docs: [{ id: "gst_registration", label: "GST registration certificate/GSTIN proof" }],
-  },
-  {
-    id: "gst_enrolment",
-    group: "gst",
-    when: "I am an eligible unregistered goods seller using the conditional intra-State route",
-    hint: "Eligibility must be verified before sales are enabled; this route does not permit inter-State supplies.",
-    docs: [{ id: "gst_enrolment", label: "GST portal enrolment proof" }],
-  },
-  {
-    id: "food_seller",
-    when: "I sell food or food products",
-    docs: [fssaiDocument],
-  },
-  {
-    id: "manufacturing_licence",
-    when: "A manufacturing or premises licence applies to my activity",
-    docs: [{ id: "manufacturing_licence", label: "Manufacturing or premises licence", multiple: true }],
-  },
-  {
-    id: "import_export",
-    when: "I import or export products",
-    docs: [
-      { id: "importer_exporter_code", label: "Importer Exporter Code (IEC)" },
-      { id: "import_compliance", label: "Import compliance documents", multiple: true },
-    ],
-  },
-  {
-    id: "manufacturer_brand_authorisation",
-    when: "I manufacture or wholesale using a brand I do not own",
-    docs: [{ id: "brand_authorisation", label: "Brand authorisation or reseller appointment letter", multiple: true }],
-  },
+const medicalDocuments = [
+  { id: "retail_drug_licence", label: "Applicable Retail Drug Licence (Form 20/21, as applicable)" },
+  { id: "registered_pharmacist_certificate", label: "Registered Pharmacist Certificate" },
 ];
 
 export const SELLER_TYPES = {
   individual: {
     label: "Individual seller",
     required: [
-      { id: "pan", label: "Owner/proprietor PAN" },
-      {
-        id: "photo_id",
-        label: "One valid photo identity document",
-        hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default.",
-      },
-      { id: "address_proof", label: "Residential address proof" },
+      { id: "pan", label: "Owner/proprietor PAN card" },
+      { id: "photo_id", label: "Valid owner identity proof", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
+      { id: "address_proof", label: "Residential or business address proof" },
       { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
-    conditional: [
-      ...commonConditional,
-    ],
+    conditional: [],
   },
   shop_owner: {
     label: "Shop owner",
     required: [
-      { id: "pan", label: "PAN card (proprietor/authorised signatory)" },
-      {
-        id: "photo_id",
-        label: "One valid photo identity document (proprietor/authorised signatory)",
-        hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default.",
-      },
-      { id: "address_proof", label: "Business address proof" },
+      { id: "pan", label: "Owner/business PAN card" },
+      { id: "photo_id", label: "Valid owner identity proof", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
+      { id: "address_proof", label: "Business or shop address proof" },
       { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
     conditional: [
-      ...commonConditional,
-      {
-        id: "shop_permission",
-        when: "Shop & Establishment or trade/local permission applies to my shop/activity",
-        docs: [{ id: "shop_permission", label: "Shop and Establishment / Trade Licence" }],
-      },
-      {
-        id: "registrant_authorisation",
-        when: "I am registering on behalf of the proprietor/entity",
-        docs: [{ id: "letter_of_authority", label: "Authorisation letter (where registering on behalf of another person or business)" }],
-      },
+      { id: "shop_permission", when: "A Shop & Establishment or local trade permission applies to my business", docs: [{ id: "shop_permission", label: "Shop & Establishment / local trade permission" }] },
+      { id: "registrant_authorisation", when: "I am registering on behalf of the business owner or entity", docs: [{ id: "letter_of_authority", label: "Owner or entity authorisation letter" }] },
     ],
   },
   manufacturer_wholesaler: {
     label: "Manufacturer / wholesaler",
     required: [
-      { id: "pan", label: "Business/entity PAN (or PAN of proprietor/partners/directors, as applicable)" },
-      {
-        id: "photo_id",
-        label: "Authorised person's photo identity document",
-        hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default.",
-      },
-      { id: "address_proof", label: "Registered/principal business address proof" },
-      { id: "bank_proof", label: "Bank proof in the legal entity/business name" },
+      { id: "pan", label: "Business/entity PAN card" },
+      { id: "photo_id", label: "Valid identity proof for the authorised owner or representative", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
+      { id: "address_proof", label: "Business or registered address proof" },
+      { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
     conditional: [
-      ...commonConditional,
+      { id: "manufacturing_licence", when: "My business activity requires a manufacturing or premises licence", docs: [{ id: "manufacturing_licence", label: "Applicable manufacturing or premises licence" }] },
+      { id: "import_export", when: "I import or export the products I sell", docs: [{ id: "importer_exporter_code", label: "Importer Exporter Code (IEC)" }, { id: "import_compliance", label: "Applicable import compliance documents", multiple: true }] },
+      { id: "registrant_authorisation", when: "I am registering on behalf of the business owner or entity", docs: [{ id: "letter_of_authority", label: "Owner or entity authorisation letter" }] },
     ],
   },
 };
 
 export const PRODUCT_TYPES = {
-  food: {
-    label: "Food, snacks & grocery",
-    docs: [fssaiDocument],
-  },
+  food: { label: "Food, snacks & grocery", icon: "basket", docs: [fssaiDocument] },
   electronics: {
-    label: "Electronics & appliances",
-    docs: [
-      { id: "bis_certificate", label: "BIS registration/certificate (where required)", multiple: true },
-      { id: "brand_authorisation", label: "Brand authorisation or purchase invoices (if reselling)", multiple: true },
-    ],
+    label: "Electronics & appliances", icon: "monitor",
+    docs: [],
     conditional: [
-      {
-        id: "electronics_bis",
-        when: "My selected electronics require mandatory BIS certification",
-        docs: [{ id: "bis_certificate", label: "BIS certificate or test report", multiple: true }],
-      },
-      {
-        id: "electronics_brand_authorisation",
-        when: "Brand authorisation or purchase invoices apply to my electronics",
-        docs: [{ id: "brand_authorisation", label: "Authorisation letter or purchase invoices", multiple: true }],
-      },
+      { id: "electronics_bis", when: "My selected products require BIS certification", docs: [{ id: "bis_certificate", label: "Applicable BIS certificate or evidence", multiple: true }] },
+      { id: "electronics_brand_authorisation", when: "I resell products under a brand I do not own", docs: [{ id: "brand_authorisation", label: "Brand authorisation or supplier evidence", multiple: true }] },
     ],
   },
   beauty: {
-    label: "Beauty, cosmetics & personal care",
-    docs: [{ id: "cosmetics_approval", label: "Applicable cosmetics licence or approval", multiple: true }],
+    label: "Beauty, cosmetics & personal care", icon: "sparkles", docs: [],
     conditional: [
-      {
-        id: "beauty_cosmetics_approval",
-        when: "A cosmetics licence or approval is required for my selected products",
-        docs: [{ id: "cosmetics_approval", label: "Applicable cosmetics licence or approval", multiple: true }],
-      },
+      { id: "beauty_manufacturing", when: "I manufacture cosmetics", docs: [{ id: "cosmetics_manufacturing_licence", label: "Applicable cosmetics manufacturing licence", multiple: true }] },
+      { id: "beauty_import", when: "I import cosmetics", docs: [{ id: "cosmetics_import_registration", label: "Applicable cosmetics import registration", multiple: true }] },
     ],
   },
-  general: {
-    label: "Clothing, handmade, home, stationery, gifts & other",
-    docs: [],
-  },
-  healthcare: {
-    label: "Health & Wellness",
-    docs: [],
-  },
+  general: { label: "Clothing, handmade, home, stationery, gifts & other", icon: "layers", docs: [] },
+  healthcare: { label: "Health & Wellness", icon: "heart", docs: [] },
 };
 
 export const HEALTH_TYPES = {
-  monitoring: {
-    label: "Health Monitoring Devices",
-    docs: [{ id: "health_device_compliance", label: "Applicable health-device compliance evidence" }],
-    conditional: [],
-  },
+  monitoring: { label: "Health Monitoring Devices", docs: [], conditional: [] },
   first_aid: { label: "First Aid Essentials", docs: [], conditional: [] },
   hygiene: { label: "Personal Hygiene", docs: [], conditional: [] },
   fitness: { label: "Fitness & Wellness", docs: [], conditional: [] },
@@ -214,7 +130,7 @@ export function getLicenceExpiryStatus(dateValue, now = new Date()) {
   return daysRemaining <= 30 ? "expiring_soon" : "valid";
 }
 
-export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProductTypes = [], selectedHealthTypes = []) {
+export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProductTypes = [], selectedHealthTypes = [], options = {}) {
   const profile = SELLER_TYPES[normalizeSellerType(sellerType)];
   const selectedConditions = new Set(tickedConditionalIds);
   const selectedProducts = new Set(selectedProductTypes);
@@ -225,6 +141,8 @@ export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProd
   });
 
   addDocuments(profile?.required);
+  if (GST_CONDITION_IDS.includes(options.gstStatus)) addDocuments([gstDocuments[options.gstStatus]]);
+  if (selectedProducts.has("healthcare") && options.healthBusinessType === "medical_shop") addDocuments(medicalDocuments);
   (profile?.conditional || [])
     .filter((condition) => selectedConditions.has(condition.id))
     .forEach((condition) => addDocuments(condition.docs));
@@ -236,24 +154,14 @@ export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProd
         .filter((condition) => selectedConditions.has(condition.id))
         .forEach((condition) => addDocuments(condition.docs));
     });
-  if (selectedProducts.has("healthcare")) {
-    Object.entries(HEALTH_TYPES)
-      .filter(([id]) => selectedHealth.has(id))
-      .forEach(([, healthType]) => {
-        addDocuments(healthType.docs);
-        (healthType.conditional || [])
-          .filter((condition) => selectedConditions.has(condition.id))
-          .forEach((condition) => addDocuments(condition.docs));
-      });
-  }
   return [...documents.values()];
 }
 
-export function sellerDocumentRequirements(sellerType, tickedConditionalIds = [], selectedProductTypes = [], selectedHealthTypes = []) {
+export function sellerDocumentRequirements(sellerType, tickedConditionalIds = [], selectedProductTypes = [], selectedHealthTypes = [], options = {}) {
   const profile = SELLER_TYPES[normalizeSellerType(sellerType)];
   if (!profile) return [];
 
-  const documents = new Map(requiredDocs(sellerType, tickedConditionalIds, selectedProductTypes, selectedHealthTypes).map((document) => [document.id, { ...document, required: true }]));
+  const documents = new Map(requiredDocs(sellerType, tickedConditionalIds, selectedProductTypes, selectedHealthTypes, options).map((document) => [document.id, { ...document, required: true }]));
 
   profile.optional.forEach((document) => {
     if (!documents.has(document.id)) documents.set(document.id, { ...document, required: false });

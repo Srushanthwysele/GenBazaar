@@ -66,6 +66,40 @@ export class RegisterDto {
   selectedProductTypes?: string[];
 
   @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsArray()
+  @IsString({ each: true })
+  selectedHealthTypes?: string[];
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsArray()
+  @IsString({ each: true })
+  conditionalIds?: string[];
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsIn(['gst_registered', 'gst_enrolment'])
+  gstStatus?: string;
+
+  @IsOptional()
+  @Matches(/^\d{2}[A-Z0-9]{13}$/)
+  gstNumber?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  gstEligibilityConfirmed?: boolean;
+
+  @IsOptional()
+  @IsIn(['medical_shop', 'general_store'])
+  healthBusinessType?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  healthLegalDeclaration?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  restrictedDrugDeclaration?: boolean;
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
   @IsBoolean()
   sellerChecklistAcknowledged?: boolean;
 

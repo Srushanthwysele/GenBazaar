@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserStatus, VerificationStatus } from '@prisma/client';
+import { createReadStream } from 'node:fs';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
   UpdateAdminCustomerStatusDto,
@@ -194,6 +195,7 @@ export class AdminService {
             name: true,
             description: true,
             createdAt: true,
+            documents: { select: { id: true, name: true, type: true, status: true, reason: true, createdAt: true } },
             _count: { select: { products: true } },
           },
           orderBy: { createdAt: 'asc' },
@@ -272,10 +274,23 @@ export class AdminService {
         businessAddress: '',
         description: business?.description ?? '',
         selectedProductTypes: seller.selectedProductTypes,
-        selectedHealthTypes: [],
-        conditionalIds: [],
-        gstEligibilityStatus: 'not_required',
-        documents: [],
+        selectedHealthTypes: seller.selectedHealthTypes,
+        conditionalIds: seller.conditionalIds,
+        gstStatus: seller.gstStatus,
+        gstNumber: seller.gstNumber,
+        gstEligibilityConfirmed: seller.gstEligibilityConfirmed,
+        healthBusinessType: seller.healthBusinessType,
+        documents: business?.documents?.map((document) => ({
+          id: document.id,
+          documentName: document.name,
+          label: document.name,
+          type: document.type,
+          status: document.status.toLowerCase(),
+          adminRemarks: document.reason ?? '',
+          uploadedAt: document.createdAt.toISOString(),
+          required: true,
+          files: [{ name: document.name }],
+        })) ?? [],
         status,
         statusReason: currentStatusReason
           ? {
@@ -307,6 +322,16 @@ export class AdminService {
     });
   }
 
+  async getSellerDocument(sellerId: string, documentId: string) {
+    const document = await this.prisma.businessDocument.findFirst({
+      where: { id: documentId, business: { seller: { userId: sellerId } } },
+      select: { fileUrl: true, name: true, type: true },
+    });
+    if (!document) throw new NotFoundException('Seller verification document was not found.');
+    const mime = document.fileUrl.endsWith('.pdf') ? 'application/pdf' : document.fileUrl.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return { stream: createReadStream(document.fileUrl), name: document.name, mime };
+  }
+
   async updateSellerStatus(
     sellerId: string,
     input: UpdateAdminSellerStatusDto,
@@ -322,9 +347,43 @@ export class AdminService {
           userId: sellerId,
           user: { roles: { some: { role: { name: 'SELLER' } } } },
         },
-        select: { userId: true },
+        select: {
+          userId: true,
+          sellerType: true,
+          selectedProductTypes: true,
+          conditionalIds: true,
+          gstStatus: true,
+          healthBusinessType: true,
+          businesses: { select: { id: true, documents: { select: { type: true } } } },
+        },
       });
       if (!seller) throw new NotFoundException('Seller account not found.');
+
+      if (input.action === 'approve') {
+        const requiredTypes = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof']);
+        requiredTypes.add(seller.gstStatus === 'gst_registered' ? 'gst_registration' : 'gst_enrolment');
+        if (seller.selectedProductTypes.includes('food')) requiredTypes.add('fssai');
+        if (seller.conditionalIds.includes('electronics_bis')) requiredTypes.add('bis_certificate');
+        if (seller.conditionalIds.includes('electronics_brand_authorisation')) requiredTypes.add('brand_authorisation');
+        if (seller.conditionalIds.includes('beauty_manufacturing')) requiredTypes.add('cosmetics_manufacturing_licence');
+        if (seller.conditionalIds.includes('beauty_import')) requiredTypes.add('cosmetics_import_registration');
+        const sellerConditions: Record<string, string> = {
+          shop_permission: 'shop_permission',
+          registrant_authorisation: 'letter_of_authority',
+          manufacturing_licence: 'manufacturing_licence',
+          import_export: 'importer_exporter_code',
+        };
+        for (const [conditionId, documentType] of Object.entries(sellerConditions)) {
+          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
+        }
+        if (seller.selectedProductTypes.includes('healthcare') && seller.healthBusinessType === 'medical_shop') {
+          requiredTypes.add('retail_drug_licence');
+          requiredTypes.add('registered_pharmacist_certificate');
+        }
+        const providedTypes = new Set(seller.businesses.flatMap((business) => business.documents.map((document) => document.type)));
+        const missing = [...requiredTypes].filter((documentType) => !providedTypes.has(documentType));
+        if (missing.length) throw new BadRequestException(`Cannot approve this seller until required verification documents are received: ${missing.join(', ')}.`);
+      }
 
       if (input.action === 'suspend' || input.action === 'reactivate') {
         await tx.user.update({
@@ -352,6 +411,17 @@ export class AdminService {
                 : VerificationStatus.REJECTED,
             statusReason:
               input.action === 'reject' ? (input.reason?.trim() ?? '') : null,
+          },
+        });
+        await tx.business.updateMany({
+          where: { seller: { userId: seller.userId } },
+          data: { status: input.action === 'approve' ? 'ACTIVE' : 'INACTIVE' },
+        });
+        await tx.businessDocument.updateMany({
+          where: { business: { seller: { userId: seller.userId } } },
+          data: {
+            status: input.action === 'approve' ? VerificationStatus.APPROVED : VerificationStatus.REJECTED,
+            reason: input.action === 'reject' ? (input.reason?.trim() ?? null) : null,
           },
         });
       }
