@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -6,9 +7,11 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import * as argon2 from 'argon2';
 import type { AuthUser, CustomerAddress } from './auth/auth-user.interface';
 import { CustomerAddressDto } from './dto/customer-address.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
+import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()
@@ -88,6 +91,75 @@ export class CustomersService {
       }
       throw error;
     }
+  }
+
+  async changePassword(
+    userId: string,
+    input: ChangeCustomerPasswordDto,
+  ): Promise<{ message: string }> {
+    if (input.newPassword !== input.confirmPassword) {
+      throw new UnprocessableEntityException(
+        'New password and confirmation do not match.',
+      );
+    }
+
+    const strongPassword =
+      input.newPassword.length >= 8
+      && input.newPassword.length <= 128
+      && /[a-z]/.test(input.newPassword)
+      && /[A-Z]/.test(input.newPassword)
+      && /\d/.test(input.newPassword)
+      && /[^A-Za-z0-9]/.test(input.newPassword);
+    if (!strongPassword) {
+      throw new BadRequestException('Please choose a stronger password.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user || !user.roles.some(({ role }) => role.name === 'CUSTOMER')) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    if (user.status !== 'ACTIVE') {
+      throw new ForbiddenException('This account is not active.');
+    }
+
+    const passwordMatches = await argon2.verify(
+      user.passwordHash,
+      input.currentPassword,
+    );
+    if (!passwordMatches) {
+      throw new UnprocessableEntityException(
+        'The current password you entered is incorrect.',
+      );
+    }
+
+    if (await argon2.verify(user.passwordHash, input.newPassword)) {
+      throw new BadRequestException(
+        'The new password must be different from the current password.',
+      );
+    }
+
+    const passwordHash = await argon2.hash(input.newPassword, {
+      type: argon2.argon2id,
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+      });
+      await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    return { message: 'Your password has been changed successfully.' };
   }
 
   async listAddresses(userId: string): Promise<CustomerAddress[]> {

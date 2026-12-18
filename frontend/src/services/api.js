@@ -116,6 +116,10 @@ export function hasApiSession() {
   );
 }
 
+export function isBackendSession() {
+  return readStoredSession()?.mode === "api";
+}
+
 export function updateApiSessionUser(user) {
   const session = readStoredSession();
   if (session?.mode !== "api") return;

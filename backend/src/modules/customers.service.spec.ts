@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service';
 import { CustomersService } from './customers.service';
 
@@ -14,6 +16,7 @@ describe('CustomersService', () => {
     phone: '+919876543210',
     emailVerified: true,
     status: 'ACTIVE',
+    passwordHash: '',
     roles: [{ role: { name: 'CUSTOMER' } }],
     addresses: [
       {
@@ -42,6 +45,9 @@ describe('CustomersService', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    refreshToken: {
+      updateMany: jest.fn(),
+    },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(
@@ -49,9 +55,12 @@ describe('CustomersService', () => {
   );
   let service: CustomersService;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    customer.passwordHash = await argon2.hash('OldPassword123!');
     prisma.user.findUnique.mockResolvedValue(customer);
+    prisma.user.update.mockResolvedValue(customer);
+    prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });
     service = new CustomersService(prisma as unknown as PrismaService);
   });
 
@@ -152,5 +161,99 @@ describe('CustomersService', () => {
         landmark: 'Park',
       }),
     });
+  });
+
+  it('changes a customer password and revokes refresh sessions', async () => {
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword456!',
+        confirmPassword: 'NewPassword456!',
+      }),
+    ).resolves.toEqual({
+      message: 'Your password has been changed successfully.',
+    });
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: customer.id },
+      data: { passwordHash: expect.any(String) },
+    });
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: customer.id, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+
+    const updateHash = prisma.user.update.mock.calls[0][0].data.passwordHash;
+    await expect(
+      argon2.verify(updateHash, 'NewPassword456!'),
+    ).resolves.toBe(true);
+  });
+
+  it('rejects an incorrect current password', async () => {
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'WrongPassword123!',
+        newPassword: 'NewPassword456!',
+        confirmPassword: 'NewPassword456!',
+      }),
+    ).rejects.toThrow('The current password you entered is incorrect.');
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects weak new passwords', async () => {
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'weak',
+        confirmPassword: 'weak',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects password confirmation mismatch', async () => {
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword456!',
+        confirmPassword: 'DifferentPassword456!',
+      }),
+    ).rejects.toThrow('New password and confirmation do not match.');
+  });
+
+  it('rejects reuse of the current password', async () => {
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'OldPassword123!',
+        confirmPassword: 'OldPassword123!',
+      }),
+    ).rejects.toThrow(
+      'The new password must be different from the current password.',
+    );
+  });
+
+  it('rejects non-customer users', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      ...customer,
+      roles: [{ role: { name: 'SELLER' } }],
+    });
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword456!',
+        confirmPassword: 'NewPassword456!',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('does not report password success when the database update fails', async () => {
+    prisma.$transaction.mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(
+      service.changePassword(customer.id, {
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword456!',
+        confirmPassword: 'NewPassword456!',
+      }),
+    ).rejects.toThrow('database unavailable');
   });
 });

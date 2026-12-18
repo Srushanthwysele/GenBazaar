@@ -1,0 +1,238 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { UserStatus, VerificationStatus } from '@prisma/client';
+import type { AuthUser } from './auth/auth-user.interface';
+import { AdminController } from './admin.module';
+import { AdminService } from './admin.service';
+import { PrismaService } from '../database/prisma.service';
+
+describe('AdminService', () => {
+  const actor: AuthUser = {
+    id: '00000000-0000-4000-8000-000000000010',
+    name: 'Verification Admin',
+    email: 'admin@example.test',
+    role: 'admin',
+    adminRole: 'verification_admin',
+    status: 'active',
+  };
+  const transaction = {
+    user: {
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
+    sellerProfile: {
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
+    refreshToken: {
+      updateMany: jest.fn(),
+    },
+    auditLog: {
+      create: jest.fn(),
+    },
+  };
+  const prismaMock = {
+    user: { findMany: jest.fn() },
+    sellerProfile: { findMany: jest.fn() },
+    auditLog: { findMany: jest.fn() },
+    $transaction: jest.fn(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    ),
+  };
+  let service: AdminService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prismaMock.$transaction.mockImplementation(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    );
+    service = new AdminService(prismaMock as unknown as PrismaService);
+  });
+
+  it('lists live customer accounts without returning sensitive fields', async () => {
+    prismaMock.user.findMany.mockResolvedValue([
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'Customer One',
+        email: 'customer@example.test',
+        phone: '+919876543210',
+        status: UserStatus.ACTIVE,
+        createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        customerProfile: { _count: { orders: 2 } },
+      },
+    ]);
+    prismaMock.auditLog.findMany.mockResolvedValue([]);
+
+    await expect(service.listCustomers()).resolves.toMatchObject([
+      {
+        name: 'Customer One',
+        email: 'customer@example.test',
+        mobile: '+919876543210',
+        status: 'active',
+        orders: 2,
+      },
+    ]);
+    expect(prismaMock.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.not.objectContaining({ passwordHash: true }),
+      }),
+    );
+  });
+
+  it('revokes customer refresh tokens and audits suspension', async () => {
+    transaction.user.findFirst.mockResolvedValue({
+      id: '00000000-0000-4000-8000-000000000001',
+    });
+
+    await service.updateCustomerStatus(
+      '00000000-0000-4000-8000-000000000001',
+      { status: 'suspended', reason: 'Fake orders' },
+      actor,
+    );
+
+    expect(transaction.user.update).toHaveBeenCalledWith({
+      where: { id: '00000000-0000-4000-8000-000000000001' },
+      data: { status: UserStatus.SUSPENDED },
+    });
+    expect(transaction.refreshToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: '00000000-0000-4000-8000-000000000001',
+          revokedAt: null,
+        },
+      }),
+    );
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'Customer suspended',
+          actorId: actor.id,
+        }),
+      }),
+    );
+  });
+
+  it('requires notes for an Other customer suspension reason', async () => {
+    await expect(
+      service.updateCustomerStatus(
+        '00000000-0000-4000-8000-000000000001',
+        { status: 'suspended', reason: 'Other' },
+        actor,
+      ),
+    ).rejects.toThrow('Add notes when the reason is Other.');
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when the customer id is not a customer account', async () => {
+    transaction.user.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.updateCustomerStatus(
+        '00000000-0000-4000-8000-000000000001',
+        { status: 'active' },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lists persisted seller profile data from Prisma', async () => {
+    prismaMock.sellerProfile.findMany.mockResolvedValue([
+      {
+        userId: '00000000-0000-4000-8000-000000000002',
+        sellerType: 'individual',
+        selectedProductTypes: ['general'],
+        verificationStatus: VerificationStatus.PENDING,
+        statusReason: null,
+        createdAt: new Date('2026-12-02T00:00:00.000Z'),
+        updatedAt: new Date('2026-12-02T00:00:00.000Z'),
+        user: {
+          id: '00000000-0000-4000-8000-000000000002',
+          name: 'Seller One',
+          email: 'seller@example.test',
+          phone: '+919876543211',
+          status: UserStatus.ACTIVE,
+          createdAt: new Date('2026-12-02T00:00:00.000Z'),
+        },
+        businesses: [
+          {
+            id: '00000000-0000-4000-8000-000000000003',
+            name: 'Sample Store',
+            description: null,
+            createdAt: new Date('2026-12-02T00:00:00.000Z'),
+            _count: { products: 0 },
+          },
+        ],
+        sellerOrders: [],
+      },
+    ]);
+    prismaMock.auditLog.findMany.mockResolvedValue([]);
+
+    await expect(service.listSellers()).resolves.toMatchObject([
+      {
+        id: '00000000-0000-4000-8000-000000000002',
+        name: 'Seller One',
+        businessName: 'Sample Store',
+        status: 'pending',
+        selectedProductTypes: ['general'],
+        documents: [],
+      },
+    ]);
+  });
+
+  it('persists seller approval and an audit record', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+    });
+
+    await service.updateSellerStatus(
+      '00000000-0000-4000-8000-000000000002',
+      { action: 'approve' },
+      actor,
+    );
+
+    expect(transaction.sellerProfile.update).toHaveBeenCalledWith({
+      where: { userId: '00000000-0000-4000-8000-000000000002' },
+      data: {
+        verificationStatus: VerificationStatus.APPROVED,
+        statusReason: null,
+      },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'Seller approved' }),
+      }),
+    );
+  });
+
+  it('revokes seller refresh tokens when suspending the account', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+    });
+
+    await service.updateSellerStatus(
+      '00000000-0000-4000-8000-000000000002',
+      { action: 'suspend', reason: 'Fraud' },
+      actor,
+    );
+
+    expect(transaction.user.update).toHaveBeenCalledWith({
+      where: { id: '00000000-0000-4000-8000-000000000002' },
+      data: { status: UserStatus.SUSPENDED },
+    });
+    expect(transaction.refreshToken.updateMany).toHaveBeenCalled();
+  });
+
+  it('requires an authenticated admin role for customer management routes', () => {
+    const controller = new AdminController({} as AdminService);
+    const customer: AuthUser = {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Customer One',
+      email: 'customer@example.test',
+      role: 'customer',
+      status: 'active',
+    };
+
+    expect(() => controller.customers(customer)).toThrow(ForbiddenException);
+  });
+});
