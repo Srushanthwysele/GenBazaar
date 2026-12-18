@@ -28,12 +28,14 @@ import { NotificationsModule } from './modules/notifications.module';
 import { AdminModule } from './modules/admin.module';
 import { HealthModule } from './health/health.module';
 import { VirtualTryOnModule } from './modules/virtual-try-on.module';
+import { validateEnvironment } from './environment';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
+      validate: validateEnvironment,
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,

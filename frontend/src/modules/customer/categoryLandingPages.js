@@ -23,7 +23,7 @@ function section(id, title, eyebrow, groupId, subcategoryId, items, description 
   return { id, title, eyebrow, groupId, subcategoryId, items, description };
 }
 
-function hero(folder, { eyebrow, title, subtitle, description }, sources, actionHref) {
+function hero(folder, { eyebrow, title, subtitle, description }, sources, actionHref, heroPaths) {
   const classes = ["is-primary", "is-secondary", "is-tertiary"];
   return {
     eyebrow,
@@ -33,7 +33,7 @@ function hero(folder, { eyebrow, title, subtitle, description }, sources, action
     actionLabel: "Explore Collection",
     actionHref,
     images: sources.map((source, index) => ({
-      src: `/images/categories/${folder}/${index === 0 ? "hero-banner" : `hero-${index + 1}`}.webp`,
+      src: heroPaths?.[index] || `/images/categories/${folder}/${index === 0 ? "hero-banner" : `hero-${index + 1}`}.webp`,
       sourceImage: `/images/products/${source.path}`,
       alt: source.alt,
       className: classes[index],
@@ -54,6 +54,7 @@ function landingPage({
   sections,
   collectionHeading = "Popular Products",
   viewAllLabel,
+  heroPaths,
 }) {
   const viewAllHref = buildCategoryBrowseUrl(browseGroupIds);
   return {
@@ -64,7 +65,7 @@ function landingPage({
     groupId,
     browseGroupIds,
     productGroupIds,
-    hero: hero(folder, heroContent, heroSources, viewAllHref),
+    hero: hero(folder, heroContent, heroSources, viewAllHref, heroPaths),
     sections,
     collectionHeading,
     viewAllHref,
@@ -548,6 +549,11 @@ export const CATEGORY_LANDING_PAGES = [
       { path: "footwear/boys-sports-shoes.webp", alt: "Sports shoes" },
       { path: "footwear/cricket-shoes.webp", alt: "Cricket shoes" },
       { path: "footwear/football-boots.webp", alt: "Football boots" },
+    ],
+    heroPaths: [
+      "/images/products/footwear/boys-sports-shoes.webp",
+      "/images/products/footwear/mens-casual-sneakers.webp",
+      "/images/products/footwear/mens-formal-shoes.webp",
     ],
     sections: [],
     viewAllLabel: "Explore All Footwear",
