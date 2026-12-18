@@ -45,3 +45,11 @@ export function deleteCustomerAddress(addressId) {
     authenticated: true,
   });
 }
+
+export function changeCustomerPassword(passwords) {
+  return apiRequest("/customers/me/password", {
+    method: "PATCH",
+    body: passwords,
+    authenticated: true,
+  });
+}

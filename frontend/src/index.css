@@ -1139,6 +1139,9 @@ button { cursor: pointer; }
 .account-security-actions > div { display: grid; align-content: start; gap: 8px; padding: 15px; border: 1px solid #e5e7eb; border-radius: 9px; background: #fff; }
 .account-security-actions h3 { margin: 0; font-size: 13px; }
 .account-security-actions p { margin: 0; color: #6b7280; font-size: 11px; line-height: 1.5; }
+.account-password-form { display: grid; gap: 12px; margin: 14px 0; padding: 15px; border: 1px solid #e5e7eb; border-radius: 9px; background: #fff; }
+.account-password-form .auth-password-field { max-width: 480px; }
+.account-password-form .button { justify-self: start; }
 .account-recently-viewed .account-reorder-grid { margin-top: 14px; }
 .account-page .workspace-main > header .eyebrow { display: none; }
 @media (max-width: 820px) {

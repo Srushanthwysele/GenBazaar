@@ -37,12 +37,25 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const requestUrl = `${API_BASE_URL}${path}`;
+  const requestBody =
+    body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(requestUrl, {
+      method,
+      headers,
+      body: requestBody,
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        `Cannot reach the GenBazaar API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
+      );
+    }
+    throw error;
+  }
   if (response.status === 204) return null;
 
   const contentType = response.headers.get("content-type") || "";
@@ -101,6 +114,10 @@ export function hasApiSession() {
     readStoredSession()?.mode === "api"
     && sessionStorage.getItem(REFRESH_TOKEN_KEY),
   );
+}
+
+export function isBackendSession() {
+  return readStoredSession()?.mode === "api";
 }
 
 export function updateApiSessionUser(user) {

@@ -7,8 +7,9 @@ import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundar
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, getLicenceExpiryStatus } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
-import { deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
+import { changeCustomerPassword, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
 import { hasApiSession } from "./services/api";
+import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
 import { repairMojibakeData } from "./utils/textEncoding";
@@ -3729,7 +3730,7 @@ function AuthPage({ mode, onAuthenticated }) {
       agreementAcceptance: payload.agreementAcceptance,
       emailVerified: payload.emailVerified,
     });
-    const updatedAccount = updateDemoSellerVerificationStatus(account.id, submission.status);
+    const updatedAccount = { ...account, verificationStatus: submission.status };
     let draftWarning = "";
     try {
       sellerService.clearDraft();
@@ -4257,10 +4258,84 @@ function AccountPaymentsSection({ type = "overview" }) {
 }
 
 function AccountSecuritySection({ user }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  async function submitPasswordChange(event) {
+    event.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    const validationError = validatePasswordChange({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    if (validationError) {
+      setPasswordError(validationError);
+      return;
+    }
+
+    setPasswordSubmitting(true);
+    try {
+      const result = await changeCustomerPassword({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      setPasswordSuccess(result.message || "Your password has been changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (error) {
+      if (
+        error instanceof TypeError
+        || error?.status === 0
+        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+      ) {
+        setPasswordError("Unable to connect to the server. Please try again.");
+      } else if (error?.status === 401) {
+        setPasswordError("Your session has expired. Please sign in again.");
+      } else {
+        setPasswordError(error instanceof Error ? error.message : "Unable to change your password.");
+      }
+    } finally {
+      setPasswordSubmitting(false);
+    }
+  }
+
   return (
     <section className="account-section account-security">
       <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt’s current authentication service.</p></div></div>
       <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow. Password changes and sensitive account actions require a verified recovery process.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
+      {hasApiSession() ? (
+        <form className="account-password-form" onSubmit={submitPasswordChange}>
+          <div className="auth-password-field">
+            <label htmlFor="customer-current-password">Current password</label>
+            <div className="auth-password-input"><input id="customer-current-password" type={showCurrentPassword ? "text" : "password"} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /><PasswordVisibilityToggle visible={showCurrentPassword} onToggle={() => setShowCurrentPassword((visible) => !visible)} /></div>
+          </div>
+          <div className="auth-password-field">
+            <label htmlFor="customer-new-password">New password</label>
+            <div className="auth-password-input"><input id="customer-new-password" type={showNewPassword ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /><PasswordVisibilityToggle visible={showNewPassword} onToggle={() => setShowNewPassword((visible) => !visible)} /></div>
+          </div>
+          <div className="auth-password-field">
+            <label htmlFor="customer-confirm-password">Confirm new password</label>
+            <div className="auth-password-input"><input id="customer-confirm-password" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><PasswordVisibilityToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+          </div>
+          {passwordError && <p className="auth-feedback" role="alert">{passwordError}</p>}
+          {passwordSuccess && <p className="auth-otp-success" role="status">{passwordSuccess}</p>}
+          <Button type="submit" disabled={passwordSubmitting}>{passwordSubmitting ? "Changing password…" : "Change password"}</Button>
+        </form>
+      ) : (
+        <p className="auth-feedback" role="alert">Sign in with a backend customer account to change your password.</p>
+      )}
       <Link className="button secondary" to={SUPPORT_ROUTE} state={createSupportState({ section: "contact", category: SUPPORT_CATEGORIES.account, subject: "Account assistance" })}>Account assistance</Link>
       <div className="account-security-status"><span>Email</span><strong>{user.emailVerified ? "Verified" : "Verification status unavailable"}</strong><span>Mobile number</span><strong>Phone verification is not supported by the current customer API.</strong></div>
       <div className="account-security-actions"><div><h3>Deactivate Account</h3><p>Account deactivation is unavailable until an authenticated customer lifecycle endpoint is added.</p><button type="button" className="button secondary" disabled>Deactivate Account</button></div><div><h3>Delete Account</h3><p>Permanent deletion requires re-authentication and a backend account deletion workflow.</p><button type="button" className="button secondary" disabled>Delete Account</button></div></div>

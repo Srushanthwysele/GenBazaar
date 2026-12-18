@@ -4,10 +4,11 @@ import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Sel
 import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
+import { listAdminCustomers, listAdminSellers, updateAdminCustomerStatus, updateAdminSellerStatus } from "./adminApi";
 import { registerDemoUser, signInDevelopmentSuperAdmin } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
 import { supportTicketService } from "../../services/supportTicketService";
-import { apiRequest, saveApiSession } from "../../services/api";
+import { apiRequest, isBackendSession, saveApiSession } from "../../services/api";
 import VirtualTryOnAnalytics from "./VirtualTryOnAnalytics";
 import { HEALTH_TYPES, PRODUCT_TYPES, SELLER_TYPES, normalizeSellerType } from "../seller/verificationConfig";
 
@@ -179,13 +180,51 @@ function ReasonActionModal({ open, onClose, title, actionLabel, idPrefix, reason
 function Dashboard({ actor, refresh }) {
   const [dashboard, setDashboard] = useState(null);
   useEffect(() => {
-    try { setDashboard(adminService.getDashboard(actor)); }
-    catch (error) { setDashboard({ error: error.message }); }
+    let active = true;
+    if (!isBackendSession()) {
+      try { setDashboard(adminService.getDashboard(actor)); }
+      catch (error) { setDashboard({ error: error.message }); }
+      return () => { active = false; };
+    }
+
+    const canViewCustomers = ["super_admin", "operations_admin"].includes(actor.adminRole);
+    const customerRequest = canViewCustomers ? listAdminCustomers() : Promise.resolve(null);
+    Promise.all([customerRequest, listAdminSellers()])
+      .then(([customers, sellers]) => {
+        if (!active) return;
+        const sampleDashboard = adminService.getDashboard(actor);
+        const pendingSellers = sellers.filter((seller) => ["pending", "changes_requested"].includes(seller.status));
+        const stats = sampleDashboard.stats.map(([label, value]) => {
+          if (label === "Total Customers") return [label, customers?.length ?? "—"];
+          if (label === "Total Sellers") return [label, sellers.length];
+          if (label === "Approved Sellers") return [label, sellers.filter((seller) => seller.status === "approved").length];
+          if (label === "Pending Seller Verifications") return [label, pendingSellers.length];
+          return [label, value];
+        });
+        setDashboard({
+          ...sampleDashboard,
+          stats,
+          recentSellers: sellers.slice(0, 3),
+          pendingSellers: pendingSellers.slice(0, 3).map((seller) => ({
+            id: seller.id,
+            businessName: seller.businessName || seller.name,
+            status: seller.status,
+            joinedAt: seller.submittedAt,
+          })),
+        });
+      })
+      .catch((error) => {
+        if (active) setDashboard({ error: error instanceof Error ? error.message : "Could not load Admin data." });
+      });
+    return () => { active = false; };
   }, [actor, refresh]);
   if (!dashboard) return <p role="status">Loading dashboard…</p>;
   if (dashboard.error) return <p className="admin-error" role="alert">{dashboard.error}</p>;
   return <>
-    <div className="stat-grid">{dashboard.stats.map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>Mock sample data</small></article>)}</div>
+    <div className="stat-grid">{dashboard.stats.map(([label, value]) => {
+      const liveDirectoryStat = isBackendSession() && ["Total Customers", "Total Sellers", "Approved Sellers", "Pending Seller Verifications"].includes(label);
+      return <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>{liveDirectoryStat ? "Live backend data" : "Mock sample data"}</small></article>;
+    })}</div>
     <div className="workspace-grid">
       <section className="panel"><div className="panel-head"><h2>Recent orders</h2><Link to="/admin/orders">View all</Link></div>
         <Table columns={[{ label: "Order", key: "id" }, { label: "Customer", key: "customer" }, { label: "Status", render: (row) => <Status value={row.status} /> }, { label: "Total", render: (row) => `₹${row.total.toLocaleString("en-IN")}` }]} rows={dashboard.recentOrders} />
@@ -199,8 +238,47 @@ function Dashboard({ actor, refresh }) {
   </>;
 }
 
-function CustomerManagement({ actor, run }) {
-  const customers = adminService.getCustomers(actor);
+function useAdminDirectory(loadRecords, live, revision) {
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!live) {
+      setRecords([]);
+      setLoading(false);
+      setError("");
+      return undefined;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError("");
+    loadRecords()
+      .then((result) => {
+        if (active) setRecords(result);
+      })
+      .catch((loadError) => {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : "Could not load Admin records.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [live, loadRecords, revision]);
+
+  return { records, loading, error };
+}
+
+function CustomerManagement({ actor, run, revision }) {
+  const live = isBackendSession();
+  const { records, loading, error } = useAdminDirectory(listAdminCustomers, live, revision);
+  const customers = live ? records : adminService.getCustomers(actor);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [suspendCustomer, setSuspendCustomer] = useState(null);
@@ -224,7 +302,9 @@ function CustomerManagement({ actor, run }) {
     event.preventDefault();
     if (!suspendCustomer || !suspensionReason) return;
     run(
-      () => adminService.updateCustomerStatus(suspendCustomer.id, "suspended", actor, { reason: suspensionReason, notes: suspensionNotes }),
+      () => live
+        ? updateAdminCustomerStatus(suspendCustomer.id, "suspended", { reason: suspensionReason, notes: suspensionNotes })
+        : adminService.updateCustomerStatus(suspendCustomer.id, "suspended", actor, { reason: suspensionReason, notes: suspensionNotes }),
       closeSuspension,
     );
   }
@@ -232,12 +312,16 @@ function CustomerManagement({ actor, run }) {
   function confirmReactivation() {
     if (!reactivateCustomer) return;
     run(
-      () => adminService.updateCustomerStatus(reactivateCustomer.id, "active", actor),
+      () => live
+        ? updateAdminCustomerStatus(reactivateCustomer.id, "active")
+        : adminService.updateCustomerStatus(reactivateCustomer.id, "active", actor),
       () => setReactivateCustomer(null),
     );
   }
 
-  return <section className="panel"><div className="panel-head"><h2>Customers</h2><span>Sample customer records</span></div>
+  return <section className="panel"><div className="panel-head"><h2>Customers</h2><span>{live ? "Live backend accounts" : "Sample customer records"}</span></div>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {live && loading && <p role="status">Loading customer accounts…</p>}
     <div className="customer-management-controls">
       <input type="search" aria-label="Search customers" placeholder="Search by mobile number, name or email" value={search} onChange={(event) => setSearch(event.target.value)} />
       <select aria-label="Filter customers by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -245,15 +329,15 @@ function CustomerManagement({ actor, run }) {
       </select>
       <span role="status">{matchingCustomers.length} matching {matchingCustomers.length === 1 ? "customer" : "customers"}</span>
     </div>
-    <Table columns={[
+    {!loading && !error && <Table columns={[
       { label: "Customer", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.email}</small></> },
       { label: "Mobile", key: "mobile" }, { label: "Registered", key: "registeredAt" }, { label: "Orders", key: "orders" },
       { label: "Status", render: (row) => <div className="customer-status-stack"><Status value={row.status} />{row.status === "suspended" && row.suspension && <button type="button" className="customer-suspension-reason" onClick={() => setCustomerDetails(row)} aria-label={`View suspension details for ${row.name}`}>{row.suspension.reason}</button>}</div> },
       { label: "Action", render: (row) => row.status === "active"
         ? <Button variant="secondary" onClick={() => { setSuspendCustomer(row); setSuspensionReason(""); setSuspensionNotes(""); }}>Suspend</Button>
         : <Button variant="secondary" onClick={() => setReactivateCustomer(row)}>Reactivate</Button> },
-    ]} rows={matchingCustomers} empty="No customer found" />
-    <p className="admin-help">Customer records contain only sample data. Use suspension for account safety; never expose or export unnecessary personal information.</p>
+    ]} rows={matchingCustomers} empty={live ? "No customer accounts found." : "No customer found"} />}
+    <p className="admin-help">{live ? "Suspending a customer blocks sign-in and revokes their active refresh sessions." : "Customer records contain only sample data. Use suspension for account safety; never expose or export unnecessary personal information."}</p>
     <ReasonActionModal open={Boolean(suspendCustomer)} onClose={closeSuspension} title={`Suspend ${suspendCustomer?.name || "customer"}`} actionLabel="Confirm suspension" idPrefix="customer-suspension" reasons={CUSTOMER_SUSPENSION_REASONS} reason={suspensionReason} notes={suspensionNotes} onReasonChange={setSuspensionReason} onNotesChange={setSuspensionNotes} onSubmit={submitSuspension} />
     <Modal open={Boolean(customerDetails)} onClose={() => setCustomerDetails(null)} title="Suspension details">
       {customerDetails?.suspension && <dl className="customer-suspension-details">
@@ -274,9 +358,11 @@ function CustomerManagement({ actor, run }) {
   </section>;
 }
 
-function SellerManagement({ actor, run }) {
+function SellerManagement({ actor, run, revision }) {
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
-  const sellers = adminService.getSellers(actor);
+  const live = isBackendSession();
+  const { records, loading, error } = useAdminDirectory(listAdminSellers, live, revision);
+  const sellers = live ? records : adminService.getSellers(actor);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [detailsSellerId, setDetailsSellerId] = useState("");
@@ -313,7 +399,9 @@ function SellerManagement({ actor, run }) {
     if (!reasonAction || !actionReason) return;
     const { seller, action } = reasonAction;
     run(
-      () => adminService.updateSellerStatus(seller.id, action, { reason: actionReason, notes: actionNotes }, actor),
+      () => live
+        ? updateAdminSellerStatus(seller.id, action, { reason: actionReason, notes: actionNotes })
+        : adminService.updateSellerStatus(seller.id, action, { reason: actionReason, notes: actionNotes }, actor),
       closeReasonAction,
     );
   }
@@ -322,14 +410,18 @@ function SellerManagement({ actor, run }) {
     if (!confirmAction) return;
     const { seller, action } = confirmAction;
     run(
-      () => adminService.updateSellerStatus(seller.id, action, {}, actor),
+      () => live
+        ? updateAdminSellerStatus(seller.id, action)
+        : adminService.updateSellerStatus(seller.id, action, {}, actor),
       () => setConfirmAction(null),
     );
   }
 
   return <>
     <section className="panel">
-      <div className="panel-head"><h2>Seller directory</h2><span>Sample seller records</span></div>
+      <div className="panel-head"><h2>Seller directory</h2><span>{live ? "Live backend accounts" : "Sample seller records"}</span></div>
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      {live && loading && <p role="status">Loading seller accounts…</p>}
       <div className="customer-management-controls">
         <input type="search" aria-label="Search sellers" placeholder="Search by business, owner, mobile or email" value={search} onChange={(event) => setSearch(event.target.value)} />
         <select aria-label="Filter sellers by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -341,7 +433,7 @@ function SellerManagement({ actor, run }) {
         </select>
         <span role="status">{matches.length} matching {matches.length === 1 ? "seller" : "sellers"}</span>
       </div>
-      <Table columns={[
+      {!loading && !error && <Table columns={[
         { label: "Business name", render: (row) => <button type="button" className="seller-business-link" onClick={() => setDetailsSellerId(row.id)}><b>{row.businessName}</b></button> },
         { label: "Owner / email", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.email}</small></> },
         { label: "Mobile", key: "phoneNumber" },
@@ -356,7 +448,7 @@ function SellerManagement({ actor, run }) {
           {row.status === "suspended" && <Button variant="secondary" onClick={() => requestAction(row, "reactivate")}>Reactivate</Button>}
           {row.status === "rejected" && <Link to={`/admin/verification?seller=${row.id}`}>View verification</Link>}
         </div> },
-      ]} rows={matches} empty="No seller found" />
+      ]} rows={matches} empty={live ? "No seller accounts found." : "No seller found"} />}
     </section>
 
     <UiDrawer open={Boolean(selectedSeller)} onClose={() => setDetailsSellerId("")} title={selectedSeller?.businessName || "Seller details"}>
@@ -411,11 +503,13 @@ function SellerManagement({ actor, run }) {
   </>;
 }
 
-function Verification({ actor, run }) {
+function Verification({ actor, run, revision }) {
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
+  const live = isBackendSession();
+  const { records, loading, error } = useAdminDirectory(listAdminSellers, live, revision);
   const location = useLocation();
   const requestedSellerId = new URLSearchParams(location.search).get("seller") || "";
-  const sellers = adminService.getSellers(actor);
+  const sellers = live ? records : adminService.getSellers(actor);
   const [sellerId, setSellerId] = useState(requestedSellerId || sellers.find((seller) => seller.status !== "approved")?.id || sellers[0]?.id || "");
   const [reasonByDocument, setReasonByDocument] = useState({});
   const [extraDocument, setExtraDocument] = useState("");
@@ -436,6 +530,28 @@ function Verification({ actor, run }) {
     rejected: "Rejected",
     suspended: "Suspended",
   };
+  if (live) {
+    return <section className="panel">
+      <div className="panel-head"><h2>Seller verification queue</h2><span>{seller?.status ? statusLabels[seller.status] || seller.status : "Live records"}</span></div>
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      {loading && <p role="status">Loading seller accounts…</p>}
+      {!loading && !error && sellers.length === 0 && <p className="admin-help">No seller accounts are available.</p>}
+      {!loading && !error && sellers.length > 0 && <>
+        <Select id="admin-seller-select" label="Select seller" value={sellerId} onChange={(event) => setSellerId(event.target.value)} options={sellers.map((item) => ({ value: item.id, label: `${item.businessName} · ${statusLabels[item.status] || item.status}` }))} />
+        {seller && <div className="admin-record-summary">
+          <div><span>Seller</span><b>{seller.name}</b></div>
+          <div><span>Business</span><b>{seller.businessName || "Not provided"}</b></div>
+          <div><span>Email</span><b>{seller.email}</b></div>
+          <div><span>Mobile</span><b>{seller.phoneNumber || "Not provided"}</b></div>
+          <div><span>Seller type</span><b>{SELLER_TYPES[normalizeSellerType(seller.sellerType)]?.label || seller.type}</b></div>
+          <div><span>Product categories</span><b>{seller.selectedProductTypes.map((id) => PRODUCT_TYPES[id]?.label || id).join(", ") || "None"}</b></div>
+          <div><span>Verification status</span><b>{statusLabels[seller.status] || seller.status}</b></div>
+          <div><span>Registered</span><b>{seller.submittedAt ? new Date(seller.submittedAt).toLocaleString() : "—"}</b></div>
+        </div>}
+      </>}
+      <p className="admin-help">Seller documents are not yet stored by this application, so document-level review is unavailable. Use Seller management to approve, reject, suspend, or reactivate accounts.</p>
+    </section>;
+  }
   return <div className="admin-stack">
     <section className="panel"><div className="panel-head"><h2>Seller verification queue</h2><Status value={statusLabels[seller?.status] || seller?.status || "None"} /></div>
       <Select id="admin-seller-select" label="Select seller" value={sellerId} onChange={(event) => setSellerId(event.target.value)} options={sellers.map((item) => ({ value: item.id, label: `${item.businessName} · ${statusLabels[item.status] || item.status}` }))} />
@@ -736,9 +852,9 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
   const [feedback, setFeedback] = useState("");
   const allowedNavigation = useMemo(() => ADMIN_NAVIGATION.filter((item) => adminService.canAccess(user, item.id)), [user]);
   const refresh = () => setRevision((value) => value + 1);
-  const run = (action, after) => {
+  const run = async (action, after) => {
     setFeedback("");
-    try { action(); after?.(); refresh(); }
+    try { await action(); after?.(); refresh(); }
     catch (error) { setFeedback(error instanceof Error ? error.message : "The Admin action failed."); }
   };
   if (!user) return <Navigate to="/admin/login" replace />;
@@ -751,9 +867,9 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
   const title = TITLES[section] || "Admin portal";
   const content = {
     overview: <Dashboard actor={user} refresh={revision} />,
-    customers: <CustomerManagement actor={user} run={run} />,
-    sellers: <SellerManagement actor={user} run={run} />,
-    verification: <Verification actor={user} run={run} />,
+    customers: <CustomerManagement actor={user} run={run} revision={revision} />,
+    sellers: <SellerManagement actor={user} run={run} revision={revision} />,
+    verification: <Verification actor={user} run={run} revision={revision} />,
     products: <ProductModeration actor={user} run={run} />,
     categories: <CategoryManagement actor={user} run={run} />,
     "virtual-try-on": <VirtualTryOnAnalytics onSignOut={onSignOut} />,
@@ -768,8 +884,8 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
   }[section] || <section className="panel"><p>This Admin page is not available.</p></section>;
   return <main className="workspace admin">
     <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
-    <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>Marketplace operations · mock adapter</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
-      <div className="admin-mock-banner" role="note">{adminService.adapterLabel}. Frontend checks do not replace backend authorization.</div>
+    <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>{isBackendSession() ? "Live customer and seller records · remaining modules are demo-only" : "Marketplace operations · mock adapter"}</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
+      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Customer and seller directories use live backend data; seller document uploads and other Admin modules remain demo-only." : "Customer and seller directories use sample data in this local Admin session. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
       {feedback && <p className="admin-error" role="alert">{feedback}</p>}
       {content}
     </section>

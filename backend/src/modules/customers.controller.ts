@@ -12,12 +12,14 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from './auth/auth-user.interface';
 import { CurrentUser } from './auth/current-user.decorator';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { CustomerAddressDto } from './dto/customer-address.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
+import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { CustomersService } from './customers.service';
 
 @ApiTags('customers')
@@ -40,6 +42,16 @@ export class CustomersController {
   ) {
     this.assertCustomer(user);
     return this.customersService.updateProfile(user.id, input);
+  }
+
+  @Patch('me/password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() input: ChangeCustomerPasswordDto,
+  ) {
+    this.assertCustomer(user);
+    return this.customersService.changePassword(user.id, input);
   }
 
   @Get('me/addresses')

@@ -1,0 +1,56 @@
+export function validateEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const required = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'];
+
+  for (const name of required) {
+    if (!environment[name]?.trim()) {
+      throw new Error(`${name} is required.`);
+    }
+  }
+
+  if (environment.JWT_ACCESS_SECRET!.length < 32) {
+    throw new Error('JWT_ACCESS_SECRET must be at least 32 characters long.');
+  }
+  if (environment.JWT_REFRESH_SECRET!.length < 32) {
+    throw new Error('JWT_REFRESH_SECRET must be at least 32 characters long.');
+  }
+  if (environment.JWT_ACCESS_SECRET === environment.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different.');
+  }
+
+  const port = Number(environment.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  }
+
+  const nodeEnvironment = environment.NODE_ENV || 'development';
+  if (!['development', 'test', 'production'].includes(nodeEnvironment)) {
+    throw new Error('NODE_ENV must be development, test, or production.');
+  }
+
+  try {
+    new URL(environment.DATABASE_URL!);
+  } catch {
+    throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL.');
+  }
+
+  const corsOrigins = environment.CORS_ORIGINS?.trim();
+  const frontendUrl = environment.FRONTEND_URL?.trim();
+  if (corsOrigins) {
+    for (const origin of corsOrigins.split(',')) {
+      try {
+        new URL(origin.trim());
+      } catch {
+        throw new Error('CORS_ORIGINS contains an invalid URL.');
+      }
+    }
+  }
+  if (frontendUrl) {
+    try {
+      new URL(frontendUrl);
+    } catch {
+      throw new Error('FRONTEND_URL must be a valid URL.');
+    }
+  }
+
+  return environment;
+}

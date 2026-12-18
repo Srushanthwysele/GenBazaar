@@ -267,7 +267,7 @@ export default function SellerVerificationForm({
         key={document.id}
         document={document}
         files={files}
-        error={fileErrors[document.id] || (attemptedSubmit && pharmacySelected ? pharmacyValidation.uploadErrors[document.id] : "")}
+        error={fileErrors[document.id]}
         existing={previousDocuments.find((item) => item.id === document.id)}
         approved={approvedIds.has(document.id) && files.length === 0}
       required={isRequired && requiredIds.has(document.id)}
@@ -308,7 +308,6 @@ export default function SellerVerificationForm({
     setSelectedHealthTypes(nextHealthTypes);
     setConditionalIds(nextConditionalIds);
     if (removingHealthcare) {
-      setHealthFields({});
       setHealthLegalDeclaration(false);
       setRestrictedDrugDeclaration(false);
     }
@@ -357,17 +356,6 @@ export default function SellerVerificationForm({
     setAttemptedSubmit(true);
     setFormError("");
     setSuccessMessage("");
-    if (pharmacySelected && pharmacyValidation.firstInvalidField) {
-      setHealthFieldTouched(Object.fromEntries(requiredHealthFields.map((field) => [field.id, true])));
-      setFormError("Complete the required pharmacy licence details and uploads.");
-      requestAnimationFrame(() => formRef.current?.querySelector(`#health-field-${pharmacyValidation.firstInvalidField}`)?.focus());
-      return;
-    }
-    if (pharmacySelected && Object.keys(pharmacyValidation.uploadErrors).length > 0) {
-      setFormError("Upload all five required pharmacy documents.");
-      formRef.current?.querySelector(`#seller-document-${PHARMACY_DOCUMENT_IDS.find((id) => pharmacyValidation.uploadErrors[id])}`)?.focus();
-      return;
-    }
     const formData = new FormData(event.currentTarget);
     const submittedEmail = String(formData.get("email") || email).trim().toLowerCase();
     if (!verifiedEmail || verifiedEmail !== submittedEmail) {
