@@ -3182,6 +3182,65 @@ body:has(.account-page) { background: #fff; }
   .navbar:not(.delivery-picker-host) .delivery-popover { width: auto; max-width: 340px; }
 }
 
+/* DailyMrt navbar search: aligned controls, a clean voice button, and responsive width. */
+.navbar .nav-search {
+  flex: 1 1 290px;
+  width: clamp(250px, 22vw, 360px);
+  min-width: 220px;
+  max-width: 380px;
+  height: 44px;
+  gap: 9px;
+  padding: 0 12px 0 15px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(27, 38, 22, .1);
+  color: #4B5C39;
+}
+.navbar .nav-search > svg { width: 21px; height: 21px; flex: 0 0 21px; color: #4B5C39; }
+.navbar .nav-search input { flex: 1 1 auto; width: 0; min-width: 0; height: 100%; padding: 0; color: #22251F; font-size: 14px; line-height: 1.2; }
+.navbar .nav-search input::placeholder { color: #666b60; opacity: 1; }
+.navbar .nav-mic-button {
+  position: relative;
+  width: 30px;
+  height: 32px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #4B5C39;
+  cursor: pointer;
+  transition: color .16s ease, transform .16s ease;
+}
+.navbar .nav-mic-button > svg { width: 21px; height: 21px; }
+.navbar .nav-mic-button:hover { border: 0; background: transparent; box-shadow: none; color: #263321; transform: scale(1.05); }
+.navbar .nav-mic-button:focus-visible { outline: 2px solid rgba(75, 92, 57, .55); outline-offset: 2px; }
+.navbar .nav-mic-button.is-listening { color: #9c493c; animation: nav-mic-listening-pulse 1.5s ease-out infinite; }
+.nav-voice-status { padding: 10px 8px; border-bottom: 1px solid #f0f1ed; color: #495a36; font-size: 12px; line-height: 1.4; }
+.nav-voice-status.is-listening { color: #9c493c; }
+@keyframes nav-mic-listening-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(156, 73, 60, .22); }
+  70% { box-shadow: 0 0 0 8px rgba(156, 73, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(156, 73, 60, 0); }
+}
+@media (max-width: 1050px) and (min-width: 701px) {
+  .navbar .nav-search { flex: 1 1 230px; width: auto; min-width: 210px; }
+}
+@media (max-width: 700px) {
+  .navbar .nav-search { width: 100%; min-width: 0; max-width: none; height: 42px; padding: 0 12px; }
+  .navbar .nav-search input { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navbar .nav-mic-button, .navbar .nav-mic-button.is-listening { animation: none; transition: none; }
+}
+
 /* Shared login, registration and password recovery presentation */
 .auth-page {
   min-height: calc(100vh - 82px);

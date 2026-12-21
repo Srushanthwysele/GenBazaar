@@ -7,11 +7,16 @@ import { analysePhotoQuality } from "./photoQualityService";
 import VideoTryOnPanel from "./VideoTryOnPanel";
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-const SAMPLE_RESULT_IMAGES = {
-  "fashion-men": "/images/products/fashion-men/mens-kurta.webp",
-  "fashion-women": "/images/products/fashion-women/silk-saree.webp",
-};
 const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+
+function modelGarmentCategory(product) {
+  const text = `${product?.name || ""} ${product?.productType || ""} ${product?.subcategory || ""} ${product?.specifications?.productType || ""}`.toLowerCase();
+  if (/\b(saree|sari|lehenga|sherwani|salwar|dhoti|kurti|kurta|ethnic)\b/.test(text)) return null;
+  if (/\b(dress|gown|frock|jumpsuit|romper)\b/.test(text)) return "one-pieces";
+  if (/\b(trouser|pants|jeans|shorts|skirt|palazzo|chino)\b/.test(text)) return "bottoms";
+  if (/\b(shirt|t[-\s]?shirt|tee|blouse|jacket|blazer|coat|top|tunic|sweater)\b/.test(text)) return "tops";
+  return null;
+}
 
 function clothingFamily(product) {
   const text = `${product?.name || ""} ${product?.productType || ""} ${product?.specifications?.productType || ""}`.toLowerCase();
@@ -49,7 +54,7 @@ function meaningfulSubcategory(value) {
   return subcategory.toLowerCase();
 }
 
-function recommendedOutfits(products, selectedProduct) {
+function recommendedOutfits(products, selectedProduct, localInference) {
   if (!selectedProduct) return [];
   const department = ["fashion-men", "fashion-women", "kids-baby"].includes(selectedProduct.categoryId)
     ? selectedProduct.categoryId
@@ -63,6 +68,7 @@ function recommendedOutfits(products, selectedProduct) {
     .filter((item) => item.id !== selectedProduct.id
       && String(item.name || "").trim().toLowerCase() !== selectedName
       && item.categoryId === department
+      && (!localInference || modelGarmentCategory(item))
       && isVirtualTryOnEligible(item))
     .map((item, index) => {
       const itemFamily = clothingFamily(item);
@@ -90,7 +96,7 @@ const QUALITY_KEYS = [
   ["lighting", "Good lighting"],
   ["front", "Front-facing"],
   ["clear", "Clear image"],
-  ["body", "Full body"],
+  ["body", "Body visibility"],
   ["framing", "Suitable framing"],
 ];
 
@@ -240,14 +246,17 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
     setConfigError("");
     apiRequest("/virtual-try-on/config")
       .then((value) => { if (active) setConfig(value); })
-      .catch(() => {
-        if (active) setConfigError("Virtual Try-On is temporarily unavailable. Please try again.");
+      .catch((requestError) => {
+        if (active) setConfigError(errorMessage(requestError, "Virtual Try-On configuration could not be loaded."));
       })
       .finally(() => { if (active) setConfigLoading(false); });
     return () => { active = false; };
   }
 
   useEffect(loadConfig, []);
+
+  const [outfitStart, setOutfitStart] = useState(0);
+  useEffect(() => setOutfitStart(0), [productId, config?.provider]);
 
   if (!product) {
     return <main className="vton-page vton-unavailable"><h1>Product not found</h1><Link className="vton-btn vton-btn-secondary" to="/shop">Back to Shop</Link></main>;
@@ -268,9 +277,15 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
       setPhotoError("Photo must be 10 MB or smaller.");
       return;
     }
+    if (requestId) apiRequest(`/virtual-try-on/requests/${requestId}/photo`, { method: "DELETE", authenticated: true }).catch(() => {});
     const nextUrl = URL.createObjectURL(nextFile);
     setPreviewUrl(nextUrl);
     setFile(nextFile);
+    setConsent(false);
+    setRequestId("");
+    setResultUrl("");
+    setIsDemo(false);
+    setStep("upload");
     runPhotoAnalysis(nextUrl);
   }
 
@@ -344,6 +359,8 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   async function runTryOn(existingRequestId = "") {
     if (!file) return setPhotoError("Add a photo before generating a look.");
     if (!consent) return setError("Please provide the required consent before processing your photo.");
+    const garmentCategory = modelGarmentCategory(product);
+    if (localInference && !garmentCategory) return setError("This garment category is not verified for FASHN try-on yet. Try a shirt, top, trousers, jeans, skirt, dress, or jumpsuit instead.");
     if (user?.role !== "customer" || !hasApiSession()) {
       navigate("/login/customer", { state: { returnTo: window.location.pathname, message: "Sign in with your customer account to use Virtual Try-On." } });
       return;
@@ -352,25 +369,25 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
     setBusy(true);
     setError("");
     setStep("processing");
-    setStatus("queued");
+    setStatus("preparing");
     try {
       const form = new FormData();
       form.append("photo", file);
       form.append("productId", String(product.id));
       form.append("productName", product.name);
       form.append("productCategory", product.categoryId);
+      if (localInference) form.append("garmentCategory", garmentCategory);
       form.append("productImageUrl", new URL(product.image, window.location.origin).toString());
       form.append("consent", "true");
       form.append("adultConfirmed", "true");
       form.append("idempotencyKey", crypto.randomUUID());
       const endpoint = existingRequestId ? `/virtual-try-on/requests/${existingRequestId}/regenerate` : "/virtual-try-on/requests";
+      setStatus("queued");
       const created = await apiRequest(endpoint, { method: "POST", body: form, authenticated: true });
       setRequestId(created.id);
       setIsDemo(Boolean(created.isDemo));
       if (created.isDemo) {
-        setResultUrl(SAMPLE_RESULT_IMAGES[product.categoryId]);
-        setStep("result");
-        return;
+        throw new Error("Demo mode is active: no image model is connected, so no try-on result was generated. Configure a self-hosted FASHN GPU service to enable real generation.");
       }
       for (let attempt = 0; attempt < 90; attempt += 1) {
         await wait(1600);
@@ -379,7 +396,11 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
         if (current.status === "failed") throw new Error("The try-on could not be completed.");
         if (current.status === "completed") {
           const result = await apiRequest(`/virtual-try-on/requests/${created.id}/result`, { authenticated: true });
-          setResultUrl(result.resultData || "");
+          const resultData = result.resultData || "";
+          if (result.isDemo || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(resultData)) {
+            throw new Error("The inference service did not return a valid generated image. No demo image will be shown.");
+          }
+          setResultUrl(resultData);
           setIsDemo(Boolean(result.isDemo));
           setStep("result");
           return;
@@ -429,11 +450,22 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   const originalPrice = Number(product.originalPrice || product.price);
   const offerPrice = Number(product.price);
   const discount = originalPrice > offerPrice ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100) : 0;
-  const eligibleOutfits = recommendedOutfits(products, product);
-  const [outfitStart, setOutfitStart] = useState(0);
-  useEffect(() => setOutfitStart(0), [productId]);
+  const localInference = config?.provider === "local";
+  const eligibleOutfits = recommendedOutfits(products, product, localInference);
   const sizeOptions = product.options?.values || [];
   const photoReady = Boolean(file && previewUrl);
+  const garmentSupported = !localInference || Boolean(modelGarmentCategory(product));
+  const inferenceReady = Boolean(config?.enabled && config?.mode === "live" && (config?.provider !== "local" || config?.localInferenceReady));
+  const generationUnavailableReason = !garmentSupported
+    ? "This garment has not been verified for FASHN VTON v1.5. Sarees, lehengas, kurtas/kurtis and other Indian ethnic garments need separate evaluation."
+    : config?.unavailableReason
+      || config?.settingsUnavailableReason
+      || (config?.provider === "local"
+        ? "The self-hosted FASHN inference service is not ready. Check its URL, health endpoint, CUDA runtime, package installation and model weights."
+        : config?.mode !== "live"
+          ? "Real AI generation is unavailable in demo mode. Connect and enable the self-hosted FASHN inference service."
+          : "Virtual Try-On is currently unavailable.");
+  const inferenceChecks = config?.localInferenceChecks;
   const progressStep = step === "result" || step === "processing" ? 3 : photoReady ? 3 : 2;
   const qualitySummary = qualityChecking
     ? "Checking photo quality locally…"
@@ -485,7 +517,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                 </div>
                 <div>
                   <h2>Creating your look</h2>
-                  <p>{status === "processing" ? "Generating your virtual look…" : "Preparing your photo…"}</p>
+                  <p>{status === "processing" ? "Generating your new look…" : status === "queued" ? "Analyzing the selected outfit…" : "Preparing your photo…"}</p>
                   <small>No progress percentage is estimated.</small>
                 </div>
               </section>
@@ -531,7 +563,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                       </div>
                     )}
                   </div>
-                  {previewUrl && <div className="vton-photo-actions"><button type="button" onClick={() => uploadInput.current?.click()}>Change Photo</button><button type="button" onClick={clearPhoto}>Remove Photo</button></div>}
+                  {previewUrl && <div className="vton-photo-actions"><button type="button" onClick={() => uploadInput.current?.click()}>Change Photo</button><button type="button" onClick={deletePhoto}>Remove Photo</button></div>}
                   <div className="vton-upload-actions">
                     <button type="button" className="vton-btn vton-btn-secondary" onClick={() => uploadInput.current?.click()}>Upload Photo</button>
                     <button type="button" className="vton-btn vton-btn-secondary" onClick={openCamera}>Take a Photo</button>
@@ -549,6 +581,8 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                     })}
                   </div>
                   <p className="vton-quality-summary" role="status">{qualitySummary}</p>
+                  <p className="vton-photo-guidance">Photo checks are suggestions, not rejection rules. For shirts and tops, include your shoulders and upper body; for dresses, include your full body. Use a clear, well-lit photo with the garment area visible.</p>
+                  {!garmentSupported && <p className="vton-mode-note vton-garment-unavailable" role="note">{generationUnavailableReason}</p>}
                   {activeQuality && <div className="vton-quality-popover" role="dialog" aria-label={`${quality[activeQuality]?.label} details`}>
                     <strong>{quality[activeQuality]?.label}</strong>
                     <p>{quality[activeQuality]?.message}</p>
@@ -561,11 +595,31 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                     <span>I confirm I am at least 18, this is my photo or I have permission, and I consent to AI photo processing for this virtual try-on.</span>
                   </label>
                   <p className="vton-privacy">Shield Your photo is used only for the requested virtual try-on. This page does not save it in local storage.</p>
-                  {(configError || error) && <div className="vton-api-error" role="alert"><p>{configError || error}</p>{configError && <button type="button" onClick={loadConfig}>Retry</button>}</div>}
-                  <button type="button" className="vton-btn vton-btn-primary vton-generate" disabled={!photoReady || !consent || busy || configLoading || Boolean(configError) || !config?.enabled} onClick={() => runTryOn()}>
+                  {(configError || error) && <div className="vton-api-error" role="alert"><p>{configError || error}</p>{configError && <button type="button" onClick={() => loadConfig()}>Retry</button>}{error && inferenceReady && garmentSupported && <button type="button" disabled={busy || !photoReady || !consent} onClick={() => runTryOn(requestId)}>Retry generation</button>}</div>}
+                  {!inferenceReady && garmentSupported && <div className="vton-inference-status" role="status">
+                    <p>{generationUnavailableReason}</p>
+                    <button type="button" disabled={configLoading} onClick={() => loadConfig()}>{configLoading ? "Checking…" : "Check again"}</button>
+                    {config?.provider === "local" && <details className="vton-inference-diagnostics">
+                      <summary>Inference diagnostics</summary>
+                      <ul>
+                        <li>Backend setting: {config.localInferenceConfigured ? "inference URL configured" : "VIRTUAL_TRYON_LOCAL_URL is empty"}</li>
+                        <li>FastAPI service: {config.localServiceReachable ? "reachable" : "not reachable"}</li>
+                        <li>Model status: {config.localInferenceReady ? "ready" : `not ready${config.localInferenceReasonCode ? ` (${config.localInferenceReasonCode})` : ""}`}</li>
+                        {inferenceChecks && <>
+                          <li>Model loading: {inferenceChecks.modelLoadingEnabled === true ? "enabled" : inferenceChecks.modelLoadingEnabled === false ? "disabled" : "not reported"}</li>
+                          <li>PyTorch: {inferenceChecks.torchInstalled === true ? "installed" : inferenceChecks.torchInstalled === false ? "not installed" : "not checked"}</li>
+                          <li>FASHN package: {inferenceChecks.fashnPackageInstalled === true ? "installed" : inferenceChecks.fashnPackageInstalled === false ? "not installed" : "not checked"}</li>
+                          <li>Model weights: {inferenceChecks.modelWeightsPresent === true ? "found" : inferenceChecks.modelWeightsPresent === false ? "not found" : "not checked"}</li>
+                          <li>CUDA: {inferenceChecks.cudaAvailable === true ? "available" : inferenceChecks.cudaAvailable === false ? "unavailable" : "not checked"}</li>
+                        </>}
+                        {config.settingsUnavailableReason && <li>Database settings: {config.settingsUnavailableReason}</li>}
+                      </ul>
+                    </details>}
+                  </div>}
+                  <button type="button" className="vton-btn vton-btn-primary vton-generate" disabled={!photoReady || !consent || busy || configLoading || Boolean(configError) || !inferenceReady || !garmentSupported} onClick={() => runTryOn()}>
                     ✦ {configLoading ? "Checking availability…" : "Generate My Look"}
                   </button>
-                  <small className="vton-mode-note">{config?.mode === "live" ? "Live AI mode" : "Demo mode: no AI provider request is made."}</small>
+                  <small className="vton-mode-note">{inferenceReady ? `${config.provider === "huggingface" ? "Virtual Try-On" : "FASHN VTON"} ready${config?.inferenceDevice ? ` · ${config.inferenceDevice.toUpperCase()}` : ""}` : "No image is generated until the inference service is ready."}</small>
                 </section>
                 )}
               </div>
@@ -603,6 +657,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
               <button type="button" className="vton-btn vton-btn-secondary" onClick={() => { setStep("upload"); document.querySelector(".vton-outfits")?.scrollIntoView({ behavior: "smooth" }); }}>Try Another Outfit</button>
               <button type="button" className="vton-btn vton-btn-secondary" onClick={() => setStep("upload")}>Change Photo</button>
               <button type="button" className="vton-btn vton-btn-secondary" onClick={saveLook}>Save Look</button>
+              <button type="button" className="vton-btn vton-btn-secondary" onClick={saveLook}>Download Image</button>
               <button type="button" className="vton-btn vton-btn-primary" onClick={addToCart}>Add to Cart</button>
               <Link className="vton-btn vton-btn-secondary" to={`/product/${product.id}`}>Back to Product</Link>
             </div>

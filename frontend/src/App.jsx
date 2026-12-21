@@ -719,6 +719,7 @@ function Icon({ name, size = 20, className = "" }) {
     share: <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.2"/></>,
     trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
     phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92z"/>,
+    mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></>,
     mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     star: <path d="m12 2.5 2.9 6 6.6.9-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.7 6.6-.9Z"/>,
@@ -745,6 +746,7 @@ function Icon({ name, size = 20, className = "" }) {
     chat: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></>,
     invoice: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></>,
     spark: <><path d="m12 2 1.7 5.3L19 9l-5.3 1.7L12 16l-1.7-5.3L5 9l5.3-1.7Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></>,
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
   };
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -882,6 +884,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [searchState, setSearchState] = useState("idle");
   const [searchError, setSearchError] = useState("");
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceSearchMessage, setVoiceSearchMessage] = useState("");
   const [recentSearches, setRecentSearches] = useState(readRecentSearches);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const { deliveryLocation, deliveryLocationError, persistDeliveryLocation } = useContext(MarketplaceDemoContext);
@@ -896,6 +900,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [profileOpen, setProfileOpen] = useState(false);
   const deliveryRef = useRef(null);
   const searchFormRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const voiceRecognitionRef = useRef(null);
   const deliveryTriggerRef = useRef(null);
   const deliveryCityInputRef = useRef(null);
   const profileRef = useRef(null);
@@ -1005,6 +1011,14 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     setSearchOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => () => {
+    try {
+      voiceRecognitionRef.current?.abort();
+    } catch {
+      // The recognition service may already have stopped.
+    }
+  }, []);
 
   const activeNavigationItem = CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation);
   const activeNavigationViewAllHref = activeNavigation === "HEALTH & WELLNESS"
@@ -1268,6 +1282,72 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     navigate(`/shop?q=${encodeURIComponent(searchText)}`);
   }
 
+  function toggleVoiceSearch() {
+    if (voiceListening) {
+      try {
+        voiceRecognitionRef.current?.stop();
+      } catch {
+        // The recognition service may already have stopped.
+      }
+      setVoiceSearchMessage("Voice search stopped.");
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceSearchMessage("Voice search is not supported in this browser. You can type your search instead.");
+      setSearchOpen(true);
+      searchInputRef.current?.focus();
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || "en-IN";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map((result) => result[0]?.transcript || "")
+          .join(" ")
+          .trim();
+        if (!transcript) return;
+        setQuery(transcript);
+        setSearchOpen(true);
+        setVoiceSearchMessage("Voice search captured. Press Enter to search.");
+        searchInputRef.current?.focus();
+      };
+      recognition.onerror = (event) => {
+        const messages = {
+          "not-allowed": "Microphone access was blocked. Allow microphone access in your browser to use voice search.",
+          "service-not-allowed": "Voice search is unavailable. You can type your search instead.",
+          "no-speech": "No speech was detected. Try again or type your search.",
+          "audio-capture": "No microphone was found. Connect a microphone or type your search.",
+          network: "Voice search could not connect. Check your connection or type your search.",
+        };
+        setVoiceSearchMessage(messages[event.error] || "Voice search could not start. You can type your search instead.");
+        setSearchOpen(true);
+        setVoiceListening(false);
+        voiceRecognitionRef.current = null;
+      };
+      recognition.onend = () => {
+        setVoiceListening(false);
+        if (voiceRecognitionRef.current === recognition) voiceRecognitionRef.current = null;
+      };
+      voiceRecognitionRef.current = recognition;
+      setVoiceSearchMessage("Listening… Speak now.");
+      setSearchOpen(true);
+      setVoiceListening(true);
+      recognition.start();
+    } catch {
+      voiceRecognitionRef.current = null;
+      setVoiceListening(false);
+      setVoiceSearchMessage("Voice search could not start. Check microphone access or type your search.");
+      setSearchOpen(true);
+    }
+  }
+
   function selectSearchSuggestion(suggestion) {
     if (!suggestion) return;
     if (suggestion.type === "recent") {
@@ -1526,10 +1606,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           })}
         </nav>
         <form className={`nav-search${searchOpen ? " has-autocomplete" : ""}`} onSubmit={submit} ref={searchFormRef}>
-          <Icon name="search" size={18} />
+          <Icon name="search" size={21} />
           <input
+            ref={searchInputRef}
             value={query}
-            onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
+            onChange={(event) => { setQuery(event.target.value); setVoiceSearchMessage(""); setSearchOpen(true); }}
             onFocus={() => setSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}
             placeholder="Search products..."
@@ -1540,7 +1621,16 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             aria-activedescendant={activeSearchIndex >= 0 ? `navbar-search-option-${activeSearchIndex}` : undefined}
             autoComplete="off"
           />
+          <button
+            type="button"
+            className={`nav-mic-button${voiceListening ? " is-listening" : ""}`}
+            aria-label={voiceListening ? "Stop voice search" : "Start voice search"}
+            aria-pressed={voiceListening}
+            title={voiceListening ? "Listening… Click to stop" : "Search by voice"}
+            onClick={toggleVoiceSearch}
+          ><Icon name="mic" size={21} /></button>
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
+            {voiceSearchMessage && <div className={`nav-voice-status${voiceListening ? " is-listening" : ""}`} role="status">{voiceSearchMessage}</div>}
             {!query.trim() ? <>
               <div className="nav-search-dropdown-heading"><strong>Recent searches</strong>{recentSearches.length > 0 && <button type="button" onClick={clearRecentSearches}>Clear all</button>}</div>
               {recentSearches.length ? <div className="nav-search-recent-list">{recentSearches.map((item, index) => <div className="nav-search-recent-row" key={`${item}-${index}`}>
@@ -5750,6 +5840,24 @@ function usePersistentArray(key, label) {
     }));
   }
   return [state.items, updateItems, state.error];
+}
+
+function MobileBottomNavigation({ cartCount, wishlistCount }) {
+  const location = useLocation();
+  const hiddenRoutes = ["/seller", "/admin", "/login", "/register", "/checkout", "/cart"];
+  if (hiddenRoutes.some((route) => location.pathname.startsWith(route))) return null;
+  return (
+    <>
+      {cartCount > 0 && <NavLink className="mobile-floating-cart" to="/cart"><span className="mobile-floating-cart-count">{cartCount}</span><span>View Cart</span><Icon name="arrow" size={18} /></NavLink>}
+      <nav className="mobile-bottom-navigation" aria-label="Mobile navigation">
+        <NavLink to="/" end><Icon name="home" size={21} /><span>Home</span></NavLink>
+        <NavLink to="/categories"><Icon name="grid" size={21} /><span>Categories</span></NavLink>
+        <NavLink to="/wishlist"><span className="mobile-bottom-badge-wrap"><Icon name="heart" size={21} />{wishlistCount > 0 && <b>{wishlistCount}</b>}</span><span>Wishlist</span></NavLink>
+        <NavLink to="/orders"><Icon name="package" size={21} /><span>Orders</span></NavLink>
+        <NavLink to="/account"><Icon name="user" size={21} /><span>Profile</span></NavLink>
+      </nav>
+    </>
+  );
 }
 
 export default function App() {

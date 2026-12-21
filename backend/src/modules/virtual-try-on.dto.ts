@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 
 export const TRY_ON_CATEGORIES = ['fashion-men', 'fashion-women'] as const;
+export const TRY_ON_GARMENT_CATEGORIES = ['tops', 'bottoms', 'one-pieces'] as const;
 
 export class CreateVirtualTryOnDto {
   @IsString()
@@ -25,6 +26,10 @@ export class CreateVirtualTryOnDto {
 
   @IsIn(TRY_ON_CATEGORIES)
   productCategory!: (typeof TRY_ON_CATEGORIES)[number];
+
+  @IsOptional()
+  @IsIn(TRY_ON_GARMENT_CATEGORIES)
+  garmentCategory?: (typeof TRY_ON_GARMENT_CATEGORIES)[number];
 
   @IsString()
   @MaxLength(2048)
