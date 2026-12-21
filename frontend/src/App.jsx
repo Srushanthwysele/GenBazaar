@@ -1,7 +1,10 @@
-import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff, LockKeyhole, Mail, Store, UserRound } from "lucide-react";
-import sareImage from "./assets/images/sare.jpeg";
+import sareeCraftsDesktopBanner from "./assets/images/sareecrafts-desktop-landscape.jpg";
+import wyseleKisanDesktopBanner from "./assets/images/wysele-kisan-desktop-landscape.jpg";
+import sareeCraftsMobileBanner from "./assets/images/sareecrafts-mobile-banner.jpg";
+import wyseleKisanMobileBanner from "./assets/images/wysele-kisan-mobile-banner.jpg";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
@@ -21,6 +24,8 @@ import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import ShopByBudget from "./modules/customer/components/ShopByBudget";
+import { getShopByBudgetLimit, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
 import { getSimilarProducts } from "./modules/customer/recommendationService";
 import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
@@ -35,6 +40,7 @@ import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
 import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
 import { orderTrackingService } from "./services/orderTrackingService";
 import Footer from "./components/navigation/Footer";
+import MobileNavigation from "./components/navigation/MobileNavigation";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, getNearestHyderabadLocality, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
@@ -80,7 +86,19 @@ import {
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
-import { getRecentSearchStorageKey, matchesSearchQuery, readRecentSearches, saveRecentSearches, searchCatalogue } from "./modules/customer/smartSearch";
+import {
+  getPriceSearchLabel,
+  getRecentSearchStorageKey,
+  getSearchProductScore,
+  matchesSearchQuery,
+  parsePriceSearchQuery,
+  readRecentSearches,
+  saveRecentSearches,
+  searchCatalogue,
+  searchPartnerStores,
+  searchPriceSuggestions,
+  searchProducts,
+} from "./modules/customer/smartSearch";
 
 const MarketplaceDemoContext = createContext(null);
 
@@ -239,6 +257,7 @@ const homeCampaigns = [
 
 const salesSlides = [
   {
+    id: "fashion-men",
     category: "Fashion - Men",
     discount: "UP TO 50% OFF",
     headline: "Upgrade Your Style",
@@ -248,6 +267,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "fashion-women",
     category: "Fashion - Women",
     discount: "UP TO 60% OFF",
     headline: "The Grand Style Sale",
@@ -257,6 +277,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kids-baby",
     category: "Kids & Baby",
     discount: "UP TO 40% OFF",
     headline: "Little Stars Sale",
@@ -266,6 +287,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "home-furniture",
     category: "Home & Furniture",
     discount: "UP TO 45% OFF",
     headline: "Home Makeover Sale",
@@ -275,6 +297,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kitchen",
     category: "Kitchen",
     discount: "UP TO 35% OFF",
     headline: "Kitchen Carnival",
@@ -284,6 +307,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "beauty-personal-care",
     category: "Beauty & Personal Care",
     discount: "UP TO 50% OFF",
     headline: "Beauty Fest",
@@ -293,26 +317,32 @@ const salesSlides = [
     imagePositionMobile: "0% 50%",
   },
   {
+    id: "saree-crafts",
     category: "SareeCrafts",
     headline: "Timeless Tradition. Modern Elegance.",
     description: "Discover exquisite sarees, lehengas and designer ethnic wear.",
     supportingText: "Celebrating Indian Craftsmanship.",
     action: "Explore Collection",
-    image: sareImage,
+    image: sareeCraftsDesktopBanner,
+    imageMobile: sareeCraftsMobileBanner,
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     logo: "/images/sales/sareecrafts-logo.png",
-    imagePosition: "50% 0%",
+    imagePosition: "50% 50%",
+    imagePositionMobile: "50% 50%",
     alt: "DailyMrt × Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
     link: "https://sareecrafts.com/",
     isExternal: true,
   },
   {
+    id: "wysele-kisan",
     category: "Wysele Kisan",
     headline: "From Farm to Family",
     subtitle: "Fresh Produce. Local Farmers. Smarter Farming.",
     description: "Discover fresh local produce and connect with the agricultural community through Wysele Kisan.",
-    image: "/images/sales/wysele-kisan-farm.webp",
-    imagePosition: "50% 28%",
+    image: wyseleKisanDesktopBanner,
+    imageMobile: wyseleKisanMobileBanner,
+    imagePosition: "50% 42%",
+    imagePositionMobile: "50% 50%",
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     alt: "An Indian farmer harvesting fresh cabbage in a green field.",
     link: "https://wysele-kisan.vercel.app/",
@@ -323,6 +353,14 @@ const salesSlides = [
 
 function formatSalesCategory(category) {
   return repairMojibakeText(category);
+}
+
+function SalesCarouselMobileCta() {
+  return (
+    <span className="sales-carousel-mobile-actions" aria-hidden="true">
+      <span className="sales-carousel-mobile-cta">Shop Now <span>→</span></span>
+    </span>
+  );
 }
 
 function preloadSalesImage(src) {
@@ -351,9 +389,9 @@ function SalesCarousel() {
 
   useEffect(() => {
     let cancelled = false;
-    const isMobile = window.matchMedia("(max-width: 700px)").matches;
     const images = [...new Set(salesSlides.flatMap((item) => [
-      isMobile ? item.imageMobile || item.image : item.image,
+      item.image,
+      item.imageMobile,
       item.logo,
       item.dailymrtLogo,
     ].filter(Boolean)))];
@@ -459,8 +497,18 @@ function SalesCarousel() {
               </span>
             </div>
             <div className="sales-carousel-kisan-photo">
-              <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : slide.isExternal ? (
           <a
@@ -486,10 +534,17 @@ function SalesCarousel() {
             </div>
             <div className="sales-carousel-partner-photo">
               <picture>
-                {slide.imageMobile && <source media="(max-width: 700px)" srcSet={slide.imageMobile} />}
-                <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
               </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : (
           <Link
@@ -507,14 +562,18 @@ function SalesCarousel() {
               </span>
             </div>
             <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
-              <img
-                src={slide.image}
-                alt={slide.alt}
-                loading="eager"
-                decoding="async"
-                style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
-              />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt={slide.alt}
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </Link>
         )}
         <div className="sales-carousel-arrows">
@@ -534,12 +593,13 @@ function SalesCarousel() {
               className={index === activeIndex ? "is-active" : ""}
               aria-label={`Show ${formatSalesCategory(item.category)}: ${item.headline}`}
               aria-current={index === activeIndex ? "true" : undefined}
-              key={item.category}
+              key={item.id}
               onClick={() => setActiveIndex(index)}
             />
           ))}
         </div>
       </div>
+      <p className="sales-carousel-mobile-disclosure">Offers shown are for demonstration purposes.</p>
     </section>
   );
 }
@@ -702,6 +762,7 @@ function Icon({ name, size = 20, className = "" }) {
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7"/></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
+    external: <><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
     arrowLeft: <><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></>,
     spark: <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
@@ -870,16 +931,36 @@ function Reveal({ children, className = "", style }) {
 
 function renderSearchHighlight(label, query) {
   const text = String(label || "");
-  const term = query.trim();
-  const index = term ? text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
-  if (index < 0) return text;
-  return <>{text.slice(0, index)}<mark>{text.slice(index, index + term.length)}</mark>{text.slice(index + term.length)}</>;
+  const terms = parsePriceSearchQuery(query).productQuery.split(" ").filter((term) => term.length > 1);
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const matches = [];
+  terms.forEach((term) => {
+    const word = words.find((candidate) => {
+      const normalizedWord = candidate[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+      return normalizedWord === term || normalizedWord.startsWith(term) || (term.startsWith(normalizedWord) && normalizedWord.length >= 3);
+    });
+    if (word) matches.push([word.index, word.index + word[0].length]);
+  });
+  const ranges = matches.sort((left, right) => left[0] - right[0]).reduce((merged, range) => {
+    const previous = merged[merged.length - 1];
+    if (previous && range[0] <= previous[1]) previous[1] = Math.max(previous[1], range[1]);
+    else merged.push(range);
+    return merged;
+  }, []);
+  if (!ranges.length) return text;
+  return <>{ranges.map(([start, end], index) => <Fragment key={`${start}-${end}`}>
+    {index === 0 && text.slice(0, start)}<mark>{text.slice(start, end)}</mark>
+    {text.slice(end, ranges[index + 1]?.[0] ?? text.length)}
+  </Fragment>)}</>;
 }
 
-function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false }) {
+function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false, catalogueProducts = allProducts }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [productSuggestions, setProductSuggestions] = useState([]);
+  const [partnerSuggestions, setPartnerSuggestions] = useState([]);
+  const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [searchState, setSearchState] = useState("idle");
   const [searchError, setSearchError] = useState("");
   const [recentSearches, setRecentSearches] = useState(readRecentSearches);
@@ -976,27 +1057,57 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setSearchError("");
     if (!searchText) {
       setSearchSuggestions([]);
+      setProductSuggestions([]);
+      setPartnerSuggestions([]);
+      setPriceSuggestion(null);
       setSearchState("idle");
       return undefined;
     }
+    setSearchSuggestions([]);
+    setProductSuggestions([]);
+    setPartnerSuggestions([]);
+    setPriceSuggestion(null);
     setSearchState("loading");
     const timer = window.setTimeout(() => {
       try {
-        setSearchSuggestions(searchCatalogue(searchText, { products: allProducts, categories, businesses }));
+        const intent = parsePriceSearchQuery(searchText, { categories });
+        const matchingProducts = searchProducts(searchText, { products: catalogueProducts, limit: 4 });
+        const matchingPartners = searchPartnerStores(searchText);
+        const recommendationIntent = parsePriceSearchQuery(searchText, { categories, products: matchingProducts });
+        setProductSuggestions(matchingProducts);
+        setPartnerSuggestions(matchingPartners);
+        if (intent.hasPriceConstraint || intent.hasIncompletePriceConstraint) {
+          const priceSuggestions = searchPriceSuggestions(searchText, { products: catalogueProducts, categories, limit: 5 });
+          setPriceSuggestion(priceSuggestions[0] || null);
+          setSearchSuggestions(priceSuggestions.slice(1));
+        } else {
+          setSearchSuggestions(intent.productQuery
+            ? searchCatalogue(intent.productQuery, { products: catalogueProducts, categories }).slice(0, 5)
+            : []);
+          setPriceSuggestion(intent.isPriceSearch
+            ? { type: "search", label: getPriceSearchLabel(intent), parentCategory: recommendationIntent.categoryQuery || "Suggested search" }
+            : null);
+        }
         setSearchState("ready");
       } catch {
         setSearchSuggestions([]);
+        setProductSuggestions([]);
+        setPartnerSuggestions([]);
+        setPriceSuggestion(null);
         setSearchError("Search suggestions are temporarily unavailable. Press Enter to see results.");
         setSearchState("error");
       }
-    }, 280);
+    }, 180);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, catalogueProducts]);
 
   useEffect(() => {
     if (!searchOpen) return undefined;
     function closeSearchOnOutsidePointer(event) {
-      if (!searchFormRef.current?.contains(event.target)) setSearchOpen(false);
+      if (!searchFormRef.current?.contains(event.target)) {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }
     }
     document.addEventListener("pointerdown", closeSearchOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeSearchOnOutsidePointer);
@@ -1006,6 +1117,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setSearchOpen(false);
   }, [location.pathname, location.search]);
 
+  const categoryOptionOffset = priceSuggestion ? 1 : 0;
+  const productOptionOffset = categoryOptionOffset + searchSuggestions.length;
+  const partnerOptionOffset = productOptionOffset + productSuggestions.length;
+  const viewAllOptionIndex = partnerOptionOffset + partnerSuggestions.length;
+  const emptySearchPartners = searchPartnerStores();
   const activeNavigationItem = CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation);
   const activeNavigationViewAllHref = activeNavigation === "HEALTH & WELLNESS"
     ? `/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`
@@ -1258,14 +1374,35 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setRecentSearches(next);
   }
 
-  function runSearch(value = query) {
+  function buildSearchHref(value, baseHref = "/shop") {
+    const searchText = value.trim();
+    if (!searchText) return baseHref;
+    const [pathname, rawParams = ""] = baseHref.split("?");
+    const params = new URLSearchParams(rawParams);
+    const intent = parsePriceSearchQuery(searchText);
+    params.set("q", searchText);
+    params.delete("minPrice");
+    params.delete("minExclusive");
+    params.delete("maxPrice");
+    params.delete("maxExclusive");
+    if (intent.minPrice !== null) params.set("minPrice", String(intent.minPrice));
+    if (intent.minPrice !== null && intent.minPriceExclusive) params.set("minExclusive", "1");
+    if (intent.maxPrice !== null) params.set("maxPrice", String(intent.maxPrice));
+    if (intent.maxPrice !== null && intent.maxPriceExclusive) params.set("maxExclusive", "1");
+    if ((intent.sortByPrice || (intent.isPriceSearch && !intent.productQuery)) && !params.has("sort")) {
+      params.set("sort", "price-low");
+    }
+    return `${pathname}?${params.toString()}`;
+  }
+
+  function runSearch(value = query, baseHref = "/shop") {
     const searchText = value.trim();
     if (!searchText) return;
     updateRecentSearches(searchText);
     setQuery(searchText);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
-    navigate(`/shop?q=${encodeURIComponent(searchText)}`);
+    navigate(buildSearchHref(searchText, baseHref));
   }
 
   function selectSearchSuggestion(suggestion) {
@@ -1274,19 +1411,70 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       runSearch(suggestion.label);
       return;
     }
-    updateRecentSearches(query);
-    setSearchOpen(false);
-    setActiveSearchIndex(-1);
-    if (suggestion.type === "view-all") {
-      navigate(`/shop?q=${encodeURIComponent(query.trim())}`);
+    if (suggestion.type === "partner") {
+      window.open(suggestion.partner.url, "_blank", "noopener,noreferrer");
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
       return;
     }
-    navigate(suggestion.href);
+    if (suggestion.type === "search" || suggestion.type === "view-all") {
+      runSearch(suggestion.query || query);
+      return;
+    }
+    if (suggestion.type === "product") {
+      updateRecentSearches(query);
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
+      navigate(`/product/${encodeURIComponent(String(suggestion.product.id))}`);
+      return;
+    }
+    if (suggestion.type === "category") {
+      runSearch(query, suggestion.href);
+    }
+  }
+
+  function selectSearchOptionAt(index, isEmptyQuery) {
+    if (isEmptyQuery) {
+      if (index < recentSearches.length) {
+        selectSearchSuggestion({ type: "recent", label: recentSearches[index] });
+      } else {
+        selectSearchSuggestion({ type: "partner", partner: emptySearchPartners[index - recentSearches.length] });
+      }
+      return;
+    }
+    let optionIndex = 0;
+    if (priceSuggestion) {
+      if (index === optionIndex) {
+        selectSearchSuggestion(priceSuggestion);
+        return;
+      }
+      optionIndex += 1;
+    }
+    if (index < optionIndex + searchSuggestions.length) {
+      selectSearchSuggestion(searchSuggestions[index - optionIndex]);
+      return;
+    }
+    optionIndex += searchSuggestions.length;
+    if (index < optionIndex + productSuggestions.length) {
+      selectSearchSuggestion({ type: "product", product: productSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += productSuggestions.length;
+    if (index < optionIndex + partnerSuggestions.length) {
+      selectSearchSuggestion({ type: "partner", partner: partnerSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += partnerSuggestions.length;
+    if (searchState === "ready" && index === optionIndex) {
+      selectSearchSuggestion({ type: "view-all" });
+    }
   }
 
   function handleSearchKeyDown(event) {
     const isEmptyQuery = !query.trim();
-    const selectableCount = isEmptyQuery ? recentSearches.length : searchSuggestions.length + (searchState === "ready" ? 1 : 0);
+    const selectableCount = isEmptyQuery
+      ? recentSearches.length + emptySearchPartners.length
+      : (priceSuggestion ? 1 : 0) + searchSuggestions.length + productSuggestions.length + partnerSuggestions.length + (searchState === "ready" ? 1 : 0);
     if (event.key === "Escape") {
       if (searchOpen) {
         event.preventDefault();
@@ -1306,7 +1494,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     }
     if (event.key === "Enter" && searchOpen && query.trim()) {
       event.preventDefault();
-      runSearch(query);
+      if (activeSearchIndex >= 0) selectSearchOptionAt(activeSearchIndex, false);
+      else runSearch(query);
+      return;
+    }
+    if (event.key === "Enter" && searchOpen && isEmptyQuery && activeSearchIndex >= 0) {
+      event.preventDefault();
+      selectSearchOptionAt(activeSearchIndex, true);
     }
   }
 
@@ -1397,6 +1591,59 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       <span className="nav-search-suggestion-icon"><Icon name="search" size={17} /></span>
       <span className="nav-search-suggestion-copy"><strong>{renderSearchHighlight(suggestion.label, query)}</strong><small>{suggestion.parentCategory}</small></span>
     </button>;
+  }
+
+  function renderProductSuggestion(product, index, active = false) {
+    return <button
+      key={`product-${product.id}`}
+      id={`navbar-search-option-${index}`}
+      type="button"
+      role="option"
+      aria-selected={active}
+      aria-label={`View ${product.name} for ${formatCurrency(product.price)}`}
+      className={`nav-search-suggestion nav-search-product-suggestion${active ? " is-active" : ""}`}
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => selectSearchSuggestion({ type: "product", product })}
+    >
+      <span className="nav-search-suggestion-image">
+        {product.image
+          ? <img src={product.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+          : <Icon name="search" size={17} />}
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{renderSearchHighlight(product.name, parsePriceSearchQuery(query).productQuery)}</strong>
+        <small>{product.category || product.productType || "Product"}</small>
+      </span>
+      <strong className="nav-search-product-price">{formatCurrency(product.price)}</strong>
+    </button>;
+  }
+
+  function renderPartnerSuggestion(partner, index, active = false) {
+    return <a
+      key={partner.id}
+      id={`navbar-search-option-${index}`}
+      role="option"
+      aria-selected={active}
+      aria-label={`${partner.name}: ${partner.description} (opens in a new tab)`}
+      className={`nav-search-suggestion nav-search-partner-suggestion${active ? " is-active" : ""}`}
+      href={partner.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }}
+    >
+      <span className="nav-search-partner-logo">
+        <img src={partner.logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{partner.name}</strong>
+        <small>{partner.description}</small>
+      </span>
+      <Icon name="external" size={15} className="nav-search-partner-external" />
+    </a>;
   }
 
   function detectMyLocation() {
@@ -1531,6 +1778,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             value={query}
             onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
             onFocus={() => setSearchOpen(true)}
+            onClick={() => setSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}
             placeholder="Search products..."
             aria-label="Search products, brands and local stores"
@@ -1542,26 +1790,39 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           />
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
             {!query.trim() ? <>
-              <div className="nav-search-dropdown-heading"><strong>Recent searches</strong>{recentSearches.length > 0 && <button type="button" onClick={clearRecentSearches}>Clear all</button>}</div>
-              {recentSearches.length ? <div className="nav-search-recent-list">{recentSearches.map((item, index) => <div className="nav-search-recent-row" key={`${item}-${index}`}>
-                <button id={`navbar-search-option-${index}`} type="button" role="option" aria-selected={activeSearchIndex === index} className={`nav-search-recent${activeSearchIndex === index ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(index)} onClick={() => selectSearchSuggestion({ type: "recent", label: item })}>
-                  <Icon name="clock" size={16} /><span>{item}</span>
-                </button>
-                <button type="button" className="nav-search-remove-recent" aria-label={`Remove ${item} from recent searches`} onClick={() => {
-                  const next = recentSearches.filter((_, searchIndex) => searchIndex !== index);
-                  setRecentSearches(next);
-                  saveRecentSearches(next);
-                  setActiveSearchIndex(-1);
-                }}>×</button>
-              </div>)}</div> : <p className="nav-search-empty-hint">Your recent searches will appear here.</p>}
-              <div className="nav-search-trending"><strong>Trending searches</strong><p>Trending searches will appear when marketplace search analytics are available.</p></div>
+              {recentSearches.length > 0 && <>
+                <div className="nav-search-dropdown-heading"><strong>Recent searches</strong><button type="button" onClick={clearRecentSearches}>Clear all</button></div>
+                <div className="nav-search-recent-list">{recentSearches.map((item, index) => <div className="nav-search-recent-row" key={`${item}-${index}`}>
+                  <button id={`navbar-search-option-${index}`} type="button" role="option" aria-selected={activeSearchIndex === index} className={`nav-search-recent${activeSearchIndex === index ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(index)} onClick={() => selectSearchSuggestion({ type: "recent", label: item })}>
+                    <Icon name="clock" size={16} /><span>{item}</span>
+                  </button>
+                  <button type="button" className="nav-search-remove-recent" aria-label={`Remove ${item} from recent searches`} onClick={() => {
+                    const next = recentSearches.filter((_, searchIndex) => searchIndex !== index);
+                    setRecentSearches(next);
+                    saveRecentSearches(next);
+                    setActiveSearchIndex(-1);
+                  }}>×</button>
+                </div>)}</div>
+              </>}
+              <div className="nav-search-group nav-search-partners">
+                <h3>Explore Partner Stores</h3>
+                {emptySearchPartners.map((partner, index) => renderPartnerSuggestion(partner, recentSearches.length + index, activeSearchIndex === recentSearches.length + index))}
+              </div>
             </> : <>
-              <div className="nav-search-dropdown-heading"><strong>Categories &amp; product types</strong><span>{query.trim()}</span></div>
-              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Finding matching categories...</div>}
+              <div className="nav-search-dropdown-heading"><strong>Search recommendations</strong></div>
+              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Searching products and categories...</div>}
               {searchState === "error" && <div className="nav-search-status is-error" role="alert">{searchError}</div>}
-              {searchState === "ready" && !searchSuggestions.length && <div className="nav-search-status">No matching categories or product types. Press Enter to search the full catalogue.</div>}
-              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, index, activeSearchIndex === index))}
-              {searchState === "ready" && <button id={`navbar-search-option-${searchSuggestions.length}`} type="button" role="option" aria-selected={activeSearchIndex === searchSuggestions.length} className={`nav-search-view-all${activeSearchIndex === searchSuggestions.length ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(searchSuggestions.length)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
+              {searchState === "ready" && priceSuggestion && renderSearchSuggestion(priceSuggestion, 0, activeSearchIndex === 0)}
+              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, categoryOptionOffset + index, activeSearchIndex === categoryOptionOffset + index))}
+              {searchState === "ready" && productSuggestions.length > 0 && <div className="nav-search-group"><h3>Matching products</h3>
+                {productSuggestions.map((product, index) => renderProductSuggestion(product, productOptionOffset + index, activeSearchIndex === productOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && partnerSuggestions.length > 0 && <div className="nav-search-group nav-search-partners">
+                <h3>Partner stores</h3>
+                {partnerSuggestions.map((partner, index) => renderPartnerSuggestion(partner, partnerOptionOffset + index, activeSearchIndex === partnerOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && !searchSuggestions.length && !productSuggestions.length && !priceSuggestion && !partnerSuggestions.length && <div className="nav-search-status">No matching products or categories. Press Enter to see all results.</div>}
+              {searchState === "ready" && <button id={`navbar-search-option-${viewAllOptionIndex}`} type="button" role="option" aria-selected={activeSearchIndex === viewAllOptionIndex} className={`nav-search-view-all${activeSearchIndex === viewAllOptionIndex ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(viewAllOptionIndex)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
                 View all results for "{query.trim()}" <Icon name="arrow" size={16} />
               </button>}
             </>}
@@ -1917,12 +2178,28 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
     <>
       <main>
         <Reveal><section className="section categories-section">
-          <div className="section-head">
-            <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
-            <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
+          <div className="section-head categories-section-head">
+            <div className="categories-section-intro"><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+            <div className="categories-section-aside">
+              <div className="categories-section-partners">
+                <span className="categories-section-partners-label">Explore Our Partners</span>
+                <div className="categories-section-partner-list">
+                  <a className="categories-section-partner" href="https://sareecrafts.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit Saree Crafts (opens in a new tab)">
+                    <img src="/images/sales/sareecrafts-logo.png" alt="Saree Crafts" loading="lazy" decoding="async" />
+                  </a>
+                  <a className="categories-section-partner categories-section-partner--wysele" href="https://wysele-kisan.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Visit Wysele Kisan (opens in a new tab)">
+                    <img src="/images/sales/wysele-kisan-logo.png" alt="" loading="lazy" decoding="async" />
+                    <span>Wysele Kisan</span>
+                  </a>
+                </div>
+              </div>
+              <Link to="/categories" className="text-link categories-section-all-link">View All Categories <Icon name="arrow" size={17} /></Link>
+            </div>
           </div>
           <SalesCarousel />
         </section></Reveal>
+
+        <Reveal><ShopByBudget /></Reveal>
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
@@ -2018,8 +2295,31 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       ? group.subcategories.flatMap((item) => getProductTypesForSubcategory(item, allProducts))
       : []))]
     : [];
-  const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
-  const sortOrder = searchParams.get("sort") || "recommended";
+  const searchQuery = (searchParams.get("q") ?? "").trim();
+  const searchTerm = searchQuery.toLocaleLowerCase();
+  const searchIntent = parsePriceSearchQuery(searchQuery, { categories });
+  const requestedMinPrice = searchParams.has("minPrice") ? Number(searchParams.get("minPrice")) : searchIntent.minPrice;
+  const requestedMaxPrice = searchParams.has("maxPrice") ? Number(searchParams.get("maxPrice")) : searchIntent.maxPrice;
+  const searchMinPrice = Number.isFinite(requestedMinPrice) ? requestedMinPrice : null;
+  const searchMaxPrice = Number.isFinite(requestedMaxPrice) ? requestedMaxPrice : null;
+  const minPriceExclusive = searchParams.has("minPrice")
+    ? searchParams.get("minExclusive") === "1"
+    : searchIntent.minPriceExclusive;
+  const maxPriceExclusive = searchParams.has("maxPrice")
+    ? searchParams.get("maxExclusive") === "1"
+    : searchIntent.maxPriceExclusive;
+  const sortOrder = searchParams.get("sort")
+    || (searchIntent.sortByPrice || (searchIntent.isPriceSearch && !searchIntent.productQuery) ? "price-low" : "recommended");
+  const hasSearchPriceFilter = searchMinPrice !== null || searchMaxPrice !== null;
+  const searchPriceSummary = searchMinPrice !== null && searchMaxPrice !== null
+    ? `Between ${formatCurrency(searchMinPrice)} and ${formatCurrency(searchMaxPrice)}`
+    : searchMinPrice !== null
+      ? `${minPriceExclusive ? "Above" : "From"} ${formatCurrency(searchMinPrice)}`
+      : searchMaxPrice !== null
+        ? `${maxPriceExclusive ? "Below" : "Up to"} ${formatCurrency(searchMaxPrice)}`
+        : "";
+  const budgetLimit = getShopByBudgetLimit(searchParams);
+  const isBudgetListing = budgetLimit !== null;
   const categoryProducts = (categoryId === "fashion-men"
     ? getProductsForMenCategoryPath(allProducts, categoryPath)
     : allProducts.filter((product) => category === "All" || product.category === category))
@@ -2086,19 +2386,25 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     }, { replace });
   }
 
-  function clearShopFilterParams(params) {
+  function clearShopFilterParams(params, { preserveBudget = false } = {}) {
+    const preservedBudget = preserveBudget ? getShopByBudgetLimit(params) : null;
     new Set([
       ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...MEN_FASHION_FILTER_KEYS.map((key) => `filter_${key}`),
       ...SAREE_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
-      "filter_brand", "minPrice", "maxPrice", "pricePreset",
+      "filter_brand", "minPrice", "maxPrice", "maxExclusive", "pricePreset", "budget",
+      "minExclusive",
     ]).forEach((key) => params.delete(key));
+    if (preservedBudget !== null) {
+      params.set("budget", String(preservedBudget));
+      params.set("maxPrice", String(preservedBudget));
+    }
   }
 
   function selectCategory(nextCategory) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2119,7 +2425,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   function selectMenCategoryPath(path) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2144,6 +2450,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   function updatePriceRange(minimum, maximum) {
     updateSearchParams((params) => {
       params.delete("pricePreset");
+      params.delete("maxExclusive");
       if (minimum === "" || minimum == null) params.delete("minPrice");
       else params.set("minPrice", String(minimum));
       if (maximum === "" || maximum == null) params.delete("maxPrice");
@@ -2173,7 +2480,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
-  const matchingSearch = categoryProducts.filter((product) => !searchTerm || matchesSearchQuery(searchTerm, product));
+  const matchingSearch = categoryProducts.filter((product) => {
+    if (searchTerm && !matchesSearchQuery(searchIntent, product)) return false;
+    const price = Number(product.price);
+    if (searchMinPrice !== null && (!Number.isFinite(price)
+      || price < searchMinPrice || (minPriceExclusive && price === searchMinPrice))) return false;
+    if (isBudgetListing && !isProductWithinBudget(product, budgetLimit)) return false;
+    if (searchMaxPrice !== null && !isBudgetListing && (!Number.isFinite(price)
+      || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
+    return true;
+  });
+  const searchProductScores = new Map(searchIntent.productQuery
+    ? matchingSearch.map((product) => [
+      String(product.id ?? product.name),
+      getSearchProductScore(searchIntent, product),
+    ])
+    : []);
   const filteredProducts = isSareeListing
     ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
@@ -2193,6 +2515,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const visible = [...filteredProducts].sort((a, b) => {
     if (sortOrder === "price-low") return a.price - b.price;
     if (sortOrder === "price-high") return b.price - a.price;
+    if (sortOrder === "recommended" && searchIntent.productQuery) {
+      return searchProductScores.get(String(b.id ?? b.name)) - searchProductScores.get(String(a.id ?? a.name)) || a.price - b.price;
+    }
     if (sortOrder === "discount") {
       const discount = (product) => Number(product.originalPrice) > Number(product.price)
         ? (Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)
@@ -2243,7 +2568,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     : categoryId === "fashion-men" && categoryPath !== "men"
       ? categoryPathLabel || "Men's Fashion"
       : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
-  const shopHeading = requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
+  const shopHeading = isBudgetListing
+    ? `${category === "All" ? "Products" : category} Under ${formatCurrency(budgetLimit)}`
+    : requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
   const categoryBrowseBreadcrumb = browseGroup
     ? [
       { label: browseGroup.name, to: buildCategoryBrowseUrl(browseGroup.id) },
@@ -2329,7 +2656,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           ))}
         </nav>
       )}
-      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
+      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
         {categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
@@ -2406,7 +2733,10 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
               <label className="sort-bar mobile-sort">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}><option value="recommended">{isMenFashionListing ? "Relevance" : "Recommended"}</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>{isMenFashionListing && <><option value="newest" disabled={!hasListingDates}>Newest First</option><option value="rating">Customer Rating</option><option value="discount">Best Discount</option></>}</select></label>
             </div>
           </div>
-          <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          <p className="shop-result-count">
+            {visible.length} {visible.length === 1 ? "product" : "products"}
+            {(searchPriceSummary || searchIntent.sortByPrice) && <span> · {searchPriceSummary || "Lowest price first"}</span>}
+          </p>
           {(isMenFashionListing || isSareeListing) && filterChips.length > 0 && (
             <div className="applied-filter-bar">
               <div className="applied-filter-chips" aria-label="Applied filters">
@@ -2431,7 +2761,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
       <UiDrawer open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)} title="Filters" className="shop-filter-drawer">
@@ -6084,6 +6414,8 @@ export default function App() {
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
+  const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
@@ -6100,8 +6432,8 @@ export default function App() {
       {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
       {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute ? null : isCheckoutFlowPage
-        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly /></>
-        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} />}
+        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
+        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
       {!isAdminRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && <IntroSplash />}
       {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
@@ -6169,6 +6501,8 @@ export default function App() {
       </div>
       </CartQuantityContext.Provider>
       {isMarketplacePortal && <Footer />}
+      {showMobileBottomNav && <div className="mobile-bottom-nav-spacer" aria-hidden="true" />}
+      {showMobileBottomNav && <MobileNavigation cartCount={cartCount} user={authState.user} />}
     </>
     </MarketplaceDemoContext.Provider>
   );
