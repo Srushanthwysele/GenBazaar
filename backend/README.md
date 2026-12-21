@@ -109,6 +109,22 @@ The integration uses FASHN's current `tryon-max` single-task endpoint with `gene
 
 The defaults cap customers at two successful generations per UTC day, limit live provider usage to 20 credits per day and 200 per month, and allow two concurrent requests. Admins with the Super Admin or Operations Admin role can adjust these settings or disable the feature. Active requests reserve customer and provider capacity until they finish. Failed generations do not consume the customer success allowance or provider credits.
 
+### Self-hosted FASHN VTON (no per-image API credits)
+
+The optional `backend/ai-service` FastAPI adapter calls the official FASHN VTON v1.5 pipeline on a self-managed CUDA GPU. It does not download model weights, use a paid image API, or write customer images to disk. This workspace's current laptop has Intel UHD graphics and no CUDA GPU, so do not enable inference on this machine; use a separate GPU host with at least the upstream-documented 8 GB VRAM. See `backend/ai-service/README.md` for the upstream license notes, GPU setup, dependencies, health checks, and startup steps.
+
+After the GPU service is installed, set these values in the private NestJS environment. Selecting the local provider and configuring its URL opts into FASHN mode automatically; every config check and generation request still requires a successful `/health` response identifying the loaded v1.5 model before generation is enabled.
+
+```env
+VIRTUAL_TRYON_PROVIDER=local
+VIRTUAL_TRYON_LOCAL_URL=https://your-private-gpu-host
+VIRTUAL_TRYON_LOCAL_API_KEY=<same-long-random-secret-configured-on-the-GPU-host>
+```
+
+Use a loopback URL only for local development. Production requires HTTPS and a service key of at least 32 characters. With no URL configured the default remains demo/unavailable. The UI never substitutes a static sample for a successful AI result; if the host is offline or the model is not ready, the service stays disabled and explains why.
+
+Model v1.5 categories are `tops`, `bottoms`, and `one-pieces`. Sarees, lehengas, kurtas/kurtis and other Indian garments are not represented as a verified model category in this integration; they are not generated until separately evaluated. Confirm the Apache-2.0 model and the separate Human Parser/dependency licenses and deployment terms before commercial use.
+
 ### Hugging Face VTON alternative
 
 Set `VIRTUAL_TRYON_PROVIDER=huggingface`, `VIRTUAL_TRYON_MODE=live`, and `HF_TOKEN=<your Hugging Face token>` to use the public Gradio API for `fashn-ai/fashn-vton-1.5`. The backend uses the official `@gradio/client` package. The confirmed public endpoint is `/try_on` and its inputs are person image, garment image, `tops|bottoms|one-pieces`, `model|flat-lay`, sampling steps, guidance scale, seed, and segmentation-free mode. GenBazaar sends buffers to the Space through the Gradio client rather than exposing customer images through GenBazaar URLs.
@@ -138,8 +154,8 @@ The storefront currently includes local demo catalog entries. They work in demo 
 ### Local verification
 
 1. Apply the migration and generate the Prisma client using the setup commands above.
-2. Keep `VIRTUAL_TRYON_MODE=demo`, start the API and Vite frontend, and sign in using a backend-authenticated customer account. Open an eligible product (for example the Silk Saree), choose **See it on you**, upload a permitted sample photo, accept consent, and generate. The result is a static sample that is explicitly marked as not generated from the upload.
+2. Keep `VIRTUAL_TRYON_MODE=demo`, start the API and Vite frontend, and sign in using a backend-authenticated customer account. Open a supported product, choose **See it on you**, upload a permitted sample photo, and accept consent. Demo mode clearly reports that inference is off and never shows a static image as a generated result.
 3. Use **Backend account** on the Admin login screen with a pre-provisioned Super Admin or Operations Admin account to review analytics and change limits. The demo Admin adapter is intentionally not authorized for these endpoints.
-4. To test live API integration, first get explicit approval for provider charges, configure an API key and allow-listed product image host, and use an approved UUID product whose first image is HTTPS. A successful fast/1k output costs one FASHN credit; do not test against paid credentials without that approval.
+4. To test the self-hosted path, configure a GPU host following `backend/ai-service/README.md`, verify its health response and HTTPS/private network access, set the local provider environment variables, and use an approved UUID product whose first image uses an allow-listed HTTPS host. Do not send customer photos until the host is ready and the customer consents. No end-to-end inference was run in this workspace because it has no CUDA GPU and model weights were not downloaded.
 
 The customer workflow uses `POST /requests`, then polls `GET /requests/:id` until `completed` or `failed`, and requests the private result from `GET /requests/:id/result`. `POST /requests/:id/regenerate` makes a new, separately limited generation. A customer can remove their in-session preview and the temporary server result with `DELETE /requests/:id/photo`.

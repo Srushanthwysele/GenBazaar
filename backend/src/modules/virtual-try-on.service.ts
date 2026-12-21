@@ -14,6 +14,7 @@ import { PrismaService } from '../database/prisma.service';
 import type { AuthUser } from './auth/auth-user.interface';
 import type { CreateVirtualTryOnDto, UpdateVirtualTryOnSettingsDto } from './virtual-try-on.dto';
 import { HuggingFaceTryOnProvider } from './virtual-try-on-huggingface.provider';
+import { LocalVirtualTryOnProvider } from './local-virtual-try-on.provider';
 
 type MemoryUpload = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 type TemporaryResult = { dataUri: string; expiresAt: number };
@@ -33,6 +34,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly huggingFaceProvider: HuggingFaceTryOnProvider,
+    private readonly localProvider: LocalVirtualTryOnProvider,
   ) {}
 
   onModuleDestroy() {
@@ -63,6 +65,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
 
   private getMode(): 'demo' | 'live' {
     const provider = this.getProvider();
+    if (provider === 'local') return this.localProvider.isConfigured() ? 'live' : 'demo';
     const credentials = provider === 'huggingface'
       ? this.config.get<string>('HF_TOKEN', '').trim()
       : this.config.get<string>('FASHN_API_KEY', '').trim();
@@ -71,10 +74,11 @@ export class VirtualTryOnService implements OnModuleDestroy {
       : 'demo';
   }
 
-  private getProvider(): 'fashn' | 'huggingface' {
-    return this.config.get<string>('VIRTUAL_TRYON_PROVIDER', 'fashn').toLowerCase() === 'huggingface'
-      ? 'huggingface'
-      : 'fashn';
+  private getProvider(): 'fashn' | 'huggingface' | 'local' {
+    const provider = this.config.get<string>('VIRTUAL_TRYON_PROVIDER', 'local').toLowerCase();
+    if (provider === 'huggingface') return 'huggingface';
+    if (provider === 'local') return 'local';
+    return 'fashn';
   }
 
   private detectImageMime(buffer: Buffer): string | null {
@@ -173,19 +177,45 @@ export class VirtualTryOnService implements OnModuleDestroy {
   async getPublicConfig() {
     try {
       const settings = await this.ensureSettings();
+      const provider = this.getProvider();
+      const mode = this.getMode();
+      const localHealth = provider === 'local'
+        ? await this.localProvider.checkHealth()
+        : null;
+      const localInferenceReady = localHealth?.ready || false;
+      const localModeEnabled = provider !== 'local' || (mode === 'live' && localInferenceReady);
       return {
-        enabled: settings.enabled && this.isEnabledByEnvironment(),
-        mode: this.getMode(),
-        provider: this.getProvider(),
+        enabled: settings.enabled && this.isEnabledByEnvironment() && localModeEnabled,
+        mode: provider === 'local' && !localModeEnabled ? 'demo' : mode,
+        provider,
         dailyLimit: settings.dailyLimit,
+        localInferenceConfigured: this.localProvider.isConfigured(),
+        ...(localHealth ? {
+          localServiceReachable: localHealth.serviceReachable,
+          localInferenceReasonCode: localHealth.reasonCode,
+          localInferenceChecks: localHealth.checks || null,
+        } : {}),
+        localInferenceReady,
+        ...(localHealth && !localHealth.ready ? { unavailableReason: localHealth.message } : {}),
+        ...(localHealth?.ready ? { inferenceDevice: localHealth.device } : {}),
       };
     } catch {
+      const provider = this.getProvider();
+      const localHealth = provider === 'local' ? await this.localProvider.checkHealth() : null;
       return {
         enabled: false,
-        mode: this.getMode(),
-        provider: this.getProvider(),
+        mode: 'demo',
+        provider,
         dailyLimit: Number(this.config.get('VIRTUAL_TRYON_DAILY_LIMIT', 2)),
-        unavailableReason: 'Virtual Try-On settings could not be loaded. Check the database migration.',
+        localInferenceConfigured: this.localProvider.isConfigured(),
+        ...(localHealth ? {
+          localServiceReachable: localHealth.serviceReachable,
+          localInferenceReasonCode: localHealth.reasonCode,
+          localInferenceChecks: localHealth.checks || null,
+        } : {}),
+        localInferenceReady: localHealth?.ready || false,
+        ...(localHealth && !localHealth.ready ? { unavailableReason: localHealth.message } : {}),
+        settingsUnavailableReason: 'Virtual Try-On settings could not be loaded. Check the database connection and migration.',
       };
     }
   }
@@ -197,10 +227,16 @@ export class VirtualTryOnService implements OnModuleDestroy {
     const settings = await this.ensureSettings();
     if (!settings.enabled || !this.isEnabledByEnvironment()) throw new ServiceUnavailableException('Virtual Try-On is currently unavailable.');
     const mode = this.getMode();
-    const apiKey = this.config.get<string>('FASHN_API_KEY', '').trim();
     const provider = this.getProvider();
+    const garmentCategory = dto.garmentCategory;
+    if (provider === 'local') {
+      if (!garmentCategory) throw new BadRequestException('Select a supported garment category for local inference.');
+      if (mode !== 'live') throw new ServiceUnavailableException('Real Virtual Try-On is disabled. Configure local inference and set VIRTUAL_TRYON_MODE=live.');
+      await this.localProvider.assertReady();
+    }
+    const apiKey = this.config.get<string>('FASHN_API_KEY', '').trim();
     const selectedProduct = mode === 'live'
-      ? (provider === 'huggingface' && this.config.get<string>('NODE_ENV') !== 'production' && !UUID_PATTERN.test(dto.productId)
+      ? ((provider === 'huggingface' || provider === 'local') && this.config.get<string>('NODE_ENV') !== 'production' && !UUID_PATTERN.test(dto.productId)
         ? {
           id: dto.productId,
           name: dto.productName,
@@ -285,7 +321,24 @@ export class VirtualTryOnService implements OnModuleDestroy {
 
     if (mode === 'live') {
       try {
-        if (provider === 'huggingface') {
+        if (provider === 'local') {
+          const resultDataUri = await this.localProvider.generate({
+            personBuffer: file!.buffer,
+            personMime: mime,
+            garmentUrl: selectedProduct.imageUrl,
+            category: garmentCategory!,
+          });
+          this.cacheResult(request.id, resultDataUri);
+          request = await this.prisma.virtualTryOnRequest.update({
+            where: { id: request.id },
+            data: {
+              status: VirtualTryOnStatus.COMPLETED,
+              creditsConsumed: 0,
+              estimatedCost: 0,
+              resultExpiresAt: new Date(Date.now() + RESULT_TTL_MS),
+            },
+          });
+        } else if (provider === 'huggingface') {
           let garmentBuffer: Buffer | undefined;
           let garmentMime: string | undefined;
           try {
@@ -497,6 +550,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
       apiKeyConfigured: Boolean(this.config.get<string>('FASHN_API_KEY', '').trim()),
       provider: this.getProvider(),
       huggingFaceConfigured: Boolean(this.config.get<string>('HF_TOKEN', '').trim()),
+      localInferenceConfigured: this.localProvider.isConfigured(),
     };
   }
 
