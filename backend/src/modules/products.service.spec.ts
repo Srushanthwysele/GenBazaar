@@ -117,4 +117,19 @@ describe('ProductsService', () => {
       }),
     );
   });
+
+  it('returns available stock after subtracting reserved inventory', async () => {
+    prisma.product.findFirst.mockResolvedValue(
+      makeProduct('available-product', 'fashion', null, {
+        quantity: 5,
+        reserved: 2,
+      }),
+    );
+
+    const product = await service.findOne('available-product');
+
+    expect(product.stock).toBe(3);
+    expect(product.inStock).toBe(true);
+    expect(product.availability).toBe('in_stock');
+  });
 });

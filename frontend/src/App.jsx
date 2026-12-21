@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff, LockKeyhole, Mail, Store, UserRound } from "lucide-react";
 import sareImage from "./assets/images/sare.jpeg";
@@ -12,12 +12,16 @@ import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, reg
 import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
 import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
+import { addCustomerCartItem, clearCustomerCart, getCustomerCart, removeCustomerCartItem, synchronizeGuestCart, updateCustomerCartItem } from "./services/cartService";
+import { cartFromApi } from "./services/cartEntryMapper";
+import { fetchAndMergeGuestCart } from "./services/guestCartSync";
 import { getSellerInventory, updateSellerInventoryItem } from "./services/sellerInventoryService";
 import { buildInventoryUpdate } from "./services/sellerInventoryState";
 import { cancelCheckout, createCheckout, getCheckout } from "./services/checkoutService";
 import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails, validateCartCoupon } from "./services/cartPricing";
+import { fetchCartAvailability, getCartAvailability, getCartAvailabilityLabel, getCheckoutAvailabilityRefreshIds, isDatabaseCartItem, markCartAvailability, mergeCartAvailability } from "./services/cartAvailability";
 import { isScratchRewardCode, markCustomerScratchRewardUsed } from "./services/scratchRewards";
 import { isDemoVoucherCode, markCustomerDemoVoucherUsed } from "./services/rewardsHub";
 import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
@@ -2916,12 +2920,17 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
   );
 }
 
-function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation }) {
-  const stock = Number.isFinite(item.stock) ? item.stock : 10;
-  const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
+function CartItemRow({ item, availability, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation, actionsDisabled = false }) {
+  const stock = availability.stock;
+  const stockLabel = getCartAvailabilityLabel(item, availability);
+  const isOutOfStock = availability.status === "out_of_stock" || availability.status === "unavailable";
+  const hasInsufficientQuantity = availability.status === "available" && item.quantity > stock;
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
   const sellerSlug = item.sellerSlug || (item.seller || "dailymrt").toLowerCase().replaceAll(" ", "-");
-  const quantityOptions = Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
+  const quantityOptions = stock === null
+    ? Array.from({ length: Math.max(1, item.quantity) }, (_, index) => index + 1)
+    : Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
+  if (!quantityOptions.includes(item.quantity)) quantityOptions.push(item.quantity);
 
   return <article className={`cart-item${selected ? " is-selected" : ""}`} key={`${item.id}-${item.selectedOption || ""}`}>
     <label className="cart-item-checkbox">
@@ -2931,7 +2940,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
     <div className="cart-item-main">
       {item.isDemoGiftCard ? <Link className="cart-item-seller" to="/gift-cards">DailyMrt demo</Link> : <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>}
       <h2><Link to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`}>{item.name}</Link></h2>
-      <span className={`stock-status ${stock <= 0 ? "is-out" : stock <= 2 ? "is-low" : ""}`}>{stockLabel}</span>
+      <span className={`stock-status ${isOutOfStock ? "is-out" : hasInsufficientQuantity || (availability.status === "available" && stock <= 2) ? "is-low" : ""}`}>{stockLabel}</span>
       <div className="cart-item-selectors">
         {item.options?.values?.length > 0 && <label className="cart-option-select">{item.options.label}
           <select aria-label={`${item.options.label} for ${item.name}`} value={item.selectedOption || item.options.defaultValue} onChange={(event) => onOptionChange(item, event.target.value)}>
@@ -2939,14 +2948,14 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
           </select>
         </label>}
         <label className="cart-quantity-select">Qty
-          <select aria-label={`Quantity for ${item.name}`} value={item.quantity} disabled={stock <= 0} onChange={(event) => onQuantityChange(item, Number(event.target.value))}>
-            {quantityOptions.map((quantity) => <option key={quantity} value={quantity}>{quantity}</option>)}
+          <select aria-label={`Quantity for ${item.name}`} value={item.quantity} disabled={stock === 0 || availability.status === "unavailable" || actionsDisabled} onChange={(event) => onQuantityChange(item, Number(event.target.value))}>
+            {quantityOptions.map((quantity) => <option key={quantity} value={quantity} disabled={stock !== null && quantity > stock}>{quantity}</option>)}
           </select>
         </label>
       </div>
       <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
-        <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
+        <button type="button" className="cart-text-action" disabled={actionsDisabled} onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
     </div>
     <div className="cart-line-price">
@@ -2954,11 +2963,11 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
       {discount > 0 && <small>{discount}% off</small>}
     </div>
-    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
+    <button type="button" className="cart-item-remove" disabled={actionsDisabled} onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
   </article>;
 }
 
-function OrderBreakdown({ summary, priceLabel }) {
+function OrderBreakdown({ summary, priceLabel, authoritative = false }) {
   const safeSummary = {
     price: 0,
     discount: 0,
@@ -2977,16 +2986,18 @@ function OrderBreakdown({ summary, priceLabel }) {
     handlingFee: "Covers careful preparation and packing of your order.",
     convenienceFee: "Helps maintain a safe and reliable checkout experience.",
   };
-  const rows = [
-    { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
-    { label: "Discount", value: `−${formatCurrency(safeSummary.discount)}` },
-    { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
-    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
-    { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
-    { label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) },
-    { label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) },
-    { label: "Convenience fee", key: "convenienceFee", value: formatCurrency(safeSummary.convenienceFee) },
-  ];
+  const rows = authoritative
+    ? [{ label: "Items subtotal", value: formatCurrency(safeSummary.price) }]
+    : [
+        { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
+        { label: "Discount", value: `−${formatCurrency(safeSummary.discount)}` },
+        { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
+        ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
+        { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
+        { label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) },
+        { label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) },
+        { label: "Convenience fee", key: "convenienceFee", value: formatCurrency(safeSummary.convenienceFee) },
+      ];
   return <div className="order-breakdown">
     {rows.map((row) => <div className="order-summary-row" key={row.label}>
       <span>{row.label}{row.key && <button type="button" className="fee-info" title={feeDescriptions[row.key]} aria-label={`${row.label}: ${feeDescriptions[row.key]}`}>i</button>}</span>
@@ -3040,29 +3051,68 @@ function DeliveryPincode({ variant = "summary" }) {
   </div>;
 }
 
-function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true }) {
+function makeAuthoritativeCartSummary(cart) {
+  const subtotal = cart.reduce(
+    (sum, item) => sum + Number(item.price) * item.quantity,
+    0,
+  );
+  return {
+    price: subtotal,
+    discount: 0,
+    couponDiscount: 0,
+    deliveryDiscount: 0,
+    deliveryFee: 0,
+    platformFee: 0,
+    handlingFee: 0,
+    convenienceFee: 0,
+    total: subtotal,
+    savings: 0,
+  };
+}
+
+function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true, authoritativeSummary = null }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
-  const summary = calculateCartSummary(cart, couponCode, deliveryLocation, user?.id);
+  const summary = authoritativeSummary || calculateCartSummary(cart, couponCode, deliveryLocation, user?.id);
   return <aside className="order-summary checkout-order-summary">
-    <section className="checkout-offers">
+    {!authoritativeSummary && <section className="checkout-offers">
       <h2>Offers & coupons</h2>
       <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} />
-    </section>
+    </section>}
     <section className="checkout-price-details">
       <h2>Price details</h2>
-      <OrderBreakdown summary={summary} priceLabel="Total MRP" />
+      <OrderBreakdown summary={summary} priceLabel="Total MRP" authoritative={Boolean(authoritativeSummary)} />
     </section>
     {showDeliveryLocation && <DeliveryPincode />}
   </aside>;
 }
 
-function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishlisted, onToggleWishlist, couponCode, setCouponCode, onAdd, user }) {
+function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const selectAllRef = useRef(null);
+  const requestedAvailabilityIds = useRef(new Set());
+  const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
+  onRefreshAvailabilityRef.current = onRefreshAvailability;
+  const onRefreshCustomerCartRef = useRef(onRefreshCustomerCart);
+  onRefreshCustomerCartRef.current = onRefreshCustomerCart;
+  const [verifiedAvailabilityIds, setVerifiedAvailabilityIds] = useState(() => new Set());
   const [removedItem, setRemovedItem] = useState(null);
+  const databaseProductIds = [...new Set(cart.filter(isDatabaseCartItem).map((item) => String(item.id)))].sort();
+  const databaseProductIdsKey = databaseProductIds.join(",");
   const selectedItems = cart.filter((item) => item.selected !== false);
-  const outOfStock = selectedItems.some((item) => item.stock <= 0);
+  function currentAvailability(item) {
+    if (isDatabaseCartItem(item) && !verifiedAvailabilityIds.has(String(item.id))) {
+      return { status: "checking", stock: null };
+    }
+    return getCartAvailability(item, cartAvailability);
+  }
+  const outOfStock = selectedItems.some((item) => ["out_of_stock", "unavailable"].includes(currentAvailability(item).status));
+  const insufficientQuantity = selectedItems.some((item) => {
+    const availability = currentAvailability(item);
+    return availability.status === "available" && item.quantity > availability.stock;
+  });
+  const checkingAvailability = selectedItems.some((item) => currentAvailability(item).status === "checking");
+  const availabilityUnavailable = selectedItems.some((item) => currentAvailability(item).status === "unknown");
   const recommendations = products
     .filter((product) => !cart.some((item) => item.id === product.id) && !savedItems.some((item) => item.id === product.id))
     .map(getCatalogProduct);
@@ -3070,6 +3120,21 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = selectedItems.length > 0 && selectedItems.length < cart.length;
   }, [selectedItems.length, cart.length]);
+
+  useEffect(() => {
+    if (cartSyncStatus === "ready") {
+      void onRefreshCustomerCartRef.current();
+    }
+  }, [cartSyncStatus]);
+
+  useEffect(() => {
+    const productIds = databaseProductIds.filter((id) => !requestedAvailabilityIds.current.has(id));
+    if (!productIds.length) return;
+    productIds.forEach((id) => requestedAvailabilityIds.current.add(id));
+    onRefreshAvailabilityRef.current(productIds).then(() => {
+      setVerifiedAvailabilityIds((current) => new Set([...current, ...productIds]));
+    });
+  }, [databaseProductIdsKey]);
 
   function getItemKey(item) {
     return `${item.id}:${item.selectedOption || ""}`;
@@ -3085,11 +3150,18 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   }
 
   function changeQuantity(item, quantity) {
+    if (item.cartItemId) {
+      void onUpdateCartItem(item, quantity);
+      return;
+    }
     const key = `${item.id}:${item.selectedOption || ""}`;
     setCart((items) => items.map((entry) => {
       if (`${entry.id}:${entry.selectedOption || ""}` !== key) return entry;
-      const stock = Number.isFinite(entry.stock) ? entry.stock : 10;
-      return { ...entry, quantity: stock > 0 ? Math.max(1, Math.min(stock, quantity)) : entry.quantity };
+      const availability = currentAvailability(entry);
+      if (availability.status === "checking" || availability.status === "unknown") {
+        return { ...entry, quantity: Math.max(1, quantity) };
+      }
+      return { ...entry, quantity: availability.stock > 0 ? Math.max(1, Math.min(availability.stock, quantity)) : entry.quantity };
     }));
   }
 
@@ -3098,12 +3170,26 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     setCart((items) => items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key ? { ...entry, selectedOption } : entry));
   }
 
-  function removeItems(itemsToRemove) {
+  async function removeItems(itemsToRemove) {
     if (!itemsToRemove.length) return;
-    const keys = new Set(itemsToRemove.map(getItemKey));
-    const entries = itemsToRemove.map((item) => ({ item, index: cart.findIndex((entry) => getItemKey(entry) === getItemKey(item)) }));
-    setRemovedItem({ entries });
-    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+    const localItems = itemsToRemove.filter((item) => !item.cartItemId);
+    const persistentItems = itemsToRemove.filter((item) => item.cartItemId);
+    const removedItems = [...localItems];
+    if (localItems.length) {
+      const localKeys = new Set(localItems.map(getItemKey));
+      setCart((items) => items.filter((item) => !localKeys.has(getItemKey(item))));
+    }
+    if (persistentItems.length) {
+      removedItems.push(...await onRemoveCartItems(persistentItems));
+    }
+    if (!removedItems.length) return;
+    const removedKeys = new Set(removedItems.map(getItemKey));
+    setRemovedItem({
+      entries: removedItems.map((item) => ({
+        item,
+        index: cart.findIndex((entry) => getItemKey(entry) === getItemKey(item)),
+      })),
+    });
   }
 
   function removeItem(item) {
@@ -3114,46 +3200,52 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     removeItems(selectedItems);
   }
 
-  function undoRemove() {
+  async function undoRemove() {
     if (!removedItem) return;
+    const localEntries = removedItem.entries.filter(({ item }) => !item.cartItemId);
+    const persistentEntries = removedItem.entries.filter(({ item }) => item.cartItemId);
     setCart((items) => {
       const next = [...items];
-      [...removedItem.entries].sort((left, right) => left.index - right.index).forEach(({ item, index }) => {
+      [...localEntries].sort((left, right) => left.index - right.index).forEach(({ item, index }) => {
         next.splice(Math.min(index, next.length), 0, item);
       });
       return next;
     });
+    if (persistentEntries.length) {
+      await onRestoreCartItems(persistentEntries.map(({ item }) => item));
+    }
     setRemovedItem(null);
   }
 
-  function moveSelectedToWishlist() {
+  async function moveSelectedToWishlist() {
     if (!selectedItems.length) return;
-    const keys = new Set(selectedItems.map(getItemKey));
-    selectedItems.forEach((item) => ensureWishlisted(item.id));
-    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+    await onMoveItemsToWishlist(selectedItems);
   }
 
-  function saveForLater(item) {
-    setCart((items) => items.filter((entry) => entry !== item));
+  async function saveForLater(item) {
+    if (item.cartItemId) {
+      const removed = await onRemoveCartItems([item]);
+      if (!removed.length) return;
+    } else {
+      setCart((items) => items.filter((entry) => entry !== item));
+    }
     setSavedItems((items) => [...items.filter((entry) => `${entry.id}:${entry.selectedOption || ""}` !== `${item.id}:${item.selectedOption || ""}`), item]);
   }
 
-  function moveToCart(item) {
+  async function moveToCart(item) {
+    const added = await onAdd(item, item.quantity || 1);
+    if (added === false) return;
     const cartItem = { ...item, selected: true };
     setSavedItems((items) => items.filter((entry) => entry !== item));
-    setCart((items) => {
-      const key = getItemKey(cartItem);
-      const existing = items.find((entry) => `${entry.id}:${entry.selectedOption || ""}` === key);
-      if (!existing) return [...items, cartItem];
-      return items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key
-        ? { ...entry, selected: true, quantity: entry.stock > 0 ? Math.min(entry.stock, entry.quantity + item.quantity) : entry.quantity }
-        : entry);
-    });
   }
 
   return <main className={`inner-page cart-page${cart.length === 0 ? " is-empty" : ""}`}>
+    {cartSyncStatus === "loading" && <p className="checkout-stock-warning" role="status">Loading your saved cart…</p>}
+    {cartApiError && <p className="checkout-stock-warning" role="alert">{cartApiError} <button type="button" className="cart-text-action" onClick={onRetryCartSync}>Retry sync</button></p>}
     {cart.length > 0 && <div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div><span>{cart.reduce((sum, item) => sum + item.quantity, 0)} items</span></div>}
-    {cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title">
+    {cart.length === 0 ? cartSyncStatus === "loading"
+      ? <section className="empty-cart" role="status"><span className="eyebrow">Saved cart</span><h2>Loading your saved cart…</h2><p>Your cart items are being synchronized.</p></section>
+      : <section className="empty-cart" aria-labelledby="cart-empty-title">
       <div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark"><Icon name="spark" size={18} /></span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div>
       <span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2>
       <p>Discover thoughtful products from independent makers and nearby businesses.</p>
@@ -3165,23 +3257,26 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
         <div className="cart-selection-bar">
           <label className="cart-select-all"><input ref={selectAllRef} type="checkbox" checked={cart.length > 0 && selectedItems.length === cart.length} onChange={(event) => selectAllItems(event.target.checked)} /><span>{selectedItems.length}/{cart.length} ITEMS SELECTED</span></label>
           <div className="cart-selection-actions">
-            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={removeSelectedItems}>Remove</button>
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length || cartSyncStatus === "loading"} onClick={removeSelectedItems}>Remove</button>
             <span aria-hidden="true" />
-            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={moveSelectedToWishlist}>Move to wishlist</button>
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length || cartSyncStatus === "loading"} onClick={moveSelectedToWishlist}>Move to wishlist</button>
           </div>
         </div>
         <div className="cart-items">
-          {cart.map((item) => <CartItemRow key={`${item.id}-${item.selectedOption || ""}`} item={item} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} />)}
+          {cart.map((item) => <CartItemRow key={`${item.id}-${item.selectedOption || ""}`} item={item} availability={currentAvailability(item)} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} actionsDisabled={cartSyncStatus === "loading"} />)}
         </div>
         {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true"><Icon name="heart" size={18} /></span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
       </div>
       <div className="cart-summary-column">
-        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} />
+        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} authoritativeSummary={selectedItems.length > 0 && selectedItems.every((item) => item.cartItemId) ? makeAuthoritativeCartSummary(selectedItems) : null} />
         <p className="cart-legal-links">By placing your order, you agree to our <Link to="/terms-of-use">Terms of Use</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.</p>
-        <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
+        <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock || insufficientQuantity || checkingAvailability} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
           Place Order
         </button>
         {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items from your selection to continue.</p>}
+        {insufficientQuantity && <p className="checkout-stock-warning" role="alert">Update quantities for products with insufficient stock before continuing.</p>}
+        {checkingAvailability && <p className="checkout-stock-warning" role="status">Checking current product availability…</p>}
+        {availabilityUnavailable && <p className="checkout-stock-warning" role="status">Availability could not be verified. Inventory will be checked again when you place your order.</p>}
       </div>
     </div>}
     {removedItem && <p className="cart-undo" role="status">Item removed. <button type="button" onClick={undoRemove}>Undo</button></p>}
@@ -3207,11 +3302,15 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
 function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
   const [feedback, setFeedback] = useState("");
   const { product, entry } = savedProduct;
-  const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: product.stock ?? 10 };
+  const details = CART_PRODUCT_DETAILS[product.id] || {
+    originalPrice: product.price,
+    stock: product.stock ?? (isDatabaseProductId(product.id) ? 0 : 10),
+  };
   const rating = WISHLIST_PRODUCT_DETAILS[product.id]?.rating ?? 4.5;
   const originalPrice = details.originalPrice || product.originalPrice || product.price;
-  const isOutOfStock = details.stock <= 0;
-  const stockLabel = isOutOfStock ? "Out of stock" : details.stock <= 2 ? `Only ${details.stock} left` : "In stock";
+  const isUnavailable = product.availability === "unavailable";
+  const isOutOfStock = details.stock <= 0 || isUnavailable;
+  const stockLabel = isUnavailable ? "Product unavailable" : isOutOfStock ? "Out of stock" : details.stock <= 2 ? `Only ${details.stock} left` : "In stock";
   const priceDropped = Number(entry.savedPrice) > product.price;
 
   async function shareProduct() {
@@ -3255,7 +3354,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
-            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            ? <button type="button" className="button secondary wishlist-notify" disabled={isUnavailable} onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>{isUnavailable ? "Unavailable" : "Notify me"}</button>
             : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
           <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
         </div>
@@ -3274,8 +3373,12 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
     return product ? [{ product, entry, savedIndex }] : [];
   });
   const availableCategories = [...new Set([...allProducts, ...savedProducts.map(({ product }) => product)].map((product) => product.category).filter(Boolean))].sort();
-  const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
-  const movableIds = new Set(inStockItems.map(({ product }) => product.id));
+  const inStockItems = savedProducts.filter(({ product }) => (
+    product.availability !== "unavailable"
+    && (CART_PRODUCT_DETAILS[product.id]?.stock
+      ?? product.stock
+      ?? (isDatabaseProductId(product.id) ? 0 : 10)) > 0
+  ));
   const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
   const visibleProducts = savedProducts
     .filter(({ product }) => selectedCategory === "All categories" || product.category === selectedCategory)
@@ -3285,33 +3388,33 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
       return new Date(right.entry.savedAt).getTime() - new Date(left.entry.savedAt).getTime() || right.savedIndex - left.savedIndex;
     });
 
-  function moveToCart(savedProduct) {
-    onAdd(savedProduct.product, 1);
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
+  async function moveToCart(savedProduct) {
+    if (await onAdd(savedProduct.product, 1) === false) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
     setRemovedItem(null);
   }
 
-  function moveAllToCart() {
+  async function moveAllToCart() {
     if (!inStockItems.length) return;
-    inStockItems.forEach(({ product }) => {
-      onAdd(product, 1);
-      onToggleWishlist(product.id, product);
-    });
-    setWishlistEntries((items) => items.filter((entry) => !movableIds.has(entry.id)));
-    setRemovedItem(null);
+    for (const savedProduct of inStockItems) {
+      await moveToCart(savedProduct);
+    }
   }
 
-  function removeItem(savedProduct) {
+  async function removeItem(savedProduct) {
     const index = wishlistEntries.findIndex((entry) => entry.id === savedProduct.product.id);
     if (index < 0) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
     setRemovedItem({ entry: wishlistEntries[index], index });
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
 
-  function undoRemove() {
+  async function undoRemove() {
     if (!removedItem) return;
+    const product = allProducts.find((item) => String(item.id) === String(removedItem.entry.id))
+      || removedItem.entry.productSnapshot;
+    if (await onToggleWishlist(removedItem.entry.id, product) === false) return;
     setWishlistEntries((items) => {
       if (items.some((entry) => entry.id === removedItem.entry.id)) return items;
       const next = [...items];
@@ -3380,20 +3483,41 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
   );
 }
 
-function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescriptionRequests = [] }) {
+function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescriptionRequests = [], cartAvailability, onRefreshAvailability, cartUpdatedAt, isApiCustomer, isPersistentCart, cartSyncStatus, cartSyncError, onRefreshCustomerCart }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
-  const outOfStock = cart.some((item) => item.stock <= 0);
+  const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
+  onRefreshAvailabilityRef.current = onRefreshAvailability;
+  const missingProductIds = [...new Set(
+    cart.filter(isDatabaseCartItem)
+      .map((item) => String(item.id))
+      .filter((id) => !cartAvailability.has(id)),
+  )].sort();
+  const missingProductIdsKey = missingProductIds.join(",");
+  const databaseItems = cart.filter((item) => isDatabaseProductId(item.id));
+  const outOfStock = cart.some((item) => ["out_of_stock", "unavailable"].includes(getCartAvailability(item, cartAvailability).status));
+  const insufficientQuantity = cart.some((item) => {
+    const availability = getCartAvailability(item, cartAvailability);
+    return availability.status === "available" && item.quantity > availability.stock;
+  });
+  const checkingAvailability = cart.some((item) => getCartAvailability(item, cartAvailability).status === "checking");
   const invalidPrescription = cart.some((item) => {
     if (item.categoryId !== HEALTHCARE_CATEGORY_ID || item.prescriptionRequired !== true) return false;
     return !isPrescriptionCartLineValid(item, prescriptionRequests, user);
   });
   const demoGiftCardInCart = cart.some((item) => item.isDemoGiftCard);
+  const mixedCartTypes = databaseItems.length > 0 && databaseItems.length < cart.length;
+  const databaseCheckoutWithoutApiSession = databaseItems.length === cart.length && !isApiCustomer;
   const firstAddress = user.addresses?.[0];
   const formattedAddress = firstAddress
     ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
     : "";
   const [checkoutError, setCheckoutError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    if (missingProductIds.length) {
+      void onRefreshAvailabilityRef.current(missingProductIds);
+    }
+  }, [missingProductIdsKey]);
   function handleLocationKeyDown(event) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -3411,9 +3535,22 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
         event.preventDefault();
         setCheckoutError("");
         const formData = new FormData(event.currentTarget);
-        const summary = calculateCartSummary(cart, couponCode, deliveryLocation, user.id);
-        const databaseItems = cart.filter((item) => isDatabaseProductId(item.id));
-        if (databaseItems.length === cart.length) {
+        const summary = isPersistentCart
+          ? makeAuthoritativeCartSummary(cart)
+          : calculateCartSummary(cart, couponCode, deliveryLocation, user.id);
+        if (mixedCartTypes) {
+          setCheckoutError("Choose database products or demo products separately to continue checkout.");
+          return;
+        }
+        if (databaseCheckoutWithoutApiSession) {
+          setCheckoutError("Sign in to your customer account to check out catalogue products.");
+          return;
+        }
+        if (databaseItems.length === cart.length && isApiCustomer) {
+          if (!isPersistentCart) {
+            setCheckoutError(cartSyncError || "Your cart must finish syncing before checkout.");
+            return;
+          }
           if (!firstAddress?.id) {
             setCheckoutError("Choose a saved delivery address before reserving stock.");
             return;
@@ -3422,18 +3559,23 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
           try {
             const checkout = await createCheckout({
               addressId: firstAddress.id,
+              expectedCartUpdatedAt: cartUpdatedAt,
               items: databaseItems.map((item) => ({
                 productId: item.id,
                 quantity: item.quantity,
               })),
             });
-            onPlaceOrder({
+            await onPlaceOrder({
               id: checkout.orderId,
               orderNumber: checkout.orderNumber,
               placedAt: new Date().toISOString(),
               customerId: user.id,
               items: cart.map((item) => ({ ...item })),
-              summary,
+              summary: {
+                ...summary,
+                price: Number(checkout.subtotal),
+                total: Number(checkout.total),
+              },
               couponCode: summary.couponCode,
               pincode: deliveryLocation?.pinCode || "",
               deliveryCity: deliveryLocation?.city || "",
@@ -3442,6 +3584,7 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
               address: String(formData.get("address") || ""),
               deliveryOption: String(formData.get("deliveryOption") || "seller"),
               status: "Reserved",
+              isBackendOrder: true,
               fulfilmentStatus: "reserved",
               paymentStatus: "Payment pending",
               reservationExpiresAt: checkout.reservationExpiresAt,
@@ -3452,13 +3595,22 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
             });
             return;
           } catch (error) {
-            setCheckoutError(error instanceof Error ? error.message : "Could not reserve inventory.");
+            const refreshIds = getCheckoutAvailabilityRefreshIds(error, databaseItems);
+            if (refreshIds) {
+              setCheckoutError("This product is no longer available in the requested quantity. Please update your cart.");
+              await onRefreshAvailabilityRef.current(refreshIds);
+            } else if (error?.status === 409 && isPersistentCart) {
+              setCheckoutError(error instanceof Error ? error.message : "Your cart changed. Refresh it before checking out.");
+              await onRefreshCustomerCart();
+            } else {
+              setCheckoutError(error instanceof Error ? error.message : "Could not reserve inventory.");
+            }
             return;
           } finally {
             setSubmitting(false);
           }
         }
-        onPlaceOrder({
+        await onPlaceOrder({
           id: crypto.randomUUID(),
           orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
           placedAt: new Date().toISOString(),
@@ -3493,15 +3645,20 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
           <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
           <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
         </fieldset>
-        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || invalidPrescription || demoGiftCardInCart || !deliveryLocation}>{submitting ? "Reserving stock…" : "Place order"}</button>
-        {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError}</p>}
+        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}>{submitting ? "Reserving stock…" : "Place order"}</button>
+        {isApiCustomer && databaseItems.length > 0 && !isPersistentCart && <p className="checkout-stock-warning" role={cartSyncError ? "alert" : "status"}>{cartSyncError || (cartSyncStatus === "loading" ? "Loading your saved cart…" : "Your cart must finish syncing before checkout.")}</p>}
+        {mixedCartTypes && <p className="checkout-stock-warning" role="alert">Choose database products or demo products separately to continue checkout.</p>}
+        {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError} <Link to="/cart">Return to cart to update quantities.</Link></p>}
         {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items before placing your order.</p>}
+        {insufficientQuantity && <p className="checkout-stock-warning" role="alert">Available stock is lower than the quantity requested. Return to your cart to update it.</p>}
+        {checkingAvailability && <p className="checkout-stock-warning" role="status">Checking current product availability…</p>}
+        {cart.some((item) => getCartAvailability(item, cartAvailability).status === "unknown") && <p className="checkout-stock-warning" role="status">Availability could not be verified. The backend will verify inventory before reserving stock.</p>}
         {invalidPrescription && <p className="checkout-stock-warning" role="alert">A simulated approval for this exact product and quantity is required. This demo does not provide genuine pharmacist review or medicine fulfillment.</p>}
         {demoGiftCardInCart && <p className="checkout-stock-warning" role="alert">Gift card previews are for cart demonstration only. Gift card purchase and checkout are not enabled.</p>}
         {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
         <p className="payment-note">Payment gateway not configured. This order flow uses a confirmation placeholder.</p>
       </form>
-      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} />
+      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} authoritativeSummary={isPersistentCart ? makeAuthoritativeCartSummary(cart) : null} />
     </div>
   </main>;
 }
@@ -4361,13 +4518,13 @@ function AccountWishlistSection({ wishlistEntries, setWishlistEntries, onAdd, on
     const product = allProducts.find((item) => String(item.id) === String(entry.id)) || entry.productSnapshot;
     return product ? [{ product, entry, savedIndex }] : [];
   });
-  function moveToCart(savedProduct) {
-    onAdd(savedProduct.product, 1);
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
+  async function moveToCart(savedProduct) {
+    if (await onAdd(savedProduct.product, 1) === false) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
-  function removeItem(savedProduct) {
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
+  async function removeItem(savedProduct) {
+    await onToggleWishlist(savedProduct.product.id, savedProduct.product);
   }
   return (
     <section className="account-section account-wishlist">
@@ -5920,19 +6077,24 @@ function usePersistentArray(key, label) {
     }
   }, [key, label, state.items, state.readFailed]);
 
-  function updateItems(updater) {
+  const updateItems = useCallback((updater) => {
     setState((current) => ({
       items: typeof updater === "function" ? updater(current.items) : updater,
       error: "",
       readFailed: false,
     }));
-  }
+  }, []);
   return [state.items, updateItems, state.error];
 }
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [cart, setCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
+  const [guestCart, setGuestCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
+  const [backendCart, setBackendCart] = useState({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
+  const [cartSyncStatus, setCartSyncStatus] = useState("idle");
+  const [cartApiError, setCartApiError] = useState("");
+  const [cartSyncRequest, setCartSyncRequest] = useState(0);
+  const [cartAvailability, setCartAvailability] = useState(() => new Map());
   const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
   const [orders, setOrders, ordersStorageError] = usePersistentArray(ORDER_HISTORY_STORAGE_KEY, "order history");
   const [couponCode, setCouponCode] = useState("");
@@ -5953,6 +6115,23 @@ export default function App() {
       return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
     }
   });
+  const apiCartSession = isBackendSession() && authState.user?.role === "customer";
+  const apiCartReady = apiCartSession && cartSyncStatus === "ready";
+  const cart = apiCartReady
+    ? [...backendCart.items, ...guestCart.filter((item) => !isDatabaseCartItem(item))]
+    : guestCart;
+  function setCart(updater) {
+    if (!apiCartReady) {
+      setGuestCart(updater);
+      return;
+    }
+    const nextItems = typeof updater === "function" ? updater(cart) : updater;
+    setBackendCart((current) => ({
+      ...current,
+      items: nextItems.filter(isDatabaseCartItem),
+    }));
+    setGuestCart(nextItems.filter((item) => !isDatabaseCartItem(item)));
+  }
   const apiWishlistSession = isBackendSession() && authState.user?.role === "customer";
   const wishlistEntries = apiWishlistSession ? backendWishlistEntries : guestWishlistEntries;
   const wishlist = wishlistEntries.map((entry) => entry.id);
@@ -6002,6 +6181,46 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!apiCartSession) {
+      setBackendCart({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
+      setCartSyncStatus("idle");
+      setCartApiError("");
+      return undefined;
+    }
+
+    let active = true;
+    setCartSyncStatus("loading");
+    setCartApiError("");
+    const guestDatabaseItems = readPersistentArray(CART_STORAGE_KEY, "your cart").items
+      .filter(isDatabaseCartItem);
+    const guestItems = guestDatabaseItems.map((item) => ({
+      productId: String(item.id),
+      quantity: item.quantity,
+    }));
+    fetchAndMergeGuestCart(guestItems, {
+      getCart: getCustomerCart,
+      synchronize: synchronizeGuestCart,
+    })
+      .then(({ cart: response, mergedProductIds }) => {
+        if (!active) return;
+        const updatedCart = cartFromApi(response);
+        const mergedIds = new Set(mergedProductIds);
+        setBackendCart(updatedCart);
+        setGuestCart((items) => items.filter((item) => !mergedIds.has(String(item.id))));
+        setCartSyncStatus("ready");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCartApiError(error instanceof Error ? error.message : "Could not synchronize your cart.");
+        setCartSyncStatus("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [apiCartSession, authState.user?.id, cartSyncRequest, setGuestCart]);
 
   useEffect(() => {
     let active = true;
@@ -6089,6 +6308,147 @@ export default function App() {
     actionToastTimer.current = window.setTimeout(() => setActionToast(""), 2600);
   }
 
+  function applyCustomerCart(response) {
+    const updatedCart = cartFromApi(response);
+    setBackendCart((current) => {
+      const currentVersion = current.updatedAt ? new Date(current.updatedAt).getTime() : -1;
+      const nextVersion = updatedCart.updatedAt ? new Date(updatedCart.updatedAt).getTime() : -1;
+      if (nextVersion < currentVersion) return current;
+      const selectedByProductId = new Map(
+        current.items.map((item) => [String(item.id), item.selected !== false]),
+      );
+      return {
+        ...updatedCart,
+        items: updatedCart.items.map((item) => ({
+          ...item,
+          selected: selectedByProductId.get(String(item.id)) ?? true,
+        })),
+      };
+    });
+    setCartApiError("");
+    return updatedCart;
+  }
+
+  async function refreshCustomerCart() {
+    try {
+      applyCustomerCart(await getCustomerCart());
+      return true;
+    } catch (error) {
+      setCartApiError(error instanceof Error ? error.message : "Could not refresh your cart.");
+      return false;
+    }
+  }
+
+  async function updateServerCartQuantity(item, quantity) {
+    if (!backendCart.updatedAt || !item.cartItemId) {
+      showActionToast("Your cart is still syncing. Please try again.");
+      return false;
+    }
+    try {
+      applyCustomerCart(await updateCustomerCartItem(
+        item.cartItemId,
+        quantity,
+        backendCart.updatedAt,
+      ));
+      return true;
+    } catch (error) {
+      setCartApiError(error instanceof Error ? error.message : "Could not update your cart.");
+      showActionToast(error instanceof Error ? error.message : "Could not update your cart.");
+      if (error?.status === 409) await refreshCustomerCart();
+      return false;
+    }
+  }
+
+  async function removeServerCartItems(items) {
+    const removed = [];
+    if (
+      items.length > 0
+      && items.length === backendCart.items.length
+      && items.every((item) => backendCart.items.some((entry) => entry.cartItemId === item.cartItemId))
+    ) {
+      try {
+        applyCustomerCart(await clearCustomerCart(backendCart.updatedAt));
+        return items;
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not clear your cart.");
+        showActionToast(error instanceof Error ? error.message : "Could not clear your cart.");
+        if (error?.status === 409) await refreshCustomerCart();
+        return removed;
+      }
+    }
+    for (const item of items) {
+      if (!item.cartItemId) continue;
+      try {
+        applyCustomerCart(await removeCustomerCartItem(item.cartItemId));
+        removed.push(item);
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not remove this cart item.");
+        showActionToast(error instanceof Error ? error.message : "Could not remove this cart item.");
+        if (error?.status === 409) await refreshCustomerCart();
+      }
+    }
+    return removed;
+  }
+
+  async function restoreServerCartItems(items) {
+    for (const item of items) {
+      try {
+        applyCustomerCart(await addCustomerCartItem(item.id, item.quantity));
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not restore this cart item.");
+        showActionToast(error instanceof Error ? error.message : "Could not restore this cart item.");
+      }
+    }
+  }
+
+  async function ensureWishlisted(productId, productSnapshot) {
+    if (wishlistEntries.some((entry) => String(entry.id) === String(productId))) {
+      return true;
+    }
+    if (apiWishlistSession && isDatabaseProductId(productId)) {
+      try {
+        const item = await addCustomerWishlistItem(productId);
+        setBackendWishlistEntries((items) => [
+          ...items.filter((entry) => String(entry.id) !== String(productId)),
+          wishlistEntryFromApi(item),
+        ]);
+        return true;
+      } catch (error) {
+        if (error?.status === 409) return true;
+        showActionToast(error instanceof Error ? error.message : "Could not update your wishlist.");
+        return false;
+      }
+    }
+    const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
+    if (!product) return false;
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
+      ? items
+      : [...items, createWishlistEntry(product)]);
+    return true;
+  }
+
+  async function moveCartItemsToWishlist(items) {
+    const removedFromCart = [];
+    for (const item of items) {
+      if (!(await ensureWishlisted(item.id, item))) continue;
+      if (item.cartItemId) {
+        const removed = await removeServerCartItems([item]);
+        removedFromCart.push(...removed);
+      } else {
+        setGuestCart((current) => current.filter((entry) =>
+          !(String(entry.id) === String(item.id)
+            && (entry.selectedOption || "") === (item.selectedOption || "")),
+        ));
+        removedFromCart.push(item);
+      }
+    }
+    return removedFromCart;
+  }
+
+  function retryCartSync() {
+    setCartSyncRequest((request) => request + 1);
+  }
+
   function persistDeliveryLocation(deliveryLocation) {
     const savedLocation = { city: deliveryLocation.city.trim(), pinCode: deliveryLocation.pinCode };
     try {
@@ -6147,11 +6507,26 @@ export default function App() {
     }
   }
 
-  function addToCart(product, quantity = 1, sourceElement) {
+  async function addToCart(product, quantity = 1, sourceElement) {
     let requestedQuantity = Math.max(1, quantity);
     if (product.isPurchaseRestricted) {
       showActionToast("This product is unavailable in the demo.");
-      return;
+      return false;
+    }
+    if (apiCartSession && isDatabaseProductId(product.id)) {
+      if (!apiCartReady) {
+        showActionToast("Your cart is syncing. Please try again in a moment.");
+        return false;
+      }
+      try {
+        applyCustomerCart(await addCustomerCartItem(product.id, requestedQuantity));
+        showActionToast(`${product.name} added to cart.`);
+        return true;
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not add this product to your cart.");
+        showActionToast(error instanceof Error ? error.message : "Could not add this product to your cart.");
+        return false;
+      }
     }
     const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.originalPrice || product.price, stock: product.stock ?? 10, deliveryDays: 3, returnPolicy: "7-day returns" };
     const selectedOption = details.options?.defaultValue || "";
@@ -6165,7 +6540,7 @@ export default function App() {
         : [...items, { ...newItem, quantity: details.stock > 0 ? Math.min(details.stock, requestedQuantity) : requestedQuantity }];
     });
     showActionToast(`${product.name} added to cart.`);
-
+    return true;
   }
 
   function submitMockPrescription(product, requestedQuantity = 1) {
@@ -6184,8 +6559,18 @@ export default function App() {
     setPrescriptionRequests((items) => items.map((item) => item.id === requestId ? withSimulatedPrescriptionStatus(item, status) : item));
   }
 
-  function changeCartQuantity(product, delta) {
+  async function changeCartQuantity(product, delta) {
     if (delta > 0) { addToCart(product, 1); return; }
+    if (apiCartReady && isDatabaseProductId(product.id)) {
+      const item = backendCart.items.find((entry) => String(entry.id) === String(product.id));
+      if (!item) return;
+      if (item.quantity <= 1) {
+        await removeServerCartItems([item]);
+      } else {
+        await updateServerCartQuantity(item, item.quantity - 1);
+      }
+      return;
+    }
     const details = CART_PRODUCT_DETAILS[product.id] || {};
     const option = details.options?.defaultValue || "";
     setCart((items) => items.flatMap((item) => {
@@ -6206,26 +6591,34 @@ export default function App() {
           setBackendWishlistEntries((items) => items.filter((entry) => String(entry.id) !== String(productId)));
         }
         showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+        return true;
       } catch (error) {
         showActionToast(error instanceof Error ? error.message : "Could not update your wishlist.");
+        return false;
       }
-      return;
     }
     const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
-    if (!product) return;
+    if (!product) return false;
     setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
       ? items.filter((entry) => String(entry.id) !== String(productId))
       : [...items, createWishlistEntry(product)]);
     showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+    return true;
   }
 
-  function ensureWishlisted(productId) {
-    const product = allProducts.find((item) => String(item.id) === String(productId));
-    if (!product) return;
-    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId)) ? items : [...items, createWishlistEntry(product)]);
+  async function refreshCartAvailability(productIds) {
+    const ids = [...new Set(productIds.map(String).filter((id) => isDatabaseProductId(id)))];
+    if (!ids.length) return new Map();
+    const checking = new Map(ids.map((id) => [id, { status: "checking", stock: null }]));
+    setCartAvailability((current) => new Map([...current, ...checking]));
+    setCart((items) => markCartAvailability(items, ids));
+    const latestAvailability = await fetchCartAvailability(ids, getProductById);
+    setCartAvailability((current) => new Map([...current, ...latestAvailability]));
+    setCart((items) => mergeCartAvailability(items, latestAvailability));
+    return latestAvailability;
   }
 
-  function placeOrder(order) {
+  async function placeOrder(order) {
     if (isScratchRewardCode(order.summary?.couponCode)) {
       try {
         markCustomerScratchRewardUsed(authState.user?.id, order.summary.couponCode, order.id);
@@ -6242,8 +6635,21 @@ export default function App() {
       }
     }
     setOrders((items) => [order, ...items]);
-    const placedItemKeys = new Set(order.items.map((item) => `${item.id}:${item.selectedOption || ""}`));
-    setCart((items) => items.filter((item) => !placedItemKeys.has(`${item.id}:${item.selectedOption || ""}`)));
+    if (order.isBackendOrder) {
+      const placedProductIds = new Set(order.items.map((item) => String(item.id)));
+      setBackendCart((current) => ({
+        ...current,
+        items: current.items.filter((item) => !placedProductIds.has(String(item.id))),
+      }));
+      try {
+        applyCustomerCart(await getCustomerCart());
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "The order was placed, but your cart could not be refreshed.");
+      }
+    } else {
+      const placedItemKeys = new Set(order.items.map((item) => `${item.id}:${item.selectedOption || ""}`));
+      setCart((items) => items.filter((item) => !placedItemKeys.has(`${item.id}:${item.selectedOption || ""}`)));
+    }
     setCouponCode("");
     navigate(`/order-confirmation/${order.id}`);
   }
@@ -6317,10 +6723,10 @@ export default function App() {
           <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} />} />
           <Route path="/product/:id" element={<ProductDetails onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
-          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} ensureWishlisted={ensureWishlisted} onToggleWishlist={toggleWishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} />} />
+          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={apiCartError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
           <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
-            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} />
+            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
           <Route path="/order-confirmation/:orderId" element={authState.user?.role === "customer"
             ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} onCancelOrder={cancelOrder} />

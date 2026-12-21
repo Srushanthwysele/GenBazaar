@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/database/prisma.service';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -10,7 +11,14 @@ describe('AppController (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        inventoryReservation: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -53,6 +61,41 @@ describe('AppController (e2e)', () => {
           },
         ],
       })
+      .expect(401);
+  });
+
+  it('requires authentication to read a cart', () => {
+    return request(app.getHttpServer()).get('/cart').expect(401);
+  });
+
+  it('requires authentication to add a cart item', () => {
+    return request(app.getHttpServer())
+      .post('/cart/items')
+      .send({
+        productId: '00000000-0000-4000-8000-000000000002',
+        quantity: 1,
+      })
+      .expect(401);
+  });
+
+  it('requires authentication to synchronize a guest cart', () => {
+    return request(app.getHttpServer())
+      .post('/cart/sync')
+      .send({
+        items: [
+          {
+            productId: '00000000-0000-4000-8000-000000000002',
+            quantity: 1,
+          },
+        ],
+      })
+      .expect(401);
+  });
+
+  it('requires authentication to clear a cart', () => {
+    return request(app.getHttpServer())
+      .delete('/cart')
+      .send({ expectedCartUpdatedAt: '2026-12-21T10:00:00.000Z' })
       .expect(401);
   });
 

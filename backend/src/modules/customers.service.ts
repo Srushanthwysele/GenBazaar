@@ -49,8 +49,16 @@ export class CustomersService {
       status: ProductStatus;
       images: Array<{ id: string; url: string; altText: string | null }>;
       inventory: { quantity: number; reserved: number } | null;
-      business: { name: string; slug: string };
-      category: { name: string; slug: string };
+      business: {
+        name: string;
+        slug: string;
+        status: BusinessStatus;
+        seller: {
+          verificationStatus: VerificationStatus;
+          user: { status: UserStatus };
+        };
+      };
+      category: { name: string; slug: string; active: boolean };
     };
   }) {
     const stock = Math.max(
@@ -58,6 +66,13 @@ export class CustomersService {
       (entry.product.inventory?.quantity ?? 0) -
         (entry.product.inventory?.reserved ?? 0),
     );
+    const active =
+      entry.product.status === ProductStatus.APPROVED &&
+      entry.product.business.status === BusinessStatus.ACTIVE &&
+      entry.product.business.seller.verificationStatus ===
+        VerificationStatus.APPROVED &&
+      entry.product.business.seller.user.status === UserStatus.ACTIVE &&
+      entry.product.category.active;
     return {
       id: entry.id,
       productId: entry.product.id,
@@ -66,8 +81,12 @@ export class CustomersService {
       images: entry.product.images,
       image: entry.product.images[0]?.url ?? null,
       price: Number(entry.product.price),
-      availability: stock > 0 ? 'in_stock' : 'out_of_stock',
-      inStock: stock > 0,
+      availability: !active
+        ? 'unavailable'
+        : stock > 0
+          ? 'in_stock'
+          : 'out_of_stock',
+      inStock: active && stock > 0,
       stock,
       status: entry.product.status,
       seller: entry.product.business.name,
@@ -88,7 +107,15 @@ export class CustomersService {
           include: {
             images: { orderBy: { sortOrder: 'asc' } },
             inventory: true,
-            business: true,
+            business: {
+              include: {
+                seller: {
+                  include: {
+                    user: { select: { status: true } },
+                  },
+                },
+              },
+            },
             category: true,
           },
         },
@@ -119,7 +146,15 @@ export class CustomersService {
       include: {
         images: { orderBy: { sortOrder: 'asc' } },
         inventory: true,
-        business: true,
+        business: {
+          include: {
+            seller: {
+              include: {
+                user: { select: { status: true } },
+              },
+            },
+          },
+        },
         category: true,
       },
     });
@@ -135,7 +170,15 @@ export class CustomersService {
             include: {
               images: { orderBy: { sortOrder: 'asc' } },
               inventory: true,
-              business: true,
+              business: {
+                include: {
+                  seller: {
+                    include: {
+                      user: { select: { status: true } },
+                    },
+                  },
+                },
+              },
               category: true,
             },
           },
@@ -153,10 +196,7 @@ export class CustomersService {
     }
   }
 
-  async removeWishlistItem(
-    userId: string,
-    productId: string,
-  ): Promise<void> {
+  async removeWishlistItem(userId: string, productId: string): Promise<void> {
     const customerId = await this.getCustomerProfileId(userId);
     await this.prisma.wishlistEntry.deleteMany({
       where: { customerId, productId },
@@ -209,7 +249,11 @@ export class CustomersService {
             email,
             phone: phoneNumber,
             ...(input.dateOfBirth !== undefined
-              ? { dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null }
+              ? {
+                  dateOfBirth: input.dateOfBirth
+                    ? new Date(input.dateOfBirth)
+                    : null,
+                }
               : {}),
             ...(email !== current.email ? { emailVerified: true } : {}),
           },
@@ -249,12 +293,12 @@ export class CustomersService {
     }
 
     const strongPassword =
-      input.newPassword.length >= 8
-      && input.newPassword.length <= 128
-      && /[a-z]/.test(input.newPassword)
-      && /[A-Z]/.test(input.newPassword)
-      && /\d/.test(input.newPassword)
-      && /[^A-Za-z0-9]/.test(input.newPassword);
+      input.newPassword.length >= 8 &&
+      input.newPassword.length <= 128 &&
+      /[a-z]/.test(input.newPassword) &&
+      /[A-Z]/.test(input.newPassword) &&
+      /\d/.test(input.newPassword) &&
+      /[^A-Za-z0-9]/.test(input.newPassword);
     if (!strongPassword) {
       throw new BadRequestException('Please choose a stronger password.');
     }

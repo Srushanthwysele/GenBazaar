@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -180,6 +181,72 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     const expiresAt = new Date(Date.now() + this.reservationTtlSeconds * 1_000);
 
     await this.prisma.$transaction(async (tx) => {
+      if (input.expectedCartUpdatedAt) {
+        const cart = await tx.cart.findUnique({
+          where: { customerId: profile.id },
+          select: { id: true },
+        });
+        if (!cart) {
+          throw new ConflictException(
+            'Your cart changed. Refresh it before checking out.',
+          );
+        }
+
+        await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "Cart" WHERE "id" = ${cart.id}::uuid FOR UPDATE
+        `;
+        const lockedCart = await tx.cart.findUniqueOrThrow({
+          where: { id: cart.id },
+          select: { id: true, updatedAt: true },
+        });
+        if (
+          new Date(input.expectedCartUpdatedAt).getTime() !==
+          lockedCart.updatedAt.getTime()
+        ) {
+          throw new ConflictException(
+            'Your cart changed on another device. Refresh it before checking out.',
+          );
+        }
+
+        const storedItems = await tx.cartItem.findMany({
+          where: {
+            cartId: cart.id,
+            productId: { in: productIds },
+            variantId: null,
+          },
+          select: { productId: true, quantity: true },
+        });
+        if (
+          storedItems.length !== requested.size ||
+          [...requested].some(([productId, quantity]) => {
+            const stored = storedItems.find(
+              (item) => item.productId === productId,
+            );
+            return !stored || stored.quantity !== quantity;
+          })
+        ) {
+          throw new ConflictException(
+            'Your cart quantities changed. Refresh it before checking out.',
+          );
+        }
+
+        await tx.cartItem.deleteMany({
+          where: {
+            cartId: cart.id,
+            productId: { in: productIds },
+            variantId: null,
+          },
+        });
+        await tx.cart.update({
+          where: { id: cart.id },
+          data: {
+            updatedAt: new Date(
+              Math.max(Date.now(), lockedCart.updatedAt.getTime() + 1),
+            ),
+          },
+        });
+      }
+
       await tx.order.create({
         data: {
           id: orderId,

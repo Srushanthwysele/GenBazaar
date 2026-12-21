@@ -2,7 +2,9 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsInt,
+  IsOptional,
   IsUUID,
   Max,
   Min,
@@ -22,6 +24,10 @@ export class CheckoutItemDto {
 export class CheckoutDto {
   @IsUUID()
   addressId!: string;
+
+  @IsOptional()
+  @IsDateString()
+  expectedCartUpdatedAt?: string;
 
   @IsArray()
   @ArrayMinSize(1)
