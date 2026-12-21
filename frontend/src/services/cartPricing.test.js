@@ -41,7 +41,7 @@ test("applies the earned 5% demo coupon to the eligible cart subtotal", () => {
   const coupon = createEarnedCoupon(customerId);
 
   const summary = calculateCartSummary([
-    { price: 1000, quantity: 1, category: "Fashion – Men" },
+    { price: 1000, quantity: 1, category: "Fashion - Men" },
     { price: 1000, quantity: 1, category: "Grocery & Essentials" },
   ], coupon.code, null, customerId);
 
@@ -81,16 +81,16 @@ test("applies claimed category vouchers only to matching products", () => {
   installStorage();
   const { voucher } = claimDemoVoucher("voucher-customer", "fashion-15");
   const eligible = calculateCartSummary([
-    { price: 2000, quantity: 1, category: "Fashion – Women" },
+    { price: 2000, quantity: 1, category: "Fashion - Women" },
   ], voucher.code, null, "voucher-customer");
   const unrelated = calculateCartSummary([
     { price: 2000, quantity: 1, category: "Grocery & Essentials" },
   ], voucher.code, null, "voucher-customer");
   const belowMinimum = calculateCartSummary([
-    { price: 500, quantity: 1, category: "Fashion – Women" },
+    { price: 500, quantity: 1, category: "Fashion - Women" },
   ], voucher.code, null, "voucher-customer");
   const unclaimed = calculateCartSummary([
-    { price: 2000, quantity: 1, category: "Fashion – Women" },
+    { price: 2000, quantity: 1, category: "Fashion - Women" },
   ], voucher.code, null, "another-customer");
 
   assert.equal(eligible.couponEligible, true);
@@ -103,7 +103,7 @@ test("applies claimed category vouchers only to matching products", () => {
 
   markCustomerDemoVoucherUsed("voucher-customer", voucher.code, "order-1");
   const reused = calculateCartSummary([
-    { price: 2000, quantity: 1, category: "Fashion – Women" },
+    { price: 2000, quantity: 1, category: "Fashion - Women" },
   ], voucher.code, null, "voucher-customer");
   assert.equal(reused.couponEligible, false);
   assert.equal(reused.couponDiscount, 0);

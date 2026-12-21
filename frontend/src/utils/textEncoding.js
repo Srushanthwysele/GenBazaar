@@ -1,8 +1,9 @@
 const MOJIBAKE_REPLACEMENTS = [
-  ["\u00e2\u20ac\u009d", "”"],
-  ["\u00e2\u20ac\u201d", "”"],
-  ["\u00e2\u20ac\u201c", "“"],
-  ["\u00e2\u20ac\u2122", "’"],
+  ["\u00e2\u20ac\u009d", "\""],
+  ["\u00e2\u20ac\u201d", "—"],
+  ["\u00e2\u20ac\u201c", "–"],
+  ["\u00e2\u20ac\u0153", "\""],
+  ["\u00e2\u20ac\u2122", "'"],
   ["\u00e2\u20ac\u2013", "–"],
   ["\u00e2\u20ac\u2014", "—"],
   ["\u00e2\u20ac\u00a2", "•"],
@@ -32,7 +33,7 @@ export function repairMojibakeText(value) {
   for (const [corrupted, expected] of MOJIBAKE_REPLACEMENTS) {
     repaired = repaired.split(corrupted).join(expected);
   }
-  return repaired;
+  return repaired.replace(/\bFashion\s+[–—−-]\s+(Men|Women)\b/gi, "Fashion - $1");
 }
 
 export function repairMojibakeData(value) {

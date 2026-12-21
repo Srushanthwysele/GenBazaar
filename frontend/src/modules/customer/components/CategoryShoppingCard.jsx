@@ -28,7 +28,10 @@ export default function CategoryShoppingCard({ item, groupId, defaultSubcategory
       )
       : (
         <article className="category-shopping-card is-coming-soon" aria-label={`${item.name}: coming soon`}>
-          <span className="category-coming-soon-image" aria-hidden="true"><span>Coming Soon</span></span>
+          <span className="category-coming-soon-image" aria-hidden="true">
+            {item.image && <img src={item.image} alt="" loading="lazy" />}
+            <span>Coming Soon</span>
+          </span>
           <span className="category-shopping-copy">
             <strong>{item.name}</strong>
             <span>Coming Soon</span>

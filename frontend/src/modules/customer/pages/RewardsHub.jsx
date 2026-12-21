@@ -183,7 +183,7 @@ const exclusiveOfferDefinitions = [
     image: "/images/products/fashion-men/cotton-casual-shirt.webp",
     art: "fashion",
     filter: "fashion",
-    fallbackCategory: "Fashion – Men",
+    fallbackCategory: "Fashion - Men",
     voucherId: "fashion-15",
   },
   {
@@ -195,7 +195,7 @@ const exclusiveOfferDefinitions = [
     image: "/images/products/fashion-women/silk-saree.webp",
     art: "fashion",
     filter: "fashion",
-    fallbackCategory: "Fashion – Women",
+    fallbackCategory: "Fashion - Women",
     voucherId: "fashion-15",
   },
   {

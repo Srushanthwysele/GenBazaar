@@ -26,7 +26,7 @@ export const DEMO_PRODUCT_CATALOG = {
     ],
   },
   "fashion-men": {
-    category: "Fashion – Men",
+    category: "Fashion - Men",
     products: [
       "Cotton Casual Shirt", "Formal Shirt", "Polo T-Shirt", "Printed T-Shirt", "Slim Fit Jeans",
       "Regular Fit Jeans", "Cargo Pants", "Formal Trousers", "Cotton Shorts", "Hooded Sweatshirt",
@@ -37,7 +37,7 @@ export const DEMO_PRODUCT_CATALOG = {
     ],
   },
   "fashion-women": {
-    category: "Fashion – Women",
+    category: "Fashion - Women",
     products: [
       "Cotton Kurti", "Anarkali Kurti", "Printed Kurti", "Silk Saree", "Cotton Saree",
       "Linen Saree", "Chiffon Saree", "Designer Blouse", "Palazzo Pants", "Leggings",
