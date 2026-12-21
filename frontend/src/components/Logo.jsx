@@ -13,9 +13,9 @@ function GoldenStoreCartMark() {
   </svg>;
 }
 
-export default function Logo({ size = "default", hero = false, navbar = false, className = "" }) {
+export default function Logo({ size = "default", hero = false, navbar = false, className = "", to = "/", ariaLabel }) {
   const name = "DailyMrt";
-  return <Link className={`brand brand-golden ${hero ? "gb-home-hero-logo" : ""} ${navbar ? "brand-navbar" : ""} ${className}`} to="/" aria-label={`${name} home`}>
+  return <Link className={`brand brand-golden ${hero ? "gb-home-hero-logo" : ""} ${navbar ? "brand-navbar" : ""} ${className}`} to={to} aria-label={ariaLabel || `${name} home`}>
     <GoldenStoreCartMark />
     <span className="brand-word"><span className="brand-name"><span className="brand-daily">Daily</span><span className="brand-mrt">Mrt</span></span></span>
   </Link>;
