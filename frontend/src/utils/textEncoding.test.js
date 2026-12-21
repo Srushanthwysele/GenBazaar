@@ -4,13 +4,15 @@ import { repairMojibakeData, repairMojibakeText } from "./textEncoding.js";
 
 const sequence = (...codePoints) => String.fromCharCode(...codePoints);
 
-test("repairs known mojibake sequences without changing valid Unicode", () => {
+test("repairs mojibake, normalizes fashion categories, and preserves other Unicode", () => {
   const corrupted = [
     `Fashion ${sequence(0xe2, 0x20ac, 0x2013)} Men`,
+    `Fashion ${sequence(0xe2, 0x20ac, 0x201c)} Women`,
     `${sequence(0xe2, 0x201a, 0x00b9)}499`,
     `We${sequence(0xe2, 0x20ac, 0x2122)}ll`,
-    `${sequence(0xe2, 0x20ac, 0x201c)}quoted${sequence(0xe2, 0x20ac, 0x009d)}`,
+    `${sequence(0xe2, 0x20ac, 0x0153)}quoted${sequence(0xe2, 0x20ac, 0x009d)}`,
     sequence(0xe2, 0x20ac, 0x2014),
+    sequence(0xe2, 0x20ac, 0x201d),
     sequence(0xe2, 0x20ac, 0x00a2),
     sequence(0xe2, 0x2020, 0x2019),
     sequence(0xe2, 0x0153, 0x201c),
@@ -20,8 +22,9 @@ test("repairs known mojibake sequences without changing valid Unicode", () => {
 
   assert.equal(
     repairMojibakeText(corrupted),
-    "Fashion – Men|₹499|We’ll|“quoted”|—|•|→|✓|×|·",
+    "Fashion - Men|Fashion - Women|₹499|We'll|\"quoted\"|—|—|•|→|✓|×|·",
   );
+  assert.equal(repairMojibakeText("Fashion - Women"), "Fashion - Women");
   assert.equal(
     repairMojibakeText("తెలుగు हिन्दी தமிழ்"),
     "తెలుగు हिन्दी தமிழ்",
@@ -33,7 +36,7 @@ test("repairs known mojibake sequences without changing valid Unicode", () => {
       items: [{ name: `${sequence(0xe2, 0x201a, 0x00b9)}499` }],
     }),
     {
-      category: "Fashion – Men",
+      category: "Fashion - Men",
       items: [{ name: "₹499" }],
     },
   );

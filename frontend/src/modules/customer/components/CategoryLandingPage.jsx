@@ -6,9 +6,10 @@ import ShopByCategoryGrid from "./ShopByCategoryGrid";
 import ViewAllProductsButton from "./ViewAllProductsButton";
 import "./CategoryLandingPage.css";
 
-export default function CategoryLandingPage({ config, businesses, products }) {
+export default function CategoryLandingPage({ config, businesses, products = [], catalogueStatus = "success", catalogueDemoFallback = false }) {
+  const availableProducts = Array.isArray(products) ? products : [];
   const categoryGroups = config.productGroupIds.map(getCategoryGroup).filter(Boolean);
-  const categoryProducts = products.filter((product) =>
+  const categoryProducts = availableProducts.filter((product) =>
     categoryGroups.some((group) => matchesCategoryGroupProduct(group, product))
   );
 
@@ -17,16 +18,23 @@ export default function CategoryLandingPage({ config, businesses, products }) {
       <CategoryBreadcrumb title={config.title} />
       <div className="category-landing-content">
         <CategoryHeroBanner hero={config.hero} />
-        {config.sections.map((section) => (
-          <ShopByCategoryGrid key={section.id} section={section} groupId={config.groupId} products={products} />
-        ))}
-        <ProductCollection
-          title={config.collectionHeading || "Popular Products"}
-          groupIds={config.productGroupIds}
-          products={categoryProducts}
-          businesses={businesses}
-        />
-        <ViewAllProductsButton href={config.viewAllHref} label={config.viewAllLabel} />
+        {catalogueDemoFallback && <p className="auth-feedback" role="status">Showing local demo products because no live product listings are available.</p>}
+        {catalogueStatus === "loading" ? (
+          <div className="empty-state compact" role="status"><p>Loading category products…</p></div>
+        ) : (
+          <>
+            {config.sections.map((section) => (
+              <ShopByCategoryGrid key={section.id} section={section} groupId={config.groupId} products={availableProducts} />
+            ))}
+            <ProductCollection
+              title={config.collectionHeading || "Popular Products"}
+              groupIds={config.productGroupIds}
+              products={categoryProducts}
+              businesses={businesses}
+            />
+            <ViewAllProductsButton href={config.viewAllHref} label={config.viewAllLabel} />
+          </>
+        )}
       </div>
     </main>
   );

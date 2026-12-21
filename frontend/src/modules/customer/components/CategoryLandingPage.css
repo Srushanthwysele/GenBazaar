@@ -28,8 +28,9 @@
 .category-shopping-image { display: block; aspect-ratio: 3 / 4; overflow: hidden; background: #edece5; }
 .category-shopping-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .38s ease; }
 .category-shopping-card:hover .category-shopping-image img { transform: scale(1.055); }
-.category-coming-soon-image { aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 14px; background: linear-gradient(145deg, #f3f0e5, #e6eadc); color: var(--olive); text-align: center; }
-.category-coming-soon-image span { padding: 9px 13px; border: 1px solid #cbd2bd; border-radius: 30px; background: rgba(255,255,255,.62); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.category-coming-soon-image { position: relative; aspect-ratio: 3 / 4; display: grid; place-items: center; padding: 14px; overflow: hidden; background: linear-gradient(145deg, #f3f0e5, #e6eadc); color: var(--olive); text-align: center; }
+.category-coming-soon-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .78; }
+.category-coming-soon-image span { position: relative; padding: 9px 13px; border: 1px solid #cbd2bd; border-radius: 30px; background: rgba(255,255,255,.78); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .category-shopping-card.is-coming-soon { box-shadow: none; }
 .category-shopping-card.is-coming-soon .category-shopping-copy > span { color: #777a6e; }
 .category-shopping-copy { min-height: 72px; padding: 11px 12px; display: grid; align-content: center; gap: 5px; background: linear-gradient(120deg, #fff 0%, #f8f6ef 100%); }

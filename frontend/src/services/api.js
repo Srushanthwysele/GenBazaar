@@ -1,3 +1,5 @@
+import { repairMojibakeData } from "../utils/textEncoding.js";
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
 ).replace(/\/+$/, "");
@@ -59,9 +61,10 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
   if (response.status === 204) return null;
 
   const contentType = response.headers.get("content-type") || "";
-  const payload = contentType.includes("application/json")
+  const parsedPayload = contentType.includes("application/json")
     ? await response.json()
     : await response.text();
+  const payload = repairMojibakeData(parsedPayload);
   if (!response.ok) {
     const message = Array.isArray(payload?.message)
       ? payload.message.join(" ")

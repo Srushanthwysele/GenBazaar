@@ -7,8 +7,8 @@ import VirtualTryOn from "./VirtualTryOn";
 const demoCatalog = [
   ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
   ["Electronics", [["Wireless headphones", 799, 1499], ["Bluetooth speaker", 1299, 1999], ["Smartwatch", 1799, 2499], ["Wireless earbuds", 999, 1499]]],
-  ["Fashion – Men", [["Men's cotton shirt", 699, 999], ["Men's jeans", 1199, 1799], ["Men's T-shirt", 399, 699], ["Men's kurta", 899, 1299]]],
-  ["Fashion – Women", [["Silk saree", 2499, 3499], ["Women's kurti", 799, 1199], ["Women's salwar suit", 1599, 2299], ["Women's dress", 1299, 1899]]],
+  ["Fashion - Men", [["Men's cotton shirt", 699, 999], ["Men's jeans", 1199, 1799], ["Men's T-shirt", 399, 699], ["Men's kurta", 899, 1299]]],
+  ["Fashion - Women", [["Silk saree", 2499, 3499], ["Women's kurti", 799, 1199], ["Women's salwar suit", 1599, 2299], ["Women's dress", 1299, 1899]]],
   ["Kids & Baby", [["Baby clothing set", 699, 999], ["Kids school bag", 799, 1199], ["Baby care kit", 599, 899], ["Kidswear set", 999, 1499]]],
   ["Home & Furniture", [["Wooden chair", 3499, 4499], ["Table lamp", 1299, 1799], ["Cushion set", 899, 1299], ["Wall clock", 999, 1499]]],
   ["Kitchen", [["Pressure cooker", 1499, 1899], ["Cookware set", 2499, 2999], ["Mixer grinder", 3299, 3999], ["Stainless steel utensils", 899, 1099]]],
