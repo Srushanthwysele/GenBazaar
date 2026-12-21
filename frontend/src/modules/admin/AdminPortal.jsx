@@ -4,7 +4,18 @@ import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Sel
 import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
-import { listAdminCustomers, listAdminSellers, updateAdminCustomerStatus, updateAdminSellerStatus } from "./adminApi";
+import {
+  getAdminDashboard,
+  getAdminReports,
+  listAdminAuditLogs,
+  listAdminCustomers,
+  listAdminOrders,
+  listAdminProducts,
+  listAdminSellers,
+  updateAdminCustomerStatus,
+  updateAdminProductStatus,
+  updateAdminSellerStatus,
+} from "./adminApi";
 import { registerDemoUser, signInDevelopmentSuperAdmin } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
 import { supportTicketService } from "../../services/supportTicketService";
@@ -187,30 +198,25 @@ function Dashboard({ actor, refresh }) {
       return () => { active = false; };
     }
 
-    const canViewCustomers = ["super_admin", "operations_admin"].includes(actor.adminRole);
-    const customerRequest = canViewCustomers ? listAdminCustomers() : Promise.resolve(null);
-    Promise.all([customerRequest, listAdminSellers()])
-      .then(([customers, sellers]) => {
+    getAdminDashboard()
+      .then((data) => {
         if (!active) return;
-        const sampleDashboard = adminService.getDashboard(actor);
-        const pendingSellers = sellers.filter((seller) => ["pending", "changes_requested"].includes(seller.status));
-        const stats = sampleDashboard.stats.map(([label, value]) => {
-          if (label === "Total Customers") return [label, customers?.length ?? "—"];
-          if (label === "Total Sellers") return [label, sellers.length];
-          if (label === "Approved Sellers") return [label, sellers.filter((seller) => seller.status === "approved").length];
-          if (label === "Pending Seller Verifications") return [label, pendingSellers.length];
-          return [label, value];
-        });
         setDashboard({
-          ...sampleDashboard,
-          stats,
-          recentSellers: sellers.slice(0, 3),
-          pendingSellers: pendingSellers.slice(0, 3).map((seller) => ({
-            id: seller.id,
-            businessName: seller.businessName || seller.name,
-            status: seller.status,
-            joinedAt: seller.submittedAt,
-          })),
+          stats: [
+            ["Total Customers", data.totalCustomers],
+            ["Total Sellers", data.totalSellers],
+            ["Active Products", data.activeProducts],
+            ["Pending Seller Verifications", data.pendingSellers],
+            ["Total Orders", data.totalOrders],
+            ["Pending Orders", data.pendingOrders],
+            ["Revenue", `₹${Number(data.revenue).toLocaleString("en-IN")}`],
+            ["Pending Payments", data.pendingPayments],
+          ],
+          recentOrders: data.recentOrders,
+          pendingSellers: [],
+          monthlySales: [],
+          recentComplaints: [],
+          recentActivities: data.recentActivities,
         });
       })
       .catch((error) => {
@@ -615,14 +621,32 @@ function Verification({ actor, run, revision }) {
 }
 
 function ProductModeration({ actor, run }) {
-  const products = adminService.getProducts(actor);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [reasons, setReasons] = useState({});
+  useEffect(() => {
+    let active = true;
+    listAdminProducts()
+      .then((rows) => {
+        if (active) setProducts(Array.isArray(rows) ? rows : []);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load products.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+  if (loading) return <p role="status">Loading products…</p>;
+  if (error) return <p className="admin-error" role="alert">{error}</p>;
   return <section className="panel"><h2>Product review</h2><p className="admin-help">Products in categories requiring food-safety approval cannot be published until the seller's FSSAI document is approved.</p>
     <Table columns={[
       { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
       { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` },
       { label: "Status", render: (row) => <Status value={row.status} /> },
-      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting or restricting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => adminService.moderateProduct(row.id, "approved", "", actor))}>Approve</Button><Button variant="danger" onClick={() => run(() => adminService.moderateProduct(row.id, "rejected", reasons[row.id] || "", actor))}>Reject</Button><Button variant="secondary" title="Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification.", actor))}>Mark Restricted</Button></div> },
+      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "approved"))}>Approve</Button><Button variant="danger" onClick={() => run(() => updateAdminProductStatus(row.id, "rejected"))}>Reject</Button><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "inactive"))}>Deactivate</Button></div> },
     ]} rows={products} />
   </section>;
 }
@@ -657,8 +681,21 @@ function CategoryManagement({ actor, run }) {
 }
 
 function Orders({ actor }) {
-  const orders = adminService.getOrders(actor);
-  return <section className="panel"><h2>Orders · sample records</h2><Table columns={[
+  const [orders, setOrders] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    listAdminOrders()
+      .then((rows) => {
+        if (active) setOrders(Array.isArray(rows) ? rows : []);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load orders.");
+      });
+    return () => { active = false; };
+  }, []);
+  if (error) return <p className="admin-error" role="alert">{error}</p>;
+  return <section className="panel"><h2>Orders</h2><Table columns={[
     { label: "Order", key: "id" }, { label: "Customer", key: "customer" }, { label: "Seller", key: "seller" },
     { label: "Fulfilment", key: "fulfillment" }, { label: "Order status", render: (row) => <Status value={row.status} /> },
     { label: "Payment", key: "paymentStatus" }, { label: "Date", key: "date" }, { label: "Total", render: (row) => `₹${row.total.toLocaleString("en-IN")}` },
@@ -736,10 +773,23 @@ function Complaints({ actor, run }) {
 }
 
 function Reports({ actor }) {
-  const reports = adminService.getReports(actor);
+  const [reports, setReports] = useState({ topProducts: [], categories: [], orderStatuses: [], monthlySales: [] });
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    getAdminReports()
+      .then((data) => {
+        if (active) setReports(data);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load reports.");
+      });
+    return () => { active = false; };
+  }, []);
+  if (error) return <p className="admin-error" role="alert">{error}</p>;
   const maxSales = Math.max(1, ...reports.monthlySales.map((item) => item.amount));
   const orderStatusRows = reports.orderStatuses.map((item) => ({ id: item.status, ...item }));
-  const categoryRows = reports.topCategories.map((item) => ({ ...item, id: item.id || item.name }));
+  const categoryRows = reports.categories.map((item) => ({ ...item, id: item.id || item.name }));
 
   return <div className="admin-stack">
     <section className="panel"><h2>Monthly sales</h2><p className="admin-help">Sample figures by month.</p><div className="admin-bars" aria-label="Monthly sales sample chart">{reports.monthlySales.map((item) => <div key={item.month}><span title={`₹${item.amount.toLocaleString("en-IN")}`} style={{ height: `${Math.max(14, (item.amount / maxSales) * 100)}%` }} /><small>{item.month}</small></div>)}</div></section>
@@ -785,8 +835,21 @@ function AdminManagement({ actor, run, refresh }) {
 }
 
 function AuditLogs({ actor }) {
-  const logs = adminService.getAuditLogs(actor);
-  return <section className="panel"><h2>Audit trail · this session</h2><p className="admin-help">Sample in-memory audit events are lost when this page session ends. Persistent audit logging requires the backend.</p><Table columns={[
+  const [logs, setLogs] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    listAdminAuditLogs()
+      .then((rows) => {
+        if (active) setLogs(Array.isArray(rows) ? rows : []);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load audit logs.");
+      });
+    return () => { active = false; };
+  }, []);
+  if (error) return <p className="admin-error" role="alert">{error}</p>;
+  return <section className="panel"><h2>Persistent audit trail</h2><p className="admin-help">Audit events are loaded from the backend database.</p><Table columns={[
     { label: "Time", render: (row) => new Date(row.date).toLocaleString() }, { label: "Admin", key: "admin" }, { label: "Action", key: "action" }, { label: "Record", key: "record" }, { label: "Details", key: "details" },
   ]} rows={logs} /></section>;
 }
@@ -885,7 +948,7 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
   return <main className="workspace admin">
     <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
     <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>{isBackendSession() ? "Live customer and seller records · remaining modules are demo-only" : "Marketplace operations · mock adapter"}</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
-      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Customer and seller directories use live backend data; seller document uploads and other Admin modules remain demo-only." : "Customer and seller directories use sample data in this local Admin session. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
+      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Dashboard, customer/seller directories, product moderation, orders, reports and audit logs use live backend data. Category editing, subscriptions, complaints, reviews and Admin settings still require dedicated backend workflows." : "This local Admin session uses sample data. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
       {feedback && <p className="admin-error" role="alert">{feedback}</p>}
       {content}
     </section>

@@ -11,6 +11,9 @@ import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, reg
 import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
 import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
+import { getSellerInventory, updateSellerInventoryItem } from "./services/sellerInventoryService";
+import { buildInventoryUpdate } from "./services/sellerInventoryState";
+import { cancelCheckout, createCheckout, getCheckout } from "./services/checkoutService";
 import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
@@ -3320,6 +3323,8 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
   const formattedAddress = firstAddress
     ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
     : "";
+  const [checkoutError, setCheckoutError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   function handleLocationKeyDown(event) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -3333,10 +3338,57 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
   return <main className="inner-page checkout">
     <div className="page-heading"><div><span className="eyebrow">Checkout</span><h1>Delivery details</h1></div></div>
     <div className="checkout-layout">
-      <form onSubmit={(event) => {
+      <form onSubmit={async (event) => {
         event.preventDefault();
+        setCheckoutError("");
         const formData = new FormData(event.currentTarget);
         const summary = calculateCartSummary(cart, couponCode, deliveryLocation);
+        const databaseItems = cart.filter((item) => isDatabaseProductId(item.id));
+        if (databaseItems.length === cart.length) {
+          if (!firstAddress?.id) {
+            setCheckoutError("Choose a saved delivery address before reserving stock.");
+            return;
+          }
+          setSubmitting(true);
+          try {
+            const checkout = await createCheckout({
+              addressId: firstAddress.id,
+              items: databaseItems.map((item) => ({
+                productId: item.id,
+                quantity: item.quantity,
+              })),
+            });
+            onPlaceOrder({
+              id: checkout.orderId,
+              orderNumber: checkout.orderNumber,
+              placedAt: new Date().toISOString(),
+              customerId: user.id,
+              items: cart.map((item) => ({ ...item })),
+              summary,
+              couponCode: summary.couponCode,
+              pincode: deliveryLocation?.pinCode || "",
+              deliveryCity: deliveryLocation?.city || "",
+              customerName: String(formData.get("fullName") || ""),
+              mobile: String(formData.get("mobile") || ""),
+              address: String(formData.get("address") || ""),
+              deliveryOption: String(formData.get("deliveryOption") || "seller"),
+              status: "Reserved",
+              fulfilmentStatus: "reserved",
+              paymentStatus: "Payment pending",
+              reservationExpiresAt: checkout.reservationExpiresAt,
+              statusHistory: [
+                { key: "placed", label: "Order Placed", at: new Date().toISOString() },
+                { key: "reserved", label: "Stock Reserved", at: new Date().toISOString() },
+              ],
+            });
+            return;
+          } catch (error) {
+            setCheckoutError(error instanceof Error ? error.message : "Could not reserve inventory.");
+            return;
+          } finally {
+            setSubmitting(false);
+          }
+        }
         onPlaceOrder({
           id: crypto.randomUUID(),
           orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -3372,7 +3424,8 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
           <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
           <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
         </fieldset>
-        <button className="button primary wide" type="submit" disabled={outOfStock || invalidPrescription || !deliveryLocation}>Place order</button>
+        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || invalidPrescription || !deliveryLocation}>{submitting ? "Reserving stock…" : "Place order"}</button>
+        {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError}</p>}
         {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items before placing your order.</p>}
         {invalidPrescription && <p className="checkout-stock-warning" role="alert">A simulated approval for this exact product and quantity is required. This demo does not provide genuine pharmacist review or medicine fulfillment.</p>}
         {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
@@ -3383,12 +3436,41 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
   </main>;
 }
 
-function OrderConfirmation({ orders }) {
+function OrderConfirmation({ orders, onCancelOrder }) {
   const { orderId } = useParams();
   const order = orders.find((item) => item.id === orderId);
+  const [backendOrder, setBackendOrder] = useState(null);
+  const [cancelled, setCancelled] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  useEffect(() => {
+    if (!order || order.status !== "Reserved") return undefined;
+    let active = true;
+    getCheckout(order.id)
+      .then((pending) => {
+        if (active) setBackendOrder(pending);
+      })
+      .catch((error) => {
+        if (active) setCancelError(error instanceof Error ? error.message : "Could not load pending checkout.");
+      });
+    return () => { active = false; };
+  }, [order?.id, order?.status]);
+  async function cancelPendingCheckout() {
+    setCancelError("");
+    try {
+      await cancelCheckout(order.id);
+      setCancelled(true);
+      onCancelOrder?.(order.id);
+    } catch (error) {
+      setCancelError(error instanceof Error ? error.message : "Could not cancel checkout.");
+    }
+  }
   if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  const pending = backendOrder?.status === "placed" || backendOrder?.reservationStatus === "reserved";
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>âœ“</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
+    <div className="empty-state success"><span>âœ“</span><span className="eyebrow">{pending ? "Stock reserved" : "Order placed"}</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> {pending ? "has reserved stock. Payment is pending." : "is confirmed. Payment is not collected by this demo."}</p></div>
+    {pending && !cancelled && <div className="order-confirmation-actions"><button type="button" className="button secondary" onClick={cancelPendingCheckout}>Cancel pending checkout</button></div>}
+    {cancelled && <p className="seller-form-success" role="status">Pending checkout cancelled. Reserved stock was released.</p>}
+    {cancelError && <p className="checkout-stock-warning" role="alert">{cancelError}</p>}
     <section className="order-confirmation-details">
       <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
       <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ")}</p></div>
@@ -5106,6 +5188,100 @@ function SellerHealthcareDemo({ products, requests, user }) {
   return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} Â· Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} Â· {item.productName} Â· {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
 }
 
+function SellerInventoryManagement({ user }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [drafts, setDrafts] = useState({});
+  const [operations, setOperations] = useState({});
+  const [updating, setUpdating] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !hasApiSession()) {
+      setLoading(false);
+      setError("Sign in with a backend seller account to manage inventory.");
+      return undefined;
+    }
+    getSellerInventory()
+      .then((inventory) => {
+        if (active) setItems(Array.isArray(inventory) ? inventory : []);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load inventory.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.role]);
+
+  async function saveQuantity(item) {
+    setError("");
+    setMessage("");
+    try {
+      const input = buildInventoryUpdate(
+        drafts[item.productId] ?? item.quantity,
+        operations[item.productId] ?? "set",
+      );
+      setUpdating(item.productId);
+      const updated = await updateSellerInventoryItem(item.productId, input);
+      setItems((current) => current.map((entry) =>
+        entry.productId === item.productId ? updated : entry
+      ));
+      setMessage(`${item.name} stock updated.`);
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Could not update stock.");
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  if (user?.role !== "seller") {
+    return <section className="panel"><h2>Inventory</h2><p>Sign in as a seller to manage inventory.</p><Link className="button primary" to="/login/seller">Seller sign in</Link></section>;
+  }
+
+  return (
+    <section className="panel table-panel">
+      <div className="panel-head"><h2>Your inventory</h2></div>
+      {loading && <p role="status">Loading inventory…</p>}
+      {error && <p className="seller-form-error" role="alert">{error}</p>}
+      {message && <p className="seller-form-success" role="status">{message}</p>}
+      {!loading && !error && items.length === 0 && <div className="empty-state compact"><p>No products are available for inventory management.</p></div>}
+      {!loading && items.length > 0 && (
+        <div className="responsive-table">
+          <table>
+            <thead><tr><th>Product</th><th>Stock</th><th>Status</th><th>Update stock</th></tr></thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.productId}>
+                  <td><div className="seller-inventory-product"><ProductThumbnail product={item} placeholderClassName="seller-inventory-image" /><div><strong>{item.name}</strong><small>{item.seller}</small></div></div></td>
+                  <td><strong>{item.availableQuantity}</strong><small> of {item.quantity} available · {item.reserved} reserved</small></td>
+                  <td><Badge tone={item.stockStatus === "in_stock" ? "approved" : item.stockStatus === "low_stock" ? "pending" : "rejected"}>{item.stockStatus === "low_stock" ? "Low stock" : item.stockStatus === "out_of_stock" ? "Out of stock" : "In stock"}</Badge></td>
+                  <td>
+                    <div className="seller-inventory-update">
+                      <select aria-label={`Stock update operation for ${item.name}`} value={operations[item.productId] ?? "set"} onChange={(event) => setOperations((current) => ({ ...current, [item.productId]: event.target.value }))}>
+                        <option value="set">Set quantity</option>
+                        <option value="increase">Increase by</option>
+                        <option value="decrease">Reduce by</option>
+                      </select>
+                      <input aria-label={`Stock quantity for ${item.name}`} type="number" min="0" max="2147483647" step="1" value={drafts[item.productId] ?? item.quantity} onChange={(event) => setDrafts((current) => ({ ...current, [item.productId]: event.target.value }))} />
+                      <Button variant="secondary" disabled={updating === item.productId} onClick={() => saveQuantity(item)}>{updating === item.productId ? "Updating…" : "Update"}</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function SellerDashboard({ user, onSignOut }) {
   const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Healthcare demo","/seller/healthcare"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
   const submission = useSellerSubmissions().find((item) => item.sellerId === user?.id);
@@ -5161,6 +5337,8 @@ function SellerPage({ view, user, onSignOut }) {
   const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["Subscription","/seller/subscription"]];
   const content = view === "orders"
     ? <SellerOrderManagement user={user} />
+    : view === "inventory"
+      ? <SellerInventoryManagement user={user} />
     : view === "products"
     ? <SellerProductManagement user={user} />
     : view === "healthcare"
@@ -5954,6 +6132,14 @@ export default function App() {
     navigate(`/order-confirmation/${order.id}`);
   }
 
+  function cancelOrder(orderId) {
+    setOrders((items) => items.map((order) =>
+      order.id === orderId
+        ? { ...order, status: "Cancelled", fulfilmentStatus: "cancelled", paymentStatus: "Payment pending" }
+        : order
+    ));
+  }
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
   const catalogueProducts = catalogueState.status === "success"
@@ -6011,7 +6197,7 @@ export default function App() {
             ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
           <Route path="/order-confirmation/:orderId" element={authState.user?.role === "customer"
-            ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} />
+            ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} onCancelOrder={cancelOrder} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your order", returnTo: location.pathname }} />} />
           <Route path="/login" element={<Navigate to="/login/customer" replace />} />
           <Route path="/login/admin" element={<Navigate to="/admin/login" replace />} />

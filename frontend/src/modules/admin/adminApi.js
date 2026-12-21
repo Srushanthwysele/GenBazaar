@@ -23,3 +23,31 @@ export function updateAdminSellerStatus(sellerId, action, details = {}) {
     authenticated: true,
   });
 }
+
+export function getAdminDashboard() {
+  return apiRequest("/admin/dashboard", { authenticated: true });
+}
+
+export function listAdminProducts() {
+  return apiRequest("/admin/products", { authenticated: true });
+}
+
+export function updateAdminProductStatus(productId, status) {
+  return apiRequest(`/admin/products/${productId}/status`, {
+    method: "PATCH",
+    body: { status },
+    authenticated: true,
+  });
+}
+
+export function listAdminOrders() {
+  return apiRequest("/admin/orders", { authenticated: true });
+}
+
+export function getAdminReports() {
+  return apiRequest("/admin/reports", { authenticated: true });
+}
+
+export function listAdminAuditLogs() {
+  return apiRequest("/admin/audit", { authenticated: true });
+}

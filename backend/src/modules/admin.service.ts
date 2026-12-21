@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { UserStatus, VerificationStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentStatus,
+  ProductStatus,
+  UserStatus,
+  VerificationStatus,
+} from '@prisma/client';
 import { createReadStream } from 'node:fs';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
@@ -439,6 +445,230 @@ export class AdminService {
       });
     });
     return { sellerId, action: input.action };
+  }
+
+  async getDashboard() {
+    const [
+      totalCustomers,
+      totalSellers,
+      pendingSellers,
+      activeProducts,
+      totalOrders,
+      pendingOrders,
+      paidPayments,
+      pendingPayments,
+      recentOrders,
+      recentAuditLogs,
+    ] = await Promise.all([
+      this.prisma.user.count({
+        where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
+      }),
+      this.prisma.sellerProfile.count(),
+      this.prisma.sellerProfile.count({
+        where: {
+          verificationStatus: {
+            in: [VerificationStatus.DRAFT, VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+          },
+        },
+      }),
+      this.prisma.product.count({
+        where: { status: ProductStatus.APPROVED },
+      }),
+      this.prisma.order.count(),
+      this.prisma.order.count({
+        where: {
+          status: {
+            in: [OrderStatus.PLACED, OrderStatus.CONFIRMED, OrderStatus.PROCESSING],
+          },
+        },
+      }),
+      this.prisma.payment.aggregate({
+        where: { status: PaymentStatus.PAID },
+        _sum: { amount: true },
+      }),
+      this.prisma.payment.count({
+        where: { status: PaymentStatus.PENDING },
+      }),
+      this.prisma.order.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          total: true,
+          createdAt: true,
+          customer: { select: { user: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.auditLog.findMany({
+        take: 8,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          action: true,
+          record: true,
+          details: true,
+          createdAt: true,
+          actor: { select: { name: true } },
+        },
+      }),
+    ]);
+    return {
+      totalCustomers,
+      totalSellers,
+      pendingSellers,
+      activeProducts,
+      totalOrders,
+      pendingOrders,
+      revenue: Number(paidPayments._sum.amount ?? 0),
+      pendingPayments,
+      recentOrders: recentOrders.map((order) => ({
+        id: order.orderNumber,
+        customer: order.customer.user.name,
+        status: order.status.toLowerCase(),
+        total: Number(order.total),
+        date: order.createdAt.toISOString(),
+      })),
+      recentActivities: recentAuditLogs.map((log) => ({
+        id: log.id,
+        admin: log.actor.name,
+        action: log.action,
+        record: log.record,
+        details: log.details,
+        date: log.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async listProducts() {
+    const products = await this.prisma.product.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        business: { select: { name: true } },
+        category: { select: { name: true } },
+      },
+    });
+    return products.map((product) => ({
+      id: product.id,
+      name: product.name,
+      seller: product.business.name,
+      category: product.category.name,
+      price: Number(product.price),
+      status: product.status.toLowerCase(),
+    }));
+  }
+
+  async updateProductStatus(
+    productId: string,
+    status: 'approved' | 'rejected' | 'inactive',
+    actor: AuthUser,
+  ) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Product not found.');
+    const nextStatus =
+      status === 'approved'
+        ? ProductStatus.APPROVED
+        : status === 'rejected'
+          ? ProductStatus.REJECTED
+          : ProductStatus.INACTIVE;
+    await this.prisma.$transaction([
+      this.prisma.product.update({
+        where: { id: product.id },
+        data: { status: nextStatus },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: `Product ${status}`,
+          record: product.id,
+          details: JSON.stringify({ status }),
+        },
+      }),
+    ]);
+    return { productId, status };
+  }
+
+  async listOrders() {
+    const orders = await this.prisma.order.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        customer: { select: { user: { select: { name: true } } } },
+        sellerOrders: {
+          select: {
+            seller: { select: { user: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+    return orders.map((order) => ({
+      id: order.orderNumber,
+      customer: order.customer.user.name,
+      seller: order.sellerOrders.map((item) => item.seller.user.name).join(', '),
+      status: order.status.toLowerCase(),
+      paymentStatus: order.paymentStatus.toLowerCase(),
+      date: order.createdAt.toISOString(),
+      total: Number(order.total),
+    }));
+  }
+
+  async getReports() {
+    const [topProducts, categories, orderStatuses] = await Promise.all([
+      this.prisma.product.findMany({
+        take: 10,
+        orderBy: { price: 'desc' },
+        include: {
+          business: { select: { name: true } },
+          category: { select: { name: true } },
+        },
+      }),
+      this.prisma.category.findMany({
+        include: { _count: { select: { products: true } } },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.order.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+    return {
+      topProducts: topProducts.map((product) => ({
+        id: product.id,
+        name: product.name,
+        seller: product.business.name,
+        category: product.category.name,
+        price: Number(product.price),
+      })),
+      categories: categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        products: category._count.products,
+        status: category.active ? 'active' : 'inactive',
+      })),
+      orderStatuses: orderStatuses.map((item) => ({
+        status: item.status.toLowerCase(),
+        count: item._count._all,
+      })),
+    };
+  }
+
+  async listAuditLogs() {
+    const logs = await this.prisma.auditLog.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: { actor: { select: { name: true } } },
+    });
+    return logs.map((log) => ({
+      id: log.id,
+      date: log.createdAt.toISOString(),
+      admin: log.actor.name,
+      action: log.action,
+      record: log.record,
+      details: log.details,
+    }));
   }
 
   private assertReason(

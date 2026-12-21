@@ -37,6 +37,25 @@ describe('AppController (e2e)', () => {
       .expect(401);
   });
 
+  it('requires authentication to access seller inventory', () => {
+    return request(app.getHttpServer()).get('/seller/inventory').expect(401);
+  });
+
+  it('requires authentication to create a checkout', () => {
+    return request(app.getHttpServer())
+      .post('/checkout')
+      .send({
+        addressId: '00000000-0000-4000-8000-000000000001',
+        items: [
+          {
+            productId: '00000000-0000-4000-8000-000000000002',
+            quantity: 1,
+          },
+        ],
+      })
+      .expect(401);
+  });
+
   afterEach(async () => {
     await app.close();
   });

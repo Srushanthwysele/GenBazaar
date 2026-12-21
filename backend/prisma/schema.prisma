@@ -3,9 +3,35 @@ generator client {
   engineType = "client"
 }
 
+enum InventoryReservationStatus {
+  RESERVED
+  CONFIRMED
+  RELEASED
+  EXPIRED
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model InventoryReservation {
+  id          String                    @id @default(uuid()) @db.Uuid
+  orderId     String                    @db.Uuid
+  productId   String                    @db.Uuid
+  quantity    Int
+  status      InventoryReservationStatus @default(RESERVED)
+  expiresAt   DateTime
+  confirmedAt DateTime?
+  releasedAt  DateTime?
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  order       Order                     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product     Product                   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@index([status, expiresAt])
+  @@index([productId, status])
 }
 
 enum UserStatus {
@@ -261,6 +287,7 @@ model Product {
   orderItems  OrderItem[]
   reviews     Review[]
   wishlistEntries WishlistEntry[]
+  inventoryReservations InventoryReservation[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -374,6 +401,7 @@ model Order {
   sellerOrders    SellerOrder[]
   payments        Payment[]
   complaints      Complaint[]
+  inventoryReservations InventoryReservation[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

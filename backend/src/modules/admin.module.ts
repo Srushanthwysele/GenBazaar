@@ -20,6 +20,7 @@ import {
   UpdateAdminSellerStatusDto,
 } from './dto/admin-management.dto';
 import { AdminService } from './admin.service';
+import { AdminProductStatusDto } from './dto/admin-product-status.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -31,7 +32,41 @@ export class AdminController {
   @Get('dashboard')
   dashboard(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
-    return {};
+    return this.adminService.getDashboard();
+  }
+
+  @Get('products')
+  products(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.listProducts();
+  }
+
+  @Patch('products/:id/status')
+  updateProductStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) productId: string,
+    @Body() input: AdminProductStatusDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'operations_admin']);
+    return this.adminService.updateProductStatus(productId, input.status, user);
+  }
+
+  @Get('orders')
+  orders(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.listOrders();
+  }
+
+  @Get('reports')
+  reports(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.getReports();
+  }
+
+  @Get('audit')
+  audit(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user, ['super_admin']);
+    return this.adminService.listAuditLogs();
   }
 
   @Get('customers')
