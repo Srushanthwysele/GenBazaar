@@ -1,15 +1,717 @@
-.track-order-page{--track-soft:#fff;--track-ink:#202020;--track-brand:#495A36;background:#fff;color:#202020;color-scheme:light;font-family:"DM Sans",sans-serif}
-.track-order-header,.track-order-layout{max-width:1200px}
-.track-order-page .track-order-header,.track-order-page .track-order-main,.track-order-page .track-order-aside{color:#202020}
-.track-order-page .track-product-card,.track-order-page .track-timeline-panel,.track-order-page .track-order-aside section,.track-order-page .track-order-picker button{background:#fff;color:#202020;border-color:#E5E7EB}
-.track-order-page .track-product-info h2,.track-order-page .track-timeline-panel h2,.track-order-page .track-timeline-copy h3,.track-order-page .track-order-aside h2,.track-order-page .track-order-aside dd,.track-order-page .track-product-info dd{color:#202020}
-.track-order-page .track-order-header p,.track-order-page .track-product-info p,.track-order-page .track-demo-note,.track-order-page .track-timeline-copy p,.track-order-page .track-order-aside dt,.track-order-page .track-product-info dt,.track-order-page .track-empty p{color:#62685d}
-.track-order-page .track-timeline-node{background:#fff;color:#fff;border-color:#aeb3a7}
-.track-order-page .track-timeline li.is-complete .track-timeline-node,.track-order-page .track-timeline li.is-current .track-timeline-node{background:#4A5A3A;border-color:#4A5A3A}
-.track-order-page .track-timeline li.is-complete:not(:last-child)::before{background:#4A5A3A}
-.track-order-page .track-timeline-copy time,.track-order-page .track-order-picker button span:last-child{color:#4A5A3A}
-.track-order-page .track-status,.track-order-page .track-order-product-placeholder{background:#F4F5F0;color:#4A5A3A}
-.track-order-page .track-primary{background:#495A36;border-color:#495A36;color:#fff}
-.track-order-page .track-secondary{background:#fff;border-color:#495A36;color:#495A36}
-.track-order-page .track-secondary:hover{background:#F7F8F5}
-@media(prefers-color-scheme:dark){.track-order-page{--track-soft:#fff;--track-ink:#202020;--track-brand:#495A36;background:#fff;color:#202020}.track-order-page .track-product-card,.track-order-page .track-timeline-panel,.track-order-page .track-order-aside section,.track-order-page .track-order-picker button{background:#fff;color:#202020;border-color:#E5E7EB}.track-order-page .track-timeline-node{background:#fff}.track-order-page .track-secondary{background:#fff;color:#495A36}.track-order-page .track-status{background:#F7F8F5;color:#495A36}}
+.track-order-page {
+  --track-brand: #4a5a3a;
+  --track-brand-soft: #edf1e7;
+  --track-text: #121212;
+  --track-muted: #5f665b;
+  --track-border: #e4e7df;
+  min-height: calc(100vh - 70px);
+  background: #fff !important;
+  color: var(--track-text) !important;
+  color-scheme: light !important;
+  font-family: "DM Sans", sans-serif;
+}
+
+.track-order-header,
+.track-order-shell {
+  width: min(1200px, calc(100% - 48px));
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.track-order-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px 0 17px;
+}
+
+.track-order-header h1 {
+  margin: 4px 0;
+  color: var(--track-text) !important;
+  font-size: clamp(25px, 3vw, 32px);
+  line-height: 1.15;
+}
+
+.track-order-header p {
+  margin: 0;
+  color: var(--track-muted) !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.track-order-page .track-eyebrow {
+  color: var(--track-brand) !important;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.track-order-shell {
+  margin-bottom: 48px;
+}
+
+.track-sample-notice {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-left: 3px solid #c99c3b;
+  border-radius: 0 7px 7px 0;
+  background: #fffaf0 !important;
+  color: #56564d !important;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.track-estimated-delivery {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 16px;
+  padding: 13px 18px;
+  border: 1px solid #dfe6d7;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #f3f6ef, #fff);
+}
+
+.track-estimated-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--track-brand);
+  color: #fff !important;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.track-estimated-delivery > div {
+  display: grid;
+  gap: 3px;
+}
+
+.track-estimated-delivery small {
+  color: var(--track-brand) !important;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+
+.track-estimated-delivery strong {
+  color: var(--track-text) !important;
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.track-order-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, .8fr);
+  align-items: start;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.track-order-main,
+.track-order-aside {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.track-product-card,
+.track-timeline-panel,
+.track-order-aside section,
+.track-empty,
+.track-order-picker button {
+  border: 1px solid var(--track-border) !important;
+  border-radius: 12px;
+  background: #fff !important;
+  color: var(--track-text) !important;
+  box-shadow: 0 5px 18px rgba(31, 39, 26, .045);
+}
+
+.track-product-card {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 132px;
+  padding: 14px;
+}
+
+.track-product-card > img,
+.track-order-product-placeholder {
+  display: grid;
+  width: 104px;
+  height: 104px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f3f5ef;
+  color: var(--track-brand) !important;
+  font-size: 13px;
+  font-weight: 800;
+  object-fit: cover;
+}
+
+.track-product-info {
+  min-width: 0;
+}
+
+.track-product-category {
+  color: var(--track-brand) !important;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.track-product-info h2 {
+  margin: 4px 0;
+  color: var(--track-text) !important;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.track-product-info p {
+  margin: 0 0 10px;
+  color: var(--track-muted) !important;
+  font-size: 11px;
+}
+
+.track-product-info dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 0;
+}
+
+.track-product-info dl div {
+  display: grid;
+  gap: 3px;
+}
+
+.track-product-info dt,
+.track-order-aside dt {
+  color: var(--track-muted) !important;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.track-product-info dd,
+.track-order-aside dd {
+  margin: 0;
+  color: var(--track-text) !important;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.track-no-items {
+  min-height: 70px;
+  color: var(--track-muted) !important;
+  font-size: 12px;
+}
+
+.track-timeline-panel {
+  padding: 18px 20px 10px;
+}
+
+.track-timeline-panel h2 {
+  margin: 5px 0 15px;
+  color: var(--track-text) !important;
+  font-size: 18px;
+}
+
+.track-timeline {
+  position: relative;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 11px;
+  min-height: 66px;
+}
+
+.track-timeline li:last-child {
+  min-height: 52px;
+}
+
+.track-timeline li:not(:last-child)::before {
+  position: absolute;
+  top: 29px;
+  bottom: -1px;
+  left: 14px;
+  width: 2px;
+  background: #e3e5e0;
+  content: "";
+}
+
+.track-timeline li.is-complete:not(:last-child)::before {
+  background: var(--track-brand);
+}
+
+.track-timeline-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border: 2px solid #d8dcd4;
+  border-radius: 50%;
+  background: #f3f4f1 !important;
+  color: #8c9387 !important;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.track-timeline li.is-complete .track-timeline-node {
+  border-color: var(--track-brand);
+  background: var(--track-brand-soft) !important;
+  color: var(--track-brand) !important;
+}
+
+.track-timeline li.is-current .track-timeline-node {
+  border-color: var(--track-brand);
+  background: #fff !important;
+  color: var(--track-brand) !important;
+}
+
+.track-current-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--track-brand);
+}
+
+.track-timeline li.is-current .track-timeline-node::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid rgba(74, 90, 58, .26);
+  border-radius: 50%;
+  animation: track-current-pulse 2s ease-out infinite;
+  content: "";
+}
+
+.track-timeline-copy {
+  padding: 2px 0 12px;
+}
+
+.track-timeline-copy h3 {
+  margin: 0 0 3px;
+  color: var(--track-text) !important;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.track-timeline-copy p {
+  margin: 0;
+  color: var(--track-muted) !important;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.track-timeline-copy time,
+.track-cancelled small {
+  display: block;
+  margin-top: 4px;
+  color: var(--track-brand) !important;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.track-order-aside section {
+  min-width: 0;
+  padding: 16px;
+}
+
+.track-section-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.track-order-aside h2 {
+  margin: 5px 0 0;
+  color: var(--track-text) !important;
+  font-size: 16px;
+}
+
+.track-detail-list {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+}
+
+.track-detail-list > div {
+  display: grid;
+  grid-template-columns: minmax(80px, .72fr) minmax(0, 1.28fr);
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid #eef0eb;
+}
+
+.track-detail-list dt {
+  padding-top: 1px;
+}
+
+.track-detail-list dd {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.track-sample-tag,
+.track-sample-badge {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 3px 6px;
+  border: 1px solid #eee1bd;
+  border-radius: 10px;
+  background: #fff8e8 !important;
+  color: #75612e !important;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.track-sample-badge {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  text-transform: uppercase;
+}
+
+.track-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: var(--track-brand-soft) !important;
+  color: var(--track-brand) !important;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.track-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.track-order-page .track-primary,
+.track-order-page .track-secondary {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 11px;
+  border: 1px solid var(--track-brand) !important;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+
+.track-order-page .track-primary {
+  background: var(--track-brand) !important;
+  color: #fff !important;
+}
+
+.track-order-page .track-primary:hover {
+  border-color: #37462a !important;
+  background: #37462a !important;
+}
+
+.track-order-page .track-secondary {
+  background: #fff !important;
+  color: var(--track-brand) !important;
+}
+
+.track-order-page .track-secondary:hover {
+  background: var(--track-brand-soft) !important;
+}
+
+.track-order-page a:focus-visible,
+.track-order-picker button:focus-visible {
+  outline: 3px solid rgba(74, 90, 58, .35);
+  outline-offset: 2px;
+}
+
+.track-cancelled {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 20px;
+}
+
+.track-cancelled-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 2px solid #9a5747;
+  border-radius: 50%;
+  color: #9a5747 !important;
+  font-size: 22px;
+}
+
+.track-cancelled h2 {
+  margin: 5px 0;
+  color: var(--track-text) !important;
+  font-size: 17px;
+}
+
+.track-cancelled p {
+  margin: 0;
+  color: var(--track-muted) !important;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.track-empty {
+  display: grid;
+  width: min(760px, calc(100% - 32px));
+  min-height: 300px;
+  align-content: center;
+  justify-items: center;
+  gap: 9px;
+  margin: 28px auto;
+  padding: 32px 22px;
+  text-align: center;
+}
+
+.track-empty h1 {
+  margin: 0;
+  color: var(--track-text) !important;
+  font-size: clamp(24px, 4vw, 32px);
+}
+
+.track-empty p {
+  max-width: 500px;
+  margin: 0 0 6px;
+  color: var(--track-muted) !important;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.track-order-picker {
+  display: grid;
+  width: min(620px, 100%);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.track-order-picker button {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.track-order-picker button > span {
+  display: grid;
+  gap: 4px;
+  color: var(--track-brand) !important;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.track-order-picker button > span:first-child b {
+  color: var(--track-text) !important;
+  font-size: 12px;
+}
+
+.track-order-picker button small {
+  color: var(--track-muted) !important;
+  font-size: 10px;
+}
+
+@keyframes track-current-pulse {
+  0% { transform: scale(.85); opacity: .8; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+@media (max-width: 900px) {
+  .track-order-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .track-order-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .track-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .track-order-header,
+  .track-order-shell {
+    width: calc(100% - 28px);
+  }
+
+  .track-order-header {
+    align-items: center;
+    gap: 10px;
+    padding: 21px 0 14px;
+  }
+
+  .track-order-header h1 {
+    font-size: 25px;
+  }
+
+  .track-order-header p {
+    font-size: 11px;
+  }
+
+  .track-order-header > .track-secondary {
+    min-height: 38px;
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+
+  .track-order-shell {
+    margin-bottom: 32px;
+  }
+
+  .track-sample-notice {
+    margin-bottom: 11px;
+    font-size: 10px;
+  }
+
+  .track-estimated-delivery {
+    min-height: 68px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+  }
+
+  .track-estimated-icon {
+    width: 35px;
+    height: 35px;
+    flex-basis: 35px;
+  }
+
+  .track-estimated-delivery strong {
+    font-size: 16px;
+  }
+
+  .track-order-main,
+  .track-order-aside {
+    gap: 11px;
+  }
+
+  .track-product-card {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 11px;
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .track-product-card > img,
+  .track-order-product-placeholder {
+    width: 76px;
+    height: 76px;
+  }
+
+  .track-product-info h2 {
+    font-size: 14px;
+  }
+
+  .track-product-info p {
+    margin-bottom: 8px;
+    font-size: 10px;
+  }
+
+  .track-product-info dl {
+    gap: 8px 14px;
+  }
+
+  .track-product-info dt,
+  .track-order-aside dt {
+    font-size: 8px;
+  }
+
+  .track-product-info dd,
+  .track-order-aside dd {
+    font-size: 10px;
+  }
+
+  .track-timeline-panel {
+    padding: 15px 13px 8px;
+  }
+
+  .track-timeline-panel h2 {
+    font-size: 16px;
+  }
+
+  .track-timeline li {
+    min-height: 62px;
+  }
+
+  .track-timeline-copy p {
+    font-size: 9px;
+  }
+
+  .track-order-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .track-order-aside section {
+    padding: 13px;
+  }
+
+  .track-detail-list > div {
+    grid-template-columns: minmax(84px, .65fr) minmax(0, 1.35fr);
+    gap: 8px;
+    padding: 7px 0;
+  }
+
+  .track-actions {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .track-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-order-page *,
+  .track-order-page *::before,
+  .track-order-page *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

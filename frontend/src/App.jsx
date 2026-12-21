@@ -13,7 +13,9 @@ import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
 import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
-import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails } from "./services/cartPricing";
+import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails, validateCartCoupon } from "./services/cartPricing";
+import { isScratchRewardCode, markCustomerScratchRewardUsed } from "./services/scratchRewards";
+import { isDemoVoucherCode, markCustomerDemoVoucherUsed } from "./services/rewardsHub";
 import { repairMojibakeData } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
@@ -26,6 +28,8 @@ import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
 import TrackOrder from "./modules/customer/pages/TrackOrder";
+import ScratchAndWinPage, { MyRewardsSection } from "./modules/customer/pages/ScratchAndWin";
+import { ExclusiveOffersPage, GiftCardsPage, ReferAndEarnPage, RewardHistoryPage, RewardsHubPage, VouchersPage } from "./modules/customer/pages/RewardsHub";
 import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
 import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
 import { orderTrackingService } from "./services/orderTrackingService";
@@ -1428,7 +1432,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     deliveryTriggerRef.current?.focus();
   }
 
-  const isProfileRoute = ["/account", "/orders", "/coupons", "/addresses", "/contact", "/help-center", "/login/customer", "/login/seller", "/register/customer", "/register/seller"].includes(location.pathname);
+  const isProfileRoute = ["/account", "/orders", "/coupons", "/vouchers", "/exclusive-offers", "/addresses", "/contact", "/help-center", "/login/customer", "/login/seller", "/register/customer", "/register/seller"].includes(location.pathname);
 
   return (
     <>
@@ -1665,7 +1669,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   <div className="profile-dropdown-links">
                     <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Orders</Link>
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
-                    <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
+                    <Link className="profile-dropdown-item" to="/vouchers" role="menuitem" onClick={closeProfileMenu}>My Vouchers &amp; Coupons</Link>
                     <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
                     <Link className="profile-dropdown-item" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })} role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
                   </div>
@@ -1703,7 +1707,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                     <Link className="profile-dropdown-item" to="/account#profile" role="menuitem" onClick={closeProfileMenu}>My Profile</Link>
                     <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Orders</Link>
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
-                    <Link className="profile-dropdown-item" to="/coupons" role="menuitem" onClick={closeProfileMenu}>Coupons</Link>
+                    <Link className="profile-dropdown-item" to="/vouchers" role="menuitem" onClick={closeProfileMenu}>My Vouchers &amp; Coupons</Link>
+                    <Link className="profile-dropdown-item" to="/rewards" role="menuitem" onClick={closeProfileMenu}>Rewards Hub</Link>
                     <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
                     <Link className="profile-dropdown-item" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })} role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
                   </div>
@@ -1782,6 +1787,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             panelId="category-mega-menu-panel"
             heading={activeNavigation === "WOMEN" ? "Women's Fashion" : activeNavigation}
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
+            shortcutLinks={activeNavigation === "MORE" ? [
+              { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
+              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today’s surprise" },
+            ] : []}
             groups={activeNavigation === "HEALTH & WELLNESS"
               ? healthcareMegaMenuGroups
               : activeNavigation === "MORE"
@@ -2853,17 +2862,17 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
   const stock = Number.isFinite(item.stock) ? item.stock : 10;
   const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
-  const sellerSlug = item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-");
+  const sellerSlug = item.sellerSlug || (item.seller || "dailymrt").toLowerCase().replaceAll(" ", "-");
   const quantityOptions = Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
 
   return <article className={`cart-item${selected ? " is-selected" : ""}`} key={`${item.id}-${item.selectedOption || ""}`}>
     <label className="cart-item-checkbox">
       <input type="checkbox" checked={selected} onChange={(event) => onSelectionChange(item, event.target.checked)} aria-label={`Select ${item.name}`} />
     </label>
-    <Link className="cart-item-image" to={`/product/${item.id}`} aria-label={`View ${item.name}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
+    <Link className="cart-item-image" to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`} aria-label={item.isDemoGiftCard ? "Return to demo gift cards" : `View ${item.name}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
     <div className="cart-item-main">
-      <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>
-      <h2><Link to={`/product/${item.id}`}>{item.name}</Link></h2>
+      {item.isDemoGiftCard ? <Link className="cart-item-seller" to="/gift-cards">DailyMrt demo</Link> : <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>}
+      <h2><Link to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`}>{item.name}</Link></h2>
       <span className={`stock-status ${stock <= 0 ? "is-out" : stock <= 2 ? "is-low" : ""}`}>{stockLabel}</span>
       <div className="cart-item-selectors">
         {item.options?.values?.length > 0 && <label className="cart-option-select">{item.options.label}
@@ -2896,6 +2905,7 @@ function OrderBreakdown({ summary, priceLabel }) {
     price: 0,
     discount: 0,
     couponDiscount: 0,
+    deliveryDiscount: 0,
     deliveryFee: null,
     platformFee: 0,
     handlingFee: 0,
@@ -2911,8 +2921,9 @@ function OrderBreakdown({ summary, priceLabel }) {
   };
   const rows = [
     { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
-    { label: "Discount", value: `âˆ’${formatCurrency(safeSummary.discount)}` },
-    { label: "Coupon discount", value: `âˆ’${formatCurrency(safeSummary.couponDiscount)}` },
+    { label: "Discount", value: `−${formatCurrency(safeSummary.discount)}` },
+    { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
+    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
     { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
     { label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) },
     { label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) },
@@ -2928,26 +2939,28 @@ function OrderBreakdown({ summary, priceLabel }) {
   </div>;
 }
 
-function CouponEntry({ cart, couponCode, setCouponCode }) {
+function CouponEntry({ cart, couponCode, setCouponCode, user, deliveryLocation }) {
   const [draftCode, setDraftCode] = useState(couponCode);
   const [feedback, setFeedback] = useState("");
-  useEffect(() => setDraftCode(couponCode), [couponCode]);
+  useEffect(() => {
+    setDraftCode(couponCode);
+    if (!couponCode) {
+      setFeedback("");
+      return;
+    }
+    setFeedback(validateCartCoupon(cart, couponCode, deliveryLocation, user?.id).message);
+  }, [cart, couponCode, deliveryLocation?.pinCode, user?.id]);
 
   function applyCoupon(event) {
     event.preventDefault();
     const code = draftCode.trim().toUpperCase();
-    const coupon = CART_COUPONS[code];
-    if (!coupon) {
-      setFeedback("That coupon code is not valid.");
-      return;
-    }
-    const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    if (subtotal < coupon.minimumSubtotal) {
-      setFeedback(`Add ${formatCurrency(coupon.minimumSubtotal - subtotal)} more to use this coupon.`);
+    const validation = validateCartCoupon(cart, code, deliveryLocation, user?.id);
+    if (!validation.eligible) {
+      setFeedback(validation.message);
       return;
     }
     setCouponCode(code);
-    setFeedback(`${code} applied.`);
+    setFeedback(validation.message);
   }
 
   return <div className="coupon-entry">
@@ -2957,7 +2970,7 @@ function CouponEntry({ cart, couponCode, setCouponCode }) {
     </form>
     {couponCode && <button type="button" className="cart-text-action coupon-remove" onClick={() => { setCouponCode(""); setFeedback("Coupon removed."); }}>Remove {couponCode}</button>}
     {feedback && <p className="coupon-feedback" role="status">{feedback}</p>}
-    <small>Try LOCAL10 or BAZAAR100</small>
+    <small>Try LOCAL10 or BAZAAR100, or use a claimed demo code from My Vouchers &amp; Coupons.</small>
   </div>;
 }
 
@@ -2969,13 +2982,13 @@ function DeliveryPincode({ variant = "summary" }) {
   </div>;
 }
 
-function OrderSummary({ cart, couponCode, setCouponCode, showDeliveryLocation = true }) {
+function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
-  const summary = calculateCartSummary(cart, couponCode, deliveryLocation);
+  const summary = calculateCartSummary(cart, couponCode, deliveryLocation, user?.id);
   return <aside className="order-summary checkout-order-summary">
     <section className="checkout-offers">
       <h2>Offers & coupons</h2>
-      <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} />
+      <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} />
     </section>
     <section className="checkout-price-details">
       <h2>Price details</h2>
@@ -3105,7 +3118,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
         {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true"><Icon name="heart" size={18} /></span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
       </div>
       <div className="cart-summary-column">
-        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} showDeliveryLocation={false} />
+        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} />
         <p className="cart-legal-links">By placing your order, you agree to our <Link to="/terms-of-use">Terms of Use</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.</p>
         <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
           Place Order
@@ -3316,6 +3329,7 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
     if (item.categoryId !== HEALTHCARE_CATEGORY_ID || item.prescriptionRequired !== true) return false;
     return !isPrescriptionCartLineValid(item, prescriptionRequests, user);
   });
+  const demoGiftCardInCart = cart.some((item) => item.isDemoGiftCard);
   const firstAddress = user.addresses?.[0];
   const formattedAddress = firstAddress
     ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
@@ -3336,7 +3350,7 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
       <form onSubmit={(event) => {
         event.preventDefault();
         const formData = new FormData(event.currentTarget);
-        const summary = calculateCartSummary(cart, couponCode, deliveryLocation);
+        const summary = calculateCartSummary(cart, couponCode, deliveryLocation, user.id);
         onPlaceOrder({
           id: crypto.randomUUID(),
           orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -3372,13 +3386,14 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
           <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
           <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
         </fieldset>
-        <button className="button primary wide" type="submit" disabled={outOfStock || invalidPrescription || !deliveryLocation}>Place order</button>
+        <button className="button primary wide" type="submit" disabled={outOfStock || invalidPrescription || demoGiftCardInCart || !deliveryLocation}>Place order</button>
         {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items before placing your order.</p>}
         {invalidPrescription && <p className="checkout-stock-warning" role="alert">A simulated approval for this exact product and quantity is required. This demo does not provide genuine pharmacist review or medicine fulfillment.</p>}
+        {demoGiftCardInCart && <p className="checkout-stock-warning" role="alert">Gift card previews are for cart demonstration only. Gift card purchase and checkout are not enabled.</p>}
         {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
         <p className="payment-note">Payment gateway not configured. This order flow uses a confirmation placeholder.</p>
       </form>
-      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} />
+      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} />
     </div>
   </main>;
 }
@@ -3401,7 +3416,7 @@ const CUSTOMER_NAV = [
   ["My profile", "/account#profile"],
   ["Saved addresses", "/addresses"],
   ["My orders", "/orders"],
-  ["Coupons", "/coupons"],
+  ["My Vouchers & Coupons", "/vouchers"],
   ["My reviews", "/account#reviews"],
 ];
 
@@ -3688,7 +3703,7 @@ function AuthPage({ mode, onAuthenticated }) {
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
-  const allowedReturnPaths = new Set(["/checkout", "/orders", "/coupons", "/addresses", "/account"]);
+  const allowedReturnPaths = new Set(["/checkout", "/orders", "/coupons", "/vouchers", "/exclusive-offers", "/addresses", "/account"]);
   const returnTo = allowedReturnPaths.has(location.state?.returnTo) ? location.state.returnTo : null;
   let sellerDraft = null;
   let sellerDraftError = "";
@@ -4779,6 +4794,7 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
     ["notifications", "Notifications", "bell", "See recent account updates"],
     ["reviews", "Reviews & Ratings", "review", "Manage product feedback"],
     ["preferences", "Shopping Preferences", "sliders", "Personalise categories and alerts"],
+    ["rewards-hub", "Rewards Hub", "gift", "Explore coins, vouchers and gifts"],
   ];
   return (
     <div className="account-overview">
@@ -4794,6 +4810,11 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
         <article><Icon name="heart" size={21} /><div><strong>{wishlistEntries.length}</strong><span>Saved products</span></div></article>
         <article><Icon name="store" size={21} /><div><strong>{followedStores}</strong><span>Followed local stores</span></div></article>
       </div>
+      <Link className="account-scratch-card" to="/rewards">
+        <span className="account-scratch-icon"><Icon name="gift" size={24} /></span>
+        <span><strong>Rewards Hub</strong><small>Coins, vouchers, gift cards and more</small></span>
+        <Icon name="arrow" size={18} />
+      </Link>
       <section className="account-overview-section">
         <div className="account-section-heading"><div><span className="eyebrow">Quick access</span><h2>What would you like to do?</h2></div></div>
         <div className="account-quick-grid">{quickActions.map(([id, label, icon, text]) => (
@@ -4811,8 +4832,8 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
 const ACCOUNT_NAV_GROUPS = [
   { label: "My Orders", items: [["orders", "All Orders", "package"], ["track-order", "Track Order", "navigation"], ["returns", "Returns & Refunds", "refund"]] },
   { label: "Account Settings", items: [["profile", "Profile Information", "user"], ["addresses", "Manage Addresses", "pin"], ["security", "Security Settings", "shield"], ["preferences", "Notification Preferences", "sliders"]] },
-  { label: "Payments", items: [["payments-upi", "Saved UPI", "wallet"], ["payments-cards", "Saved Cards", "wallet"], ["refund-history", "Refund History", "refund"], ["gift-cards", "Gift Cards", "gift"]] },
-  { label: "My Stuff", items: [["coupons", "My Coupons", "coupon"], ["savings", "My Savings", "spark"], ["shop-again", "Shop Again", "refresh"], ["reviews", "My Reviews & Ratings", "review"], ["notifications", "All Notifications", "bell"], ["wishlist", "My Wishlist", "heart"], ["recently-viewed", "Recently Viewed", "clock"], ["local-stores", "My Favourite Stores", "store"], ["impact", "My Local Impact", "store"], ["journey", "Shopping Journey", "timeline"]] },
+  { label: "Payments", items: [["payments-upi", "Saved UPI", "wallet"], ["payments-cards", "Saved Cards", "wallet"], ["refund-history", "Refund History", "refund"]] },
+  { label: "My Stuff", items: [["rewards-hub", "Rewards Hub", "gift"], ["rewards", "My Rewards & Coins", "gift"], ["reward-history", "Reward History", "clock"], ["vouchers", "My Vouchers & Coupons", "coupon"], ["gift-cards", "Gift Cards", "gift"], ["referrals", "Refer & Earn", "gift"], ["savings", "My Savings", "spark"], ["shop-again", "Shop Again", "refresh"], ["reviews", "My Reviews & Ratings", "review"], ["notifications", "All Notifications", "bell"], ["wishlist", "My Wishlist", "heart"], ["recently-viewed", "Recently Viewed", "clock"], ["local-stores", "My Favourite Stores", "store"], ["impact", "My Local Impact", "store"], ["journey", "Shopping Journey", "timeline"]] },
   { label: "Help & Support", items: [["help-center", "Help Centre", "headset"], ["support", "Customer Support", "message"], ["tickets", "My Support Tickets", "message"], ["faqs", "FAQs", "document"]] },
 ];
 
@@ -4918,7 +4939,6 @@ function Account({
   setWishlistEntries,
   onAdd,
   onToggleWishlist,
-  setCouponCode,
 }) {
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -4933,7 +4953,7 @@ function Account({
   const location = useLocation();
   const navigate = useNavigate();
   const normalizedEmail = email.trim().toLowerCase();
-  const accountTargets = ["overview", "profile", "addresses", "orders", "track-order", "returns", "security", "preferences", "payments-upi", "payments-cards", "refund-history", "gift-cards", "coupons", "savings", "shop-again", "reviews", "notifications", "wishlist", "recently-viewed", "local-stores", "impact", "journey", "help-center", "support", "tickets", "faqs"];
+  const accountTargets = ["overview", "profile", "addresses", "orders", "track-order", "returns", "security", "preferences", "payments-upi", "payments-cards", "refund-history", "gift-cards", "coupons", "rewards", "rewards-hub", "vouchers", "referrals", "savings", "shop-again", "reviews", "notifications", "wishlist", "recently-viewed", "local-stores", "impact", "journey", "help-center", "support", "tickets", "faqs"];
   const activeSection = accountTargets.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 
   useEffect(() => {
@@ -4943,6 +4963,12 @@ function Account({
     setDateOfBirth(user?.dateOfBirth || "");
     setProfilePhoto(user?.profilePhoto || "");
   }, [user?.name, user?.email, user?.phoneNumber, user?.dateOfBirth, user?.profilePhoto]);
+
+  useEffect(() => {
+    if (location.hash === "#coupons" || location.hash === "#vouchers") {
+      navigate("/vouchers", { replace: true });
+    }
+  }, [location.hash, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -5018,6 +5044,26 @@ function Account({
   }
 
   function selectSection(id) {
+    if (id === "rewards-hub") {
+      navigate("/rewards");
+      return;
+    }
+    if (id === "vouchers" || id === "coupons") {
+      navigate("/vouchers");
+      return;
+    }
+    if (id === "gift-cards") {
+      navigate("/gift-cards");
+      return;
+    }
+    if (id === "referrals") {
+      navigate("/refer-and-earn");
+      return;
+    }
+    if (id === "reward-history") {
+      navigate("/reward-history");
+      return;
+    }
     if (id === "track-order") {
       navigate("/track-order");
       return;
@@ -5057,7 +5103,7 @@ function Account({
           {activeSection === "orders" && <AccountOrdersSection orders={orders} user={user} onAdd={onAdd} />}
           {activeSection === "wishlist" && <AccountWishlistSection wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={onAdd} onToggleWishlist={onToggleWishlist} />}
           {activeSection === "recently-viewed" && <AccountRecentlyViewedSection user={user} onAdd={onAdd} />}
-          {activeSection === "coupons" && <AccountCouponsSection setCouponCode={setCouponCode} />}
+          {activeSection === "rewards" && <MyRewardsSection user={user} />}
           {activeSection === "savings" && <AccountSavingsSection orders={orders.filter((order) => order.customerId === user.id)} />}
           {activeSection === "local-stores" && <AccountLocalStoresSection user={user} />}
           {activeSection === "shop-again" && <AccountShopAgainSection orders={orders.filter((order) => order.customerId === user.id)} onAdd={onAdd} />}
@@ -5947,6 +5993,21 @@ export default function App() {
   }
 
   function placeOrder(order) {
+    if (isScratchRewardCode(order.summary?.couponCode)) {
+      try {
+        markCustomerScratchRewardUsed(authState.user?.id, order.summary.couponCode, order.id);
+      } catch (error) {
+        showActionToast(error instanceof Error ? error.message : "Could not redeem this demo coupon.");
+        return;
+      }
+    } else if (isDemoVoucherCode(order.summary?.couponCode)) {
+      try {
+        markCustomerDemoVoucherUsed(authState.user?.id, order.summary.couponCode, order.id);
+      } catch (error) {
+        showActionToast(error instanceof Error ? error.message : "Could not redeem this demo voucher.");
+        return;
+      }
+    }
     setOrders((items) => [order, ...items]);
     const placedItemKeys = new Set(order.items.map((item) => `${item.id}:${item.selectedOption || ""}`));
     setCart((items) => items.filter((item) => !placedItemKeys.has(`${item.id}:${item.selectedOption || ""}`)));
@@ -5997,8 +6058,15 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} />}
             />
           ))}
-          <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} />} />
-          <Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} />} />
+<Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+<Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
+<Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
+<Route path="/reward-history" element={authState.user?.role === "customer" ? <RewardHistoryPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your reward history.", returnTo: "/reward-history" }} />} />
+<Route path="/vouchers" element={authState.user?.role === "customer" ? <VouchersPage user={authState.user} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your vouchers.", returnTo: "/vouchers" }} />} />
+<Route path="/exclusive-offers" element={authState.user?.role === "customer" ? <ExclusiveOffersPage user={authState.user} products={allProducts} businesses={businesses} salesSlides={salesSlides} homeCampaigns={homeCampaigns} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view exclusive offers.", returnTo: "/exclusive-offers" }} />} />
+<Route path="/gift-cards" element={authState.user?.role === "customer" ? <GiftCardsPage user={authState.user} onAdd={addToCart} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view demo gift cards.", returnTo: "/gift-cards" }} />} />
+<Route path="/refer-and-earn" element={authState.user?.role === "customer" ? <ReferAndEarnPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view Refer & Earn.", returnTo: "/refer-and-earn" }} />} />
+<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/healthcare" element={<Navigate to="/health-wellness" replace />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />
@@ -6025,10 +6093,10 @@ export default function App() {
           <Route path="/admin/login" element={<AdminRenderErrorBoundary><AdminLogin user={authState.user} onAuthenticated={(user) => setAuthState({ user, error: "" })} /></AdminRenderErrorBoundary>} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/account" element={<AccountRouteErrorBoundary>{authState.user?.role === "customer"
-            ? <Account user={authState.user} orders={orders} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} setCouponCode={setCouponCode} />
+            ? <Account user={authState.user} orders={orders} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your account.", returnTo: "/account" }} />}</AccountRouteErrorBoundary>} />
           <Route path="/addresses" element={<SavedAddresses user={authState.user} onSignOut={signOut} onUserUpdated={(user) => setAuthState({ user, error: "" })} />} />
-          <Route path="/coupons" element={<Coupons user={authState.user} onSignOut={signOut} />} />
+          <Route path="/coupons" element={authState.user?.role === "customer" ? <Navigate to="/vouchers" replace /> : <Coupons user={authState.user} onSignOut={signOut} />} />
           <Route path="/contact" element={<Navigate to={SUPPORT_ROUTE} replace state={createSupportState({ section: "contact" })} />} />
           <Route path="/help-center" element={<HelpCenterExperience user={authState.user} orders={orders} />} />
           <Route path="/orders" element={<OrderHistory user={authState.user} orders={orders} onSignOut={signOut} />} />
