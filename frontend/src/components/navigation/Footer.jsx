@@ -11,8 +11,8 @@ const demoPaymentMethods = ["UPI", "Visa", "Mastercard", "RuPay", "Net Banking",
 
 const categoryLinks = [
   { label: "Mobiles & Electronics", to: "/categories" },
-  { label: "Men's Fashion", to: `/shop?category=${encodeURIComponent("Fashion – Men")}` },
-  { label: "Women's Fashion", to: `/shop?category=${encodeURIComponent("Fashion – Women")}` },
+  { label: "Men's Fashion", to: `/shop?category=${encodeURIComponent("Fashion - Men")}` },
+  { label: "Women's Fashion", to: `/shop?category=${encodeURIComponent("Fashion - Women")}` },
   { label: "Home & Furniture", to: `/shop?category=${encodeURIComponent("Home & Furniture")}` },
   { label: "Grocery & Essentials", to: `/shop?category=${encodeURIComponent("Grocery & Essentials")}` },
   { label: "Beauty & Personal Care", to: `/shop?category=${encodeURIComponent("Beauty & Personal Care")}` },
