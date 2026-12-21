@@ -93,6 +93,37 @@
   text-underline-offset: 3px;
 }
 
+.mega-menu-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 22px;
+  border-bottom: 1px solid #eee8d8;
+  background: #fff9ee;
+}
+
+.mega-menu-shortcuts a {
+  display: grid;
+  gap: 3px;
+  min-width: 220px;
+  padding: 11px 14px;
+  border: 1px solid #e8d9ad;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .86);
+  color: var(--deep-olive);
+  text-decoration: none;
+  transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+
+.mega-menu-shortcuts a:hover {
+  transform: translateY(-1px);
+  border-color: #c99c3b;
+  box-shadow: 0 5px 16px rgba(74, 90, 58, .08);
+}
+
+.mega-menu-shortcuts strong { font-size: 13px; }
+.mega-menu-shortcuts span { color: #6b705f; font-size: 11px; }
+
 .mega-menu-close:hover,
 .mega-menu-back:hover {
   border-color: var(--olive);
@@ -368,6 +399,21 @@
   .mega-menu-landing-link {
     font-size: 11px;
   }
+
+  .mega-menu-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .mega-menu-shortcuts a {
+    min-width: 0;
+    padding: 10px;
+  }
+
+  .mega-menu-shortcuts strong { font-size: 12px; }
+  .mega-menu-shortcuts span { font-size: 10px; }
 
   .mega-menu-back {
     display: inline-flex;

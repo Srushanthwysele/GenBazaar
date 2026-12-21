@@ -859,6 +859,13 @@ button { cursor: pointer; }
 .account-stats strong, .account-stats span { display: block; }
 .account-stats strong { font-size: 21px; }
 .account-stats span { margin-top: 2px; color: var(--muted); font-size: 11px; }
+.account-scratch-card { display: grid; grid-template-columns: 46px minmax(0, 1fr) 18px; align-items: center; gap: 13px; padding: 14px 18px; border: 1px solid #d9c485; border-radius: 12px; background: linear-gradient(110deg, #fff9ee, #fff1c9); color: #28351f; text-decoration: none; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.account-scratch-card:hover { transform: translateY(-1px); border-color: #c99c3b; box-shadow: 0 8px 24px rgba(74, 90, 58, .1); }
+.account-scratch-icon { display: grid; width: 46px; height: 46px; place-items: center; border: 1px solid rgba(201, 156, 59, .5); border-radius: 12px; background: rgba(255, 255, 255, .72); color: #4a5a3a; }
+.account-scratch-card strong, .account-scratch-card small { display: block; }
+.account-scratch-card strong { color: #4a5a3a; font-size: 14px; }
+.account-scratch-card small { margin-top: 3px; color: #706443; font-size: 12px; }
+.account-scratch-card > svg { color: #85691f; }
 .account-overview-section, .account-section { padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .account-section-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
 .account-section-heading h2 { margin: 5px 0 6px; font-size: 27px; letter-spacing: -.7px; }

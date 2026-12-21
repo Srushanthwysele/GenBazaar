@@ -40,7 +40,7 @@ function renderWomensMenuItem(categoryGroup, parentSubcategory, item, key, onClo
   );
 }
 
-export default function MegaMenu({ groups, products, heading, departmentHeading, variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, landingRoute, viewAllHref, viewAllLabel = "View All Products" }) {
+export default function MegaMenu({ groups, products, heading, departmentHeading, shortcutLinks = [], variant = "navigation", onClose, onPointerEnter, onPointerLeave, panelId, landingRoute, viewAllHref, viewAllLabel = "View All Products" }) {
   const panelRef = useRef(null);
   const isDialog = variant === "category";
 
@@ -109,6 +109,16 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
           </button>
           <button type="button" className="mega-menu-close" aria-label="Close category menu" onClick={onClose}>×</button>
         </header>
+
+        {shortcutLinks.length > 0 && (
+          <nav className="mega-menu-shortcuts" aria-label={`${heading} shortcuts`}>
+            {shortcutLinks.map((shortcut) => (
+              <Link key={shortcut.href} to={shortcut.href} onClick={onClose}>
+                <strong>{shortcut.label}</strong><span>{shortcut.description}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
 
         <div className={`mega-menu-groups${groups.every((group) => group.subcategories.every((item) => item.href)) ? " is-link-only" : ""}`}>
           {groups.map((categoryGroup, groupIndex) => (
