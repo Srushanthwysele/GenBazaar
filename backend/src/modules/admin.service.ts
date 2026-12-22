@@ -9,6 +9,7 @@ import type { AuthUser } from './auth/auth-user.interface';
 import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerStatusDto,
+  UpdateAdminSellerDocumentDto,
 } from './dto/admin-management.dto';
 import { PrismaService } from '../database/prisma.service';
 
@@ -274,6 +275,13 @@ export class AdminService {
         businessAddress: '',
         description: business?.description ?? '',
         selectedProductTypes: seller.selectedProductTypes,
+        selectedSubcategories: seller.selectedSubcategories,
+        signatureStatus: seller.signatureStatus,
+        agreementVersion: seller.agreementVersion,
+        agreementAcceptedAt: seller.agreementAcceptedAt?.toISOString() ?? null,
+        signatureReference: seller.signatureReference,
+        signatureData: seller.signatureData,
+        signatureCapturedAt: seller.signatureCapturedAt?.toISOString() ?? null,
         selectedHealthTypes: seller.selectedHealthTypes,
         conditionalIds: seller.conditionalIds,
         gstStatus: seller.gstStatus,
@@ -332,6 +340,36 @@ export class AdminService {
     return { stream: createReadStream(document.fileUrl), name: document.name, mime };
   }
 
+  async updateSellerDocument(sellerId: string, documentId: string, input: UpdateAdminSellerDocumentDto, actor: AuthUser) {
+    if (input.status !== 'approved' && !input.reason?.trim()) {
+      throw new BadRequestException('Provide a correction or rejection reason.');
+    }
+    const document = await this.prisma.businessDocument.findFirst({
+      where: { id: documentId, business: { seller: { userId: sellerId } } },
+      select: { id: true, name: true, type: true },
+    });
+    if (!document) throw new NotFoundException('Seller verification document was not found.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.businessDocument.update({
+        where: { id: document.id },
+        data: {
+          status: input.status === 'approved' ? VerificationStatus.APPROVED : input.status === 'rejected' ? VerificationStatus.REJECTED : VerificationStatus.CHANGES_REQUESTED,
+          reviewedBy: actor.id,
+          reason: input.status === 'approved' ? null : input.reason!.trim(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: `Seller document ${input.status}`,
+          record: sellerId,
+          details: JSON.stringify({ documentId, documentType: document.type, documentName: document.name, reason: input.reason?.trim() ?? '' }),
+        },
+      });
+    });
+    return { sellerId, documentId, status: input.status };
+  }
+
   async updateSellerStatus(
     sellerId: string,
     input: UpdateAdminSellerStatusDto,
@@ -354,15 +392,37 @@ export class AdminService {
           conditionalIds: true,
           gstStatus: true,
           healthBusinessType: true,
+          signatureStatus: true,
           businesses: { select: { id: true, documents: { select: { type: true } } } },
         },
       });
       if (!seller) throw new NotFoundException('Seller account not found.');
 
       if (input.action === 'approve') {
+        if (seller.signatureStatus !== 'VERIFIED') {
+          throw new BadRequestException('Seller agreement eSign must be verified by the configured provider before account approval.');
+        }
         const requiredTypes = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof']);
         requiredTypes.add(seller.gstStatus === 'gst_registered' ? 'gst_registration' : 'gst_enrolment');
-        if (seller.selectedProductTypes.includes('food')) requiredTypes.add('fssai');
+        const conditionalDocumentTypes: Record<string, string> = {
+          food_fssai: 'fssai',
+          food_manufacturing: 'food_manufacturing_licence',
+          food_supplier_invoices: 'food_supplier_invoices',
+          food_premises_permission: 'food_premises_permission',
+          electronics_import: 'electronics_import_compliance',
+          beauty_supplier_evidence: 'beauty_supplier_evidence',
+          beauty_brand_authorisation: 'brand_authorisation',
+          general_supplier_invoices: 'general_supplier_invoices',
+          general_brand_authorisation: 'brand_authorisation',
+          general_safety_certification: 'product_safety_certification',
+          health_medical_device: 'medical_device_sale_registration',
+          health_cosmetics: 'health_cosmetics_compliance',
+          health_food: 'fssai',
+          health_other_regulated: 'health_product_compliance',
+        };
+        for (const [conditionId, documentType] of Object.entries(conditionalDocumentTypes)) {
+          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
+        }
         if (seller.conditionalIds.includes('electronics_bis')) requiredTypes.add('bis_certificate');
         if (seller.conditionalIds.includes('electronics_brand_authorisation')) requiredTypes.add('brand_authorisation');
         if (seller.conditionalIds.includes('beauty_manufacturing')) requiredTypes.add('cosmetics_manufacturing_licence');
@@ -375,10 +435,6 @@ export class AdminService {
         };
         for (const [conditionId, documentType] of Object.entries(sellerConditions)) {
           if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        if (seller.selectedProductTypes.includes('healthcare') && seller.healthBusinessType === 'medical_shop') {
-          requiredTypes.add('retail_drug_licence');
-          requiredTypes.add('registered_pharmacist_certificate');
         }
         const providedTypes = new Set(seller.businesses.flatMap((business) => business.documents.map((document) => document.type)));
         const missing = [...requiredTypes].filter((documentType) => !providedTypes.has(documentType));

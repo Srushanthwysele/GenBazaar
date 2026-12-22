@@ -63,8 +63,12 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
   const contentType = response.headers.get("content-type") || "";
   const parsedPayload = contentType.includes("application/json")
     ? await response.json()
+    : contentType.includes("application/pdf") || contentType.startsWith("image/")
+      ? await response.blob()
     : await response.text();
-  const payload = repairMojibakeData(parsedPayload);
+  const payload = typeof Blob !== "undefined" && parsedPayload instanceof Blob
+    ? parsedPayload
+    : repairMojibakeData(parsedPayload);
   if (!response.ok) {
     const message = Array.isArray(payload?.message)
       ? payload.message.join(" ")

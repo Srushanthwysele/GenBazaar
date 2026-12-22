@@ -66,3 +66,15 @@ export class UpdateAdminSellerStatusDto {
   @MaxLength(1000)
   notes?: string;
 }
+
+export class UpdateAdminSellerDocumentDto {
+  @ApiProperty({ enum: ['approved', 'changes_requested', 'rejected'] })
+  @IsIn(['approved', 'changes_requested', 'rejected'])
+  status!: 'approved' | 'changes_requested' | 'rejected';
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}

@@ -4,7 +4,7 @@ import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Sel
 import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
 import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_REASONS, SELLER_STATUS_REASONS } from "./adminService";
-import { listAdminCustomers, listAdminSellers, updateAdminCustomerStatus, updateAdminSellerStatus } from "./adminApi";
+import { downloadAdminSellerDocument, listAdminCustomers, listAdminSellers, reviewAdminSellerDocument, updateAdminCustomerStatus, updateAdminSellerStatus } from "./adminApi";
 import { registerDemoUser, signInDevelopmentSuperAdmin } from "../../services/demoAuth";
 import { sellerService } from "../../services/sellerService";
 import { supportTicketService } from "../../services/supportTicketService";
@@ -16,7 +16,7 @@ const TITLES = {
   overview: "Marketplace overview",
   customers: "Customer management",
   sellers: "Seller management",
-  verification: "Seller verification",
+  verification: "Seller Verification & Agreements",
   products: "Product moderation",
   categories: "Category management",
   "virtual-try-on": "AI Virtual Try-On",
@@ -548,8 +548,19 @@ function Verification({ actor, run, revision }) {
           <div><span>Verification status</span><b>{statusLabels[seller.status] || seller.status}</b></div>
           <div><span>Registered</span><b>{seller.submittedAt ? new Date(seller.submittedAt).toLocaleString() : "—"}</b></div>
         </div>}
+        {seller && <>
+          <h3>Seller Verification &amp; Agreements</h3>
+          <p className="admin-help">Selected subcategories: {Object.entries(seller.selectedSubcategories || {}).flatMap(([category, values]) => (values || []).map((value) => `${PRODUCT_TYPES[category]?.label || category}: ${value}`)).join(" · ") || "No subcategories recorded"}</p>
+          <p className="admin-help">Signature status: {seller.signatureStatus || "NOT_STARTED"}. Approval requires a verified provider signature.</p>
+          {seller.signatureData && <section className="admin-seller-signature"><h3>Captured seller signature</h3><p>Agreement {seller.signatureReference || "—"} · {seller.signatureCapturedAt ? new Date(seller.signatureCapturedAt).toLocaleString("en-IN") : "Date unavailable"} · {seller.signatureStatus === "VERIFIED" ? "Provider verified" : "Prototype capture; not verified"}</p><img src={seller.signatureData} alt={`Signature captured for ${seller.name}`} /></section>}
+          <div className="admin-document-list">{(seller.documents || []).map((doc) => <article className="admin-document" key={doc.id}>
+            <div className="admin-document-heading"><div><h3>{doc.documentName || doc.label}</h3><span>{doc.fileName || doc.files?.map((file) => file.name).join(", ") || "Uploaded document"}</span></div><Status value={statusLabels[doc.status] || doc.status} /></div>
+            {doc.adminRemarks && <p className="admin-reason">{doc.adminRemarks}</p>}
+            <label className="admin-field">Correction or rejection reason<textarea value={reasonByDocument[doc.id] || ""} onChange={(event) => setReasonByDocument((old) => ({ ...old, [doc.id]: event.target.value }))} /></label>
+            <div className="admin-actions"><Button variant="secondary" onClick={async () => { try { const file = await downloadAdminSellerDocument(seller.id, doc.id); const url = URL.createObjectURL(file); const link = document.createElement("a"); link.href = url; link.download = doc.fileName || doc.documentName || "seller-document"; link.click(); URL.revokeObjectURL(url); } catch (downloadError) { run(() => Promise.reject(downloadError)); } }}>View / download</Button><Button variant="secondary" onClick={() => run(() => reviewAdminSellerDocument(seller.id, doc.id, "approved"))}>Approve</Button><Button variant="secondary" disabled={!reasonByDocument[doc.id]?.trim()} onClick={() => run(() => reviewAdminSellerDocument(seller.id, doc.id, "changes_requested", reasonByDocument[doc.id]))}>Request correction</Button><Button variant="danger" disabled={!reasonByDocument[doc.id]?.trim()} onClick={() => run(() => reviewAdminSellerDocument(seller.id, doc.id, "rejected", reasonByDocument[doc.id]))}>Reject</Button></div>
+          </article>)}</div>
+        </>}
       </>}
-      <p className="admin-help">Seller documents are not yet stored by this application, so document-level review is unavailable. Use Seller management to approve, reject, suspend, or reactivate accounts.</p>
     </section>;
   }
   return <div className="admin-stack">

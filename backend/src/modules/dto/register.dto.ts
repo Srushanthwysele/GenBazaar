@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsIn,
   IsOptional,
+  IsObject,
   IsString,
   Matches,
   MaxLength,
@@ -39,6 +40,12 @@ export class RegisterDto {
   @MaxLength(128)
   password!: string;
 
+  @ValidateIf((value: RegisterDto) => value.role === 'customer' || value.role === 'seller')
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  confirmPassword!: string;
+
   @IsIn(['customer', 'seller'])
   role!: 'customer' | 'seller';
 
@@ -65,6 +72,10 @@ export class RegisterDto {
   @IsString({ each: true })
   selectedProductTypes?: string[];
 
+  @IsOptional()
+  @IsObject()
+  selectedSubcategories?: Record<string, string[]>;
+
   @ValidateIf((value: RegisterDto) => value.role === 'seller')
   @IsArray()
   @IsString({ each: true })
@@ -79,8 +90,9 @@ export class RegisterDto {
   @IsIn(['gst_registered', 'gst_enrolment'])
   gstStatus?: string;
 
+  @ValidateIf((value: RegisterDto) => value.role === 'seller' && value.gstStatus === 'gst_registered')
   @IsOptional()
-  @Matches(/^\d{2}[A-Z0-9]{13}$/)
+  @Matches(/^\d{2}[A-Z0-9]{13}$/i)
   gstNumber?: string;
 
   @IsOptional()
@@ -108,7 +120,26 @@ export class RegisterDto {
   sellerDeclarationAccepted?: boolean;
 
   @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsBoolean()
+  sellerAuthorised?: boolean;
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsBoolean()
+  eSignConsent?: boolean;
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
   @ValidateNested()
   @Type(() => AgreementAcceptanceDto)
   agreementAcceptance?: AgreementAcceptanceDto;
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsString()
+  @MaxLength(160)
+  signatureReference?: string;
+
+  @ValidateIf((value: RegisterDto) => value.role === 'seller')
+  @IsString()
+  @MaxLength(120000)
+  @Matches(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/)
+  signatureData?: string;
 }

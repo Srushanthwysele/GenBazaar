@@ -22,6 +22,7 @@ import { DeleteCustomerAccountDto } from './dto/delete-customer-account.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { PrismaService } from '../database/prisma.service';
+import { isStrongPassword } from './password-validation';
 
 @Injectable()
 export class CustomersService {
@@ -248,14 +249,7 @@ export class CustomersService {
       );
     }
 
-    const strongPassword =
-      input.newPassword.length >= 8
-      && input.newPassword.length <= 128
-      && /[a-z]/.test(input.newPassword)
-      && /[A-Z]/.test(input.newPassword)
-      && /\d/.test(input.newPassword)
-      && /[^A-Za-z0-9]/.test(input.newPassword);
-    if (!strongPassword) {
+    if (!isStrongPassword(input.newPassword)) {
       throw new BadRequestException('Please choose a stronger password.');
     }
 

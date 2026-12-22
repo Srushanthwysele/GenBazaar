@@ -9,6 +9,9 @@ import {
   getCustomerVoucherByCode,
   isDemoVoucherCode,
 } from "./rewardsHub.js";
+import { formatCurrency } from "../utils/formatCurrency.js";
+
+export { formatCurrency };
 
 export function getMockDeliveryDetails(pinCode) {
   return CART_DELIVERY.pincodeLocations[pinCode] || CART_DELIVERY.fallback;
@@ -155,11 +158,6 @@ export function calculateCartSummary(items, couponCode = "", deliveryLocation = 
     freeDeliveryRemaining: Math.max(0, CART_DELIVERY.freeThreshold - deliverySubtotal),
     freeDeliveryProgress: Math.min(100, Math.round((deliverySubtotal / CART_DELIVERY.freeThreshold) * 100)),
   };
-}
-
-export function formatCurrency(amount) {
-  const numericAmount = Number(amount);
-  return `₹${Number.isFinite(numericAmount) ? numericAmount.toLocaleString("en-IN") : "0"}`;
 }
 
 export function getDiscountPercentage(originalPrice, price) {

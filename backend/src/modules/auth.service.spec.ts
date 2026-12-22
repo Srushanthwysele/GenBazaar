@@ -32,6 +32,11 @@ describe('AuthService', () => {
   const prisma = {
     user: { findUnique: jest.fn() },
     refreshToken: { create: jest.fn() },
+    emailVerificationChallenge: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+      update: jest.fn(),
+    },
     $transaction: jest.fn(),
   };
   const refreshTransaction = {
@@ -72,6 +77,8 @@ describe('AuthService', () => {
     };
     prisma.user.findUnique.mockResolvedValue(user);
     prisma.refreshToken.create.mockResolvedValue({});
+    prisma.emailVerificationChallenge.findUnique.mockResolvedValue(null);
+    prisma.emailVerificationChallenge.upsert.mockResolvedValue({});
     refreshTransaction.refreshToken.updateMany.mockResolvedValue({ count: 1 });
     refreshTransaction.refreshToken.create.mockResolvedValue({});
     prisma.$transaction.mockImplementation(
@@ -83,6 +90,93 @@ describe('AuthService', () => {
       jwt as unknown as JwtService,
       config as unknown as ConfigService,
     );
+  });
+
+  it('rejects registration passwords that do not match before persisting', async () => {
+    await expect(service.register({
+      name: 'Alex Customer',
+      email: 'alex@example.com',
+      password: 'StrongPassword123!',
+      confirmPassword: 'DifferentPassword123!',
+      role: 'customer',
+      phoneNumber: '+14155550123',
+    })).rejects.toThrow('Passwords do not match.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects weak registration passwords before persisting', async () => {
+    await expect(service.register({
+      name: 'Alex Customer',
+      email: 'alex@example.com',
+      password: 'weak',
+      confirmPassword: 'weak',
+      role: 'customer',
+      phoneNumber: '+14155550123',
+    })).rejects.toThrow('Please choose a stronger password.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('requires an actual PNG signature capture before seller registration', async () => {
+    await expect(service.register({
+      name: 'Alex Seller',
+      email: 'seller@example.com',
+      password: 'StrongPassword123!',
+      confirmPassword: 'StrongPassword123!',
+      role: 'seller',
+      phoneNumber: '+14155550123',
+      businessName: 'Alex Foods',
+      sellerType: 'food',
+      selectedProductTypes: ['food'],
+      selectedSubcategories: { food: ['Grocery and staples'] },
+      sellerChecklistAcknowledged: true,
+      sellerDeclarationAccepted: true,
+      sellerAuthorised: true,
+      eSignConsent: true,
+      agreementAcceptance: {
+        version: 'demo-v1',
+        acceptedAt: new Date().toISOString(),
+      },
+      signatureReference: 'DM-TEST',
+      signatureData: 'data:image/png;base64,aGVsbG8=',
+    })).rejects.toThrow('A PNG signature capture is required before registering.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('returns a six-digit demo code only in development and stores its hashed challenge', async () => {
+    const result = await service.requestEmailVerification('Seller@Example.com');
+
+    expect(result).toMatchObject({ email: 'seller@example.com', delivery: 'mock' });
+    expect(result.testCode).toMatch(/^\d{6}$/);
+    expect(Date.parse(result.expiresAt) - Date.now()).toBeGreaterThan(4 * 60 * 1000);
+    expect(prisma.emailVerificationChallenge.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { email: 'seller@example.com' },
+      create: expect.objectContaining({ codeHash: expect.any(String), verifiedAt: null }),
+    }));
+  });
+
+  it('does not return the OTP in production responses', async () => {
+    const productionConfig = {
+      getOrThrow: config.getOrThrow,
+      get: jest.fn((key: string, fallback: string) => ({
+        NODE_ENV: 'production',
+        RESEND_API_KEY: 'resend-test-key',
+        EMAIL_FROM: 'DailyMrt <noreply@example.com>',
+      } as Record<string, string>)[key] ?? fallback),
+    };
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true } as Response);
+    const productionService = new AuthService(
+      prisma as unknown as PrismaService,
+      jwt as unknown as JwtService,
+      productionConfig as unknown as ConfigService,
+    );
+
+    try {
+      const result = await productionService.requestEmailVerification('seller@example.com');
+      expect(result.delivery).toBe('email');
+      expect(result).not.toHaveProperty('testCode');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('authenticates a matching role and returns non-sensitive user data and tokens', async () => {

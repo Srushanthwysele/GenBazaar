@@ -40,6 +40,18 @@ export async function verifyEmailOtp(email, code) {
   return result;
 }
 
+export async function getEmailVerificationStatus(email) {
+  const normalizedEmail = normalizeEmail(email);
+  validateEmail(normalizedEmail);
+  const status = await apiRequest("/auth/email-verifications/status", {
+    method: "POST",
+    body: { email: normalizedEmail },
+  });
+  if (status.verified) verifiedEmails.add(normalizedEmail);
+  else verifiedEmails.delete(normalizedEmail);
+  return status;
+}
+
 export function isEmailVerified(email) {
   return verifiedEmails.has(normalizeEmail(email));
 }
@@ -47,5 +59,6 @@ export function isEmailVerified(email) {
 export const authService = {
   requestEmailOtp,
   verifyEmailOtp,
+  getEmailVerificationStatus,
   isEmailVerified,
 };

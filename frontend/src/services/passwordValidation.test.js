@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { validatePasswordChange } from "./passwordValidation.js";
+import { getPasswordMatchMessage, getPasswordStrengthError, isStrongPassword, validatePasswordChange } from "./passwordValidation.js";
+
+test("registration password strength requires all character classes and a supported length", () => {
+  assert.equal(isStrongPassword("StrongPassword123!"), true);
+  assert.equal(isStrongPassword("weak"), false);
+  assert.equal(isStrongPassword("alllowercase123!"), false);
+  assert.equal(isStrongPassword("ALLUPPERCASE123!"), false);
+  assert.equal(isStrongPassword("StrongPassword!"), false);
+  assert.equal(isStrongPassword(`A1!${"a".repeat(126)}`), false);
+  assert.match(getPasswordStrengthError("weak"), /uppercase letter, a lowercase letter, a number, and a symbol/);
+  assert.equal(getPasswordStrengthError("StrongPassword123!"), "");
+});
+
+test("registration password matching reports empty, matching, and mismatched confirmations", () => {
+  assert.equal(getPasswordMatchMessage("StrongPassword123!", ""), "");
+  assert.equal(getPasswordMatchMessage("StrongPassword123!", "StrongPassword123!"), "Passwords match");
+  assert.equal(getPasswordMatchMessage("StrongPassword123!", "DifferentPassword123!"), "Passwords do not match");
+});
 
 test("password form validation requires the current password", () => {
   assert.equal(

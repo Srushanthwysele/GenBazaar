@@ -173,6 +173,7 @@ model SellerProfile {
   userId         String             @unique @db.Uuid
   sellerType     String?            @db.VarChar(40)
   selectedProductTypes String[]     @default([])
+  selectedSubcategories Json @default("{}")
   selectedHealthTypes String[]      @default([])
   conditionalIds String[]            @default([])
   gstStatus String?                  @db.VarChar(24)
@@ -183,8 +184,14 @@ model SellerProfile {
   restrictedDrugDeclaration Boolean  @default(false)
   sellerChecklistAcknowledged Boolean @default(false)
   sellerDeclarationAccepted Boolean  @default(false)
+  sellerAuthorised Boolean @default(false)
+  eSignConsent Boolean @default(false)
   agreementVersion String?          @db.VarChar(40)
   agreementAcceptedAt DateTime?
+  signatureStatus String @default("NOT_STARTED") @db.VarChar(24)
+  signatureReference String? @db.VarChar(160)
+  signatureData String? @db.Text
+  signatureCapturedAt DateTime?
   verificationStatus VerificationStatus @default(DRAFT)
   statusReason   String?
   user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)

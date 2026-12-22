@@ -88,6 +88,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             verificationStatus: mapStatus(
               sellerProfile?.verificationStatus ?? 'DRAFT',
             ),
+            signatureStatus: sellerProfile?.signatureStatus ?? 'NOT_STARTED',
           }
         : {}),
       ...(activeRole === 'admin'

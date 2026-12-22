@@ -23,3 +23,15 @@ export function updateAdminSellerStatus(sellerId, action, details = {}) {
     authenticated: true,
   });
 }
+
+export function downloadAdminSellerDocument(sellerId, documentId) {
+  return apiRequest(`/admin/sellers/${sellerId}/documents/${documentId}`, { authenticated: true });
+}
+
+export function reviewAdminSellerDocument(sellerId, documentId, status, reason = "") {
+  return apiRequest(`/admin/sellers/${sellerId}/documents/${documentId}`, {
+    method: "PATCH",
+    body: { status, reason },
+    authenticated: true,
+  });
+}

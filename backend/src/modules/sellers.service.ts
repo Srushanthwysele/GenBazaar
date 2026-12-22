@@ -6,7 +6,7 @@ import { extname, join, resolve } from 'node:path';
 import { PrismaService } from '../database/prisma.service';
 
 type SellerDocumentUpload = { buffer: Buffer; mimetype: string; originalname: string; size: number };
-const DOC_TYPES = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof', 'udyam', 'shop_permission', 'letter_of_authority', 'manufacturing_licence', 'importer_exporter_code', 'import_compliance', 'fssai', 'bis_certificate', 'brand_authorisation', 'cosmetics_manufacturing_licence', 'cosmetics_import_registration', 'gst_registration', 'gst_enrolment', 'retail_drug_licence', 'registered_pharmacist_certificate']);
+const DOC_TYPES = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof', 'udyam', 'shop_permission', 'letter_of_authority', 'manufacturing_licence', 'importer_exporter_code', 'import_compliance', 'fssai', 'bis_certificate', 'brand_authorisation', 'cosmetics_manufacturing_licence', 'cosmetics_import_registration', 'gst_registration', 'gst_enrolment', 'retail_drug_licence', 'registered_pharmacist_certificate', 'food_manufacturing_licence', 'food_supplier_invoices', 'food_premises_permission', 'electronics_import_compliance', 'beauty_supplier_evidence', 'general_supplier_invoices', 'product_safety_certification', 'medical_device_sale_registration', 'health_cosmetics_compliance', 'health_product_compliance']);
 
 @Injectable()
 export class SellersService {

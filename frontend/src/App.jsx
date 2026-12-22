@@ -24,6 +24,7 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  FileText,
   FileUp,
   House,
   History,
@@ -74,8 +75,9 @@ import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
 import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
 import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
+import { getEmailVerificationStatus } from "./services/authService";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
-import { validatePasswordChange } from "./services/passwordValidation";
+import { getPasswordMatchMessage, getPasswordStrengthError, isStrongPassword, validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails, validateCartCoupon } from "./services/cartPricing";
 import { isScratchRewardCode, markCustomerScratchRewardUsed } from "./services/scratchRewards";
@@ -537,23 +539,23 @@ function SalesCarousel() {
             href={slide.link}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`DailyMrt Ã— Wysele Kisan. ${slide.headline}. ${slide.subtitle} ${slide.description} Explore Wysele Kisan.`}
+            aria-label={`DailyMrt × Wysele Kisan. ${slide.headline}. ${slide.subtitle} ${slide.description} Explore Wysele Kisan.`}
             {...bannerInteractionProps}
           >
             <div className="sales-carousel-kisan-copy">
               <span className="sales-carousel-kisan-brand sales-carousel-kisan-brand--desktop">
-                DailyMrt <span aria-hidden="true">Ã—</span> Wysele Kisan
+                DailyMrt <span aria-hidden="true">×</span> Wysele Kisan
               </span>
               <span className="sales-carousel-kisan-brand sales-carousel-kisan-brand--mobile">
                 <img src={slide.dailymrtLogo} alt="" loading="eager" decoding="async" />
-                <span aria-hidden="true">Ã—</span>
+                <span aria-hidden="true">×</span>
                 <strong>Wysele Kisan</strong>
               </span>
               <h3 className="sales-carousel-kisan-title">{slide.headline}</h3>
               <p className="sales-carousel-kisan-subtitle">{slide.subtitle}</p>
               <p className="sales-carousel-kisan-description">{slide.description}</p>
               <span className="sales-carousel-kisan-cta" aria-hidden="true">
-                Explore Wysele Kisan <span>â†’</span>
+                Explore Wysele Kisan <span>→</span>
               </span>
             </div>
             <div className="sales-carousel-kisan-photo">
@@ -582,14 +584,14 @@ function SalesCarousel() {
             <div className="sales-carousel-partner-copy">
               <div className="sales-carousel-partner-brand">
                 <img className="sales-carousel-partner-brand-logo" src={slide.dailymrtLogo} alt="" loading="eager" decoding="async" />
-                <span className="sales-carousel-partner-brand-separator" aria-hidden="true">Ã—</span>
+                <span className="sales-carousel-partner-brand-separator" aria-hidden="true">×</span>
                 <img className="sales-carousel-partner-brand-logo" src={slide.logo} alt="" loading="eager" decoding="async" />
               </div>
               <h3 className="sales-carousel-partner-title">{slide.headline}</h3>
               <p className="sales-carousel-partner-description">{slide.description}</p>
               <p className="sales-carousel-partner-tagline">{slide.supportingText}</p>
               <span className="sales-carousel-partner-cta" aria-hidden="true">
-                {slide.action} <span>â†’</span>
+                {slide.action} <span>→</span>
               </span>
             </div>
             <div className="sales-carousel-partner-photo">
@@ -1868,7 +1870,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryInfo("");
     setSearchedLocation(null);
     setDeliveryOpen(false);
-    setDeliveryNotice(`Delivery location saved: ${location.city} â€“ ${location.pinCode}`);
+    setDeliveryNotice(`Delivery location saved: ${location.city} – ${location.pinCode}`);
     deliveryTriggerRef.current?.focus();
   }
 
@@ -2030,7 +2032,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   aria-describedby={deliveryError ? "delivery-location-error" : undefined}
                 />
                 <datalist id="hyderabad-locality-options">
-                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} â€“ {code}</option>)}
+                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} – {code}</option>)}
                 </datalist>
               </div>
               <div>
@@ -2065,7 +2067,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             {searchedLocation && (
               <div className="delivery-search-result" role="status">
                 <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
-                <span><strong>{searchedLocation.city} â€“ {searchedLocation.pinCode}</strong><small>{searchedLocation.distanceKm === undefined ? "Hyderabad service area" : `Nearest area Â· about ${searchedLocation.distanceKm} km from its center`}</small></span>
+                <span><strong>{searchedLocation.city} – {searchedLocation.pinCode}</strong><small>{searchedLocation.distanceKm === undefined ? "Hyderabad service area" : `Nearest area · about ${searchedLocation.distanceKm} km from its center`}</small></span>
                 <Icon name="check" size={17} />
               </div>
             )}
@@ -2252,7 +2254,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
-              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal todayâ€™s surprise" },
+              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today’s surprise" },
             ] : []}
             groups={activeNavigation === "HEALTH & WELLNESS"
               ? healthcareMegaMenuGroups
@@ -2293,7 +2295,7 @@ function Drawer({ open, onClose }) {
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Mobile navigation">
-        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">Ã—</button></div>
+        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">×</button></div>
         <nav>
           <NavLink to="/" onClick={onClose}>Home</NavLink>
           <NavLink to="/shop" onClick={onClose}>Shop</NavLink>
@@ -2387,17 +2389,17 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 
     <section className="healthcare-section">
       <div className="section-head"><div><span className="eyebrow">Popular wellness picks</span><h2>Everyday health essentials</h2></div><Link className="text-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore all</Link></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No health & wellness products are available yet.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No health & wellness products are available yet.</p></div>}</div>
     </section>
 
     <section className="healthcare-section">
       <div className="section-head"><div><span className="eyebrow">Local wellness storefronts</span><h2>Featured Wellness Stores</h2></div></div>
-      <div className="healthcare-store-grid">{pharmacies.map((business) => <Link key={business.id} className="healthcare-store-card" to={`/business/${business.slug}`}><img src={business.image} alt="" loading="lazy" /><span><b>{business.name}</b><small>{business.district}, Hyderabad Â· Demo storefront Â· Not verified</small></span></Link>)}</div>
+      <div className="healthcare-store-grid">{pharmacies.map((business) => <Link key={business.id} className="healthcare-store-card" to={`/business/${business.slug}`}><img src={business.image} alt="" loading="lazy" /><span><b>{business.name}</b><small>{business.district}, Hyderabad · Demo storefront · Not verified</small></span></Link>)}</div>
     </section>
 
     <section className="healthcare-section healthcare-deals">
       <div className="section-head"><div><span className="eyebrow">Current offers</span><h2>Health & Wellness Deals</h2></div></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
       <Link className="button secondary healthcare-all-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore All Health & Wellness Products <Icon name="arrow" size={17} /></Link>
     </section>
   </main>;
@@ -2704,7 +2706,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     filterChips.push({
       key: "price",
       value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
-      label: preset?.label || `â‚¹${formalFilters.minPrice || "0"} â€“ â‚¹${formalFilters.maxPrice || "Any"}`,
+      label: preset?.label || `₹${formalFilters.minPrice || "0"} – ₹${formalFilters.maxPrice || "Any"}`,
     });
   }
   const categoryTitle = isFormalShirtListing
@@ -2800,7 +2802,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           <Link to="/">Home</Link>
           {categoryBrowseBreadcrumb.map((item, index) => (
             <span className="shop-breadcrumb-item" key={`${item.label}-${index}`}>
-              <span aria-hidden="true">â€º</span>
+              <span aria-hidden="true">›</span>
               {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
             </span>
           ))}
@@ -2825,7 +2827,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           />
         ) : (
           <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
-            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "âˆ’" : "+"}</span></button>
+            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
             <div className="filters-list">
               <h2>Categories</h2>
               <div className="category-list" aria-label="Product categories">
@@ -2864,7 +2866,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                 if (nextSubcategory !== "all") query.set("subcategory", nextSubcategory);
                 navigate(`/shop?${query.toString()}`, { replace: true });
               }}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>}
+              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
               {!isTopwearListing && !isSareeListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
               <label className="sort-bar">Sort By
                 <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
@@ -2900,14 +2902,14 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                       : toggleFilter(chip.key, chip.value, false)}
                     aria-label={`Remove ${chip.label} filter`}
                   >
-                    {chip.label}<span aria-hidden="true">Ã—</span>
+                    {chip.label}<span aria-hidden="true">×</span>
                   </button>
                 ))}
               </div>
               <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
-          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : visible.length > 0 ? <>
+          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
             {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
@@ -2918,7 +2920,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         <div className="shop-filter-drawer-content">
           {availableProductTypeFilters.length > 0 && <label>Product type<select aria-label="Filter products by type" value={draftProductType} onChange={(event) => setDraftProductType(event.target.value)}><option value="all">All types</option>{draftProductType === "selected" && <option value="selected" disabled>Selected collection</option>}{availableProductTypeFilters.map((type) => <option value={type} key={type}>{type}</option>)}</select></label>}
           {category === HEALTHCARE_CATEGORY_NAME && <label>Health & Wellness type<select aria-label="Filter products by health and wellness type" value={draftHealthcareSubcategory} onChange={(event) => setDraftHealthcareSubcategory(event.target.value)}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>
+          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
           <label>Availability<select aria-label="Filter products by availability" value={draftAvailability} onChange={(event) => setDraftAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
         </div>
         <div className="shop-filter-drawer-actions"><Button variant="secondary" onClick={clearFilterDrawer}>Clear All</Button><Button onClick={applyFilterDrawer}>Apply Filters</Button></div>
@@ -3037,7 +3039,7 @@ function Businesses() {
               <h3>{business.name}</h3>
             </div>
             <span className="business-discovery-category">{business.categoryLabel}</span>
-            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} â€“ {business.pincode}</span>
+            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} – {business.pincode}</span>
             <div className="business-discovery-meta">
               <span><Icon name="star" size={15} /> {business.rating} ({business.reviewCount} reviews)</span>
               <span><Icon name="package" size={15} /> {count} products</span>
@@ -3201,7 +3203,7 @@ function FashionSizeChartModal({ product, open, onClose }) {
     <Modal open={open} onClose={onClose} title="Size Chart">
       <div className="fashion-size-chart">
         <h3>{product.name}</h3>
-        <p className="fashion-size-demo-note">Sample catalogue measurements â€” not verified seller measurements.</p>
+        <p className="fashion-size-demo-note">Sample catalogue measurements — not verified seller measurements.</p>
         {chart ? (
           <>
             <div className="fashion-unit-toggle" aria-label="Measurement units"><button type="button" className={unit === "in" ? "active" : ""} onClick={() => setUnit("in")}>Inches</button><button type="button" className={unit === "cm" ? "active" : ""} onClick={() => setUnit("cm")}>Centimetres</button></div>
@@ -3259,7 +3261,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
       <main className="inner-page product-detail product-detail-unavailable">
         {productLoading
           ? <p role="status">Loading product details...</p>
-          : <p role={productError ? "alert" : "status"}>{productError ? "We couldnâ€™t load this product right now." : "This product could not be found."}</p>}
+          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn’t load this product right now." : "This product could not be found."}</p>}
       </main>
     );
   }
@@ -3350,9 +3352,9 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
         <h1>{product.name}</h1>
-        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>âœ“</i>}</p>
-        <strong className="detail-price">â‚¹{product.price.toLocaleString("en-IN")}</strong>
-        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: â‚¹{(product.price * quantity).toLocaleString("en-IN")}</span>
+        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
+        <strong className="detail-price">{formatCurrency(product.price)}</strong>
+        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: {formatCurrency(product.price * quantity)}</span>
         {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on DailyMrt.</p>}
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
@@ -3365,11 +3367,11 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         ) : product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
-          <p>{deliveryLocation ? `${deliveryLocation.city} Â· ${deliveryLocation.pinCode} Â· Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
+          <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
           <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
-        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>âˆ’</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
         {isPurchaseRestricted
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
@@ -3421,7 +3423,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
           </select>
         </label>
       </div>
-      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} Â· Returns: {item.returnPolicy || "7-day returns"}</p>
+      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
         <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
@@ -3431,7 +3433,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
       {discount > 0 && <small>{discount}% off</small>}
     </div>
-    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>Ã—</button>
+    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
   </article>;
 }
 
@@ -3456,9 +3458,9 @@ function OrderBreakdown({ summary, priceLabel }) {
   };
   const rows = [
     { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
-    { label: "Discount", value: `âˆ’${formatCurrency(safeSummary.discount)}` },
-    { label: "Coupon discount", value: `âˆ’${formatCurrency(safeSummary.couponDiscount)}` },
-    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `âˆ’${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
+    { label: "Discount", value: `−${formatCurrency(safeSummary.discount)}` },
+    { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
+    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
     { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
     { label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) },
     { label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) },
@@ -3512,7 +3514,7 @@ function CouponEntry({ cart, couponCode, setCouponCode, user, deliveryLocation }
 function DeliveryPincode({ variant = "summary" }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   return <div className={`delivery-location${variant === "cart" ? " cart-delivery-check" : ""}`}>
-    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} Â· ${deliveryLocation.city}` : "Choose your location"}</strong></div>
+    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} · ${deliveryLocation.city}` : "Choose your location"}</strong></div>
     <button type="button" className={variant === "cart" ? "cart-pincode-button" : "cart-text-action"} onClick={requestDeliveryPicker}>{deliveryLocation ? "Change" : variant === "cart" ? "Enter Pincode" : "Choose location"}</button>
   </div>;
 }
@@ -3726,13 +3728,13 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
         </div>
         <div className="wishlist-seller-rating">
           <Link className="cart-item-seller" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}><Icon name="store" size={14} />{product.seller}</Link>
-          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">â˜…</b> {rating.toFixed(1)}</span>
+          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">★</b> {rating.toFixed(1)}</span>
         </div>
-        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} â€“ ${product.pinCode}` : "Seller location unavailable"}</span>
+        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} – ${product.pinCode}` : "Seller location unavailable"}</span>
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
-            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`Weâ€™ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
             : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
           <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
         </div>
@@ -3841,7 +3843,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
           </div>
           <span className="eyebrow">A little space for lovely things</span>
           <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
-          <p>Save the local finds you love and theyâ€™ll be here when youâ€™re ready.</p>
+          <p>Save the local finds you love and they’ll be here when you’re ready.</p>
           <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
         </section>
       )}
@@ -3936,12 +3938,12 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
 function OrderConfirmation({ orders }) {
   const { orderId } = useParams();
   const order = orders.find((item) => item.id === orderId);
-  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldnâ€™t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>âœ“</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
+    <div className="empty-state success"><span>✓</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
     <section className="order-confirmation-details">
-      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
-      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ")}</p></div>
+      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
     <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
@@ -3973,7 +3975,7 @@ function OrderHistory({ user, orders, onSignOut }) {
   return <Workspace title="Order history" subtitle="Your DailyMrt purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
       <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">{order.status || "Confirmed"}</span></header>
-      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
+      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
       <OrderBreakdown summary={order.summary} />
       <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
     </article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No orders yet. Your completed purchases will appear here.</p><Link className="button primary" to="/shop">Start shopping</Link></div></section>}
@@ -4019,7 +4021,7 @@ function Coupons({ user, onSignOut }) {
             </p>
             <div className="coupon-card-actions">
               <button type="button" className="button secondary" onClick={() => copyCode(code)}>
-                {copiedCode === code ? "Copied âœ“" : "Copy code"}
+                {copiedCode === code ? "Copied ✓" : "Copy code"}
               </button>
               <Link className="button primary" to="/cart">Use in cart</Link>
             </div>
@@ -4149,8 +4151,8 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
             <p className="store-profile-category">{business.categoryLabel}</p>
             <div className="store-profile-summary">
               <span><Icon name="star" size={16} /> <b>{averageRating}</b> ({business.reviewCount} reviews)</span>
-              <span><Icon name="pin" size={16} /> {business.district}, {business.state} â€“ {business.pincode}</span>
-              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} Â· {business.openingHours.opens}â€“{business.openingHours.closes}</span>
+              <span><Icon name="pin" size={16} /> {business.district}, {business.state} – {business.pincode}</span>
+              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} · {business.openingHours.opens}–{business.openingHours.closes}</span>
             </div>
           </div>
           <button type="button" className="store-share-button" onClick={shareStore}><Icon name="share" size={17} /> Share Store</button>
@@ -4169,7 +4171,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
             <div className="store-products-toolbar">
               <label><Icon name="search" size={18} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search within this store..." /></label>
               <select aria-label="Product subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="all">All subcategories</option>{[...new Set(storeProducts.map((product) => product.subcategory).filter(Boolean))].map((value) => <option key={value}>{value}</option>)}</select>
-              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select>
+              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select>
               <select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               <select aria-label="Sort products by price" value={priceSort} onChange={(event) => setPriceSort(event.target.value)}><option value="recommended">Recommended</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Alphabetical</option></select>
             </div>
@@ -4194,21 +4196,21 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
               <h3>Store policies</h3><div className="store-policies">{business.policies.map((policy) => <p key={policy}>{policy}</p>)}</div>
             </article>
             <aside className="store-about-aside">
-              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery Â· " : ""}{business.deliveryOptions.pickup ? "Store pickup Â· " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
+              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery · " : ""}{business.deliveryOptions.pickup ? "Store pickup · " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
             </aside>
           </section>
         )}
 
         {activeTab === "reviews" && (
           <section className="store-reviews-layout">
-            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>â˜…â˜…â˜…â˜…â˜…</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}â˜…</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
-            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 â˜…</strong></div><p>{review.description}</p></article>)}</div>
+            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>★★★★★</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}★</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
+            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 ★</strong></div><p>{review.description}</p></article>)}</div>
           </section>
         )}
 
         {activeTab === "contact" && (
           <section className="store-contact-layout">
-            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd></dl>
+            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd></dl>
               <div className="store-contact-actions">
                 <button type="button" onClick={() => demoAction("Calling is disabled for this demo listing.")}><Icon name="phone" size={17} /> Call Store</button>
                 <button type="button" onClick={() => demoAction("Email is disabled for this fictional demo listing.")}><Icon name="mail" size={17} /> Send Email</button>
@@ -4216,7 +4218,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
                 <button type="button" onClick={() => demoAction("Map directions open only for a verified configured location.")}><Icon name="navigation" size={17} /> Get Directions</button>
               </div>
             </div>
-            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} â€“ {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
+            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} – {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
           </section>
         )}
       </div>
@@ -4237,6 +4239,11 @@ function AuthPage({ mode, onAuthenticated }) {
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [sellerPassword, setSellerPassword] = useState("");
+  const [sellerConfirmPassword, setSellerConfirmPassword] = useState("");
+  const sellerPasswordStrengthError = getPasswordStrengthError(sellerPassword);
+  const sellerPasswordMatchMessage = getPasswordMatchMessage(sellerPassword, sellerConfirmPassword);
   const navigate = useNavigate();
   const allowedReturnPaths = new Set(["/checkout", "/orders", "/coupons", "/vouchers", "/exclusive-offers", "/addresses", "/account"]);
   const returnTo = allowedReturnPaths.has(location.state?.returnTo) ? location.state.returnTo : null;
@@ -4257,10 +4264,15 @@ function AuthPage({ mode, onAuthenticated }) {
   const roleNames = { customer: "Customer", seller: "Seller", admin: "Admin" };
   const developmentAdminLogin = role === "admin" && isDevelopmentAdminLoginAvailable();
 
+  useEffect(() => {
+    setSellerPassword("");
+    setSellerConfirmPassword("");
+    setShowConfirmPassword(false);
+  }, [register, role]);
+
   async function submitSellerRegistration(payload) {
-    if (!sellerService.isDemoEmailVerified(payload.account.email)) {
-      throw new Error("Verify your account email with an OTP before creating your seller account.");
-    }
+    const emailStatus = await getEmailVerificationStatus(payload.account.email);
+    if (!emailStatus.verified) throw new Error("Verify your account email before submitting the seller application.");
     const existingSession = hasApiSession()
       ? await apiRequest("/auth/me", { authenticated: true })
       : null;
@@ -4270,11 +4282,13 @@ function AuthPage({ mode, onAuthenticated }) {
           name: payload.account.name,
           email: payload.account.email,
           password: payload.account.password,
+          confirmPassword: payload.account.confirmPassword,
           role: "seller",
           businessName: payload.account.businessName,
           phoneNumber: payload.account.phoneNumber,
           sellerType: payload.sellerType,
           selectedProductTypes: payload.selectedProductTypes,
+          selectedSubcategories: payload.selectedSubcategories,
           selectedHealthTypes: payload.selectedHealthTypes,
           conditionalIds: payload.conditionalIds,
           gstStatus: payload.gstStatus,
@@ -4285,8 +4299,19 @@ function AuthPage({ mode, onAuthenticated }) {
           restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
           sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
           sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+          sellerAuthorised: payload.sellerAuthorised,
+          eSignConsent: payload.eSignConsent,
           agreementAcceptance: payload.agreementAcceptance,
+          signatureReference: payload.signatureId,
+          signatureData: payload.signatureData,
         });
+    if (existingSession?.role === "seller" && payload.signatureData) {
+      await apiRequest("/auth/seller-signature", {
+        method: "POST",
+        body: { signatureReference: payload.signatureId, signatureData: payload.signatureData },
+        authenticated: true,
+      });
+    }
     for (const [documentType, files] of Object.entries(payload.uploadedFiles || {})) {
       for (const file of files) {
         const body = new FormData();
@@ -4307,6 +4332,7 @@ function AuthPage({ mode, onAuthenticated }) {
       gstEligibilityConfirmed: payload.gstEligibilityConfirmed,
       healthBusinessType: payload.healthBusinessType,
       selectedProductTypes: payload.selectedProductTypes,
+      selectedSubcategories: payload.selectedSubcategories,
       selectedHealthTypes: payload.selectedHealthTypes,
       healthFields: payload.healthFields,
       healthLegalDeclaration: payload.healthLegalDeclaration,
@@ -4316,8 +4342,12 @@ function AuthPage({ mode, onAuthenticated }) {
       optionalDocuments: payload.optionalDocuments,
       sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
       sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+      sellerAuthorised: payload.sellerAuthorised,
+      eSignConsent: payload.eSignConsent,
       agreementAcceptance: payload.agreementAcceptance,
-      emailVerified: payload.emailVerified,
+      signatureData: payload.signatureData,
+      signatureId: payload.signatureId,
+      emailVerified: emailStatus.verified,
     });
     const updatedAccount = { ...account, verificationStatus: submission.status };
     let draftWarning = "";
@@ -4365,16 +4395,23 @@ function AuthPage({ mode, onAuthenticated }) {
             </div>
             <div className="auth-password-field">
               <label htmlFor="seller-register-password">Password</label>
-              <div className="auth-password-input"><input id="seller-register-password" name="password" required minLength={8} type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+              <div className="auth-password-input"><input id="seller-register-password" name="password" required minLength={8} maxLength={128} type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" onChange={(event) => setSellerPassword(event.target.value)} aria-invalid={Boolean(sellerPassword && sellerPasswordStrengthError)} aria-describedby={sellerPassword ? "seller-password-feedback" : undefined} /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+              {sellerPassword && <small id="seller-password-feedback" className={sellerPasswordStrengthError ? "auth-inline-error" : "auth-inline-success"} role={sellerPasswordStrengthError ? "alert" : "status"}>{sellerPasswordStrengthError || "Password meets the strength requirements."}</small>}
+            </div>
+            <div className="auth-password-field">
+              <label htmlFor="seller-register-confirm-password">Confirm Password</label>
+              <div className="auth-password-input"><input id="seller-register-confirm-password" name="confirmPassword" required minLength={8} maxLength={128} type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" value={sellerConfirmPassword} onChange={(event) => setSellerConfirmPassword(event.target.value)} aria-invalid={sellerPasswordMatchMessage === "Passwords do not match"} aria-describedby={sellerPasswordMatchMessage ? "seller-confirm-password-feedback" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+              {sellerPasswordMatchMessage && <small id="seller-confirm-password-feedback" className={sellerPasswordMatchMessage === "Passwords match" ? "auth-inline-success" : "auth-inline-error"} role={sellerPasswordMatchMessage === "Passwords match" ? "status" : "alert"}>{sellerPasswordMatchMessage}</small>}
             </div>
             </SellerVerificationForm>
           </>
         ) : register && role === "customer" ? (
-          <CustomerRegistrationForm onSubmit={async ({ name, email, password, phoneNumber, dateOfBirth }) => {
+          <CustomerRegistrationForm onSubmit={async ({ name, email, password, confirmPassword, phoneNumber, dateOfBirth }) => {
             const account = await registerDemoUser({
               name,
               email,
               password,
+              confirmPassword,
               phoneNumber,
               dateOfBirth,
               emailVerified: true,
@@ -4450,20 +4487,20 @@ function CustomerRegistrationForm({ onSubmit }) {
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const passwordError = password && password.length < 8 ? "Use at least 8 characters." : "";
-  const confirmPasswordError = confirmPassword && password !== confirmPassword ? "Passwords do not match." : "";
+  const passwordError = getPasswordStrengthError(password);
+  const passwordMatchMessage = getPasswordMatchMessage(password, confirmPassword);
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
 
   async function submit(event) {
     event.preventDefault();
     setFeedback("");
-    if (password.length < 8) {
-      setFeedback("Password must contain at least 8 characters.");
+    if (!isStrongPassword(password)) {
+      setFeedback(password ? passwordError : "Enter a password.");
       return;
     }
-    if (password !== confirmPassword) {
-      setFeedback("Password and confirm password must match.");
+    if (!confirmPassword || password !== confirmPassword) {
+      setFeedback(confirmPassword ? "Passwords do not match." : "Confirm your password.");
       return;
     }
     if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
@@ -4477,7 +4514,7 @@ function CustomerRegistrationForm({ onSubmit }) {
 
     setSubmitting(true);
     try {
-      await onSubmit({ name, email: normalizedEmail, password, phoneNumber: `+91${phoneDigits}`, dateOfBirth });
+      await onSubmit({ name, email: normalizedEmail, password, confirmPassword, phoneNumber: `+91${phoneDigits}`, dateOfBirth });
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not create your customer account.");
     } finally {
@@ -4501,16 +4538,16 @@ function CustomerRegistrationForm({ onSubmit }) {
       <label htmlFor="customer-register-dob">Date of birth <small>Optional</small><input id="customer-register-dob" name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} autoComplete="bday" /></label>
       <div className="auth-password-field">
         <label htmlFor="customer-register-password">Password</label>
-        <div className="auth-password-input"><input id="customer-register-password" name="password" required minLength={8} autoComplete="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
-        {passwordError && <small className="auth-inline-error" role="alert">{passwordError}</small>}
+        <div className="auth-password-input"><input id="customer-register-password" name="password" required minLength={8} maxLength={128} autoComplete="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" aria-invalid={Boolean(password && passwordError)} aria-describedby={password ? "customer-password-feedback" : undefined} /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+        {password && <small id="customer-password-feedback" className={passwordError ? "auth-inline-error" : "auth-inline-success"} role={passwordError ? "alert" : "status"}>{passwordError || "Password meets the strength requirements."}</small>}
       </div>
       <div className="auth-password-field">
-        <label htmlFor="customer-register-confirm-password">Confirm password</label>
-        <div className="auth-password-input"><input id="customer-register-confirm-password" name="confirmPassword" required minLength={8} autoComplete="new-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" aria-invalid={Boolean(confirmPasswordError)} aria-describedby={confirmPasswordError ? "customer-confirm-error" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
-        {confirmPasswordError && <small id="customer-confirm-error" className="auth-inline-error" role="alert">{confirmPasswordError}</small>}
+        <label htmlFor="customer-register-confirm-password">Confirm Password</label>
+        <div className="auth-password-input"><input id="customer-register-confirm-password" name="confirmPassword" required minLength={8} maxLength={128} autoComplete="new-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" aria-invalid={passwordMatchMessage === "Passwords do not match"} aria-describedby={passwordMatchMessage ? "customer-confirm-feedback" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+        {passwordMatchMessage && <small id="customer-confirm-feedback" className={passwordMatchMessage === "Passwords match" ? "auth-inline-success" : "auth-inline-error"} role={passwordMatchMessage === "Passwords match" ? "status" : "alert"}>{passwordMatchMessage}</small>}
       </div>
       <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />
-      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating account..." : "Create customer account"}</button>
+      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified || !isStrongPassword(password) || !confirmPassword || password !== confirmPassword}>{submitting ? "Creating account..." : "Create customer account"}</button>
       {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
       <p className="auth-privacy-note">Your account is stored by the backend. Development OTP codes are for local testing only; configure email delivery before production.</p>
     </form>
@@ -4524,7 +4561,7 @@ function ForgotPasswordPage() {
       <section className="auth-panel">
         <div className="auth-branding"><Logo /><span className="eyebrow">ACCOUNT SUPPORT</span></div>
         <h2>Reset your password</h2>
-        <p>Enter your email address and weâ€™ll help you get back into your account.</p>
+        <p>Enter your email address and we’ll help you get back into your account.</p>
         {submitted ? (
           <p className="auth-feedback" role="status">Password reset is not connected to an authentication service yet.</p>
         ) : (
@@ -4646,7 +4683,7 @@ function AddressBookSection({ user, onUserUpdated }) {
                 <span className="address-label">{address.label || "Other"}</span>
                 {address.isDefault && <span className="address-default"><Icon name="check" size={14} />Default</span>}
               </div>
-              <div><strong>{user?.name || "Customer"} Â· {address.house}</strong><p>{user?.phoneNumber || "Mobile number unavailable"}<br />{address.street}{address.landmark ? ` Â· Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
+              <div><strong>{user?.name || "Customer"} · {address.house}</strong><p>{user?.phoneNumber || "Mobile number unavailable"}<br />{address.street}{address.landmark ? ` · Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
               <div className="address-actions">
                 <button type="button" className="button primary" onClick={() => openAddressForm(address)}><Icon name="edit" size={15} />Edit</button>
                 {!address.isDefault && <button type="button" onClick={() => setDefaultAddress(address)}>Set as default</button>}
@@ -4726,14 +4763,14 @@ function AccountOrdersSection({ orders, user, onAdd }) {
                 {(order.items || []).map((item) => (
                   <div className="account-order-item" key={`${item.id}-${item.selectedOption || ""}`}>
                     <ProductThumbnail product={item} placeholderClassName="product-photo product-photo-placeholder" />
-                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} Â· {item.seller || "Seller unavailable"}</small></div>
+                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} · {item.seller || "Seller unavailable"}</small></div>
                     <b>{formatCurrency(item.price * item.quantity)}</b>
                   </div>
                 ))}
               </div>
               <footer>
                 <div><span>Delivery date</span><strong>{order.estimatedDeliveryDate || order.deliveryDate || "Not provided"}</strong></div>
-                <div><span>Order total Â· payment</span><strong>{formatCurrency(order.summary?.total ?? order.summary?.grandTotal ?? 0)} Â· {order.paymentStatus || "Status unavailable"}</strong></div>
+                <div><span>Order total · payment</span><strong>{formatCurrency(order.summary?.total ?? order.summary?.grandTotal ?? 0)} · {order.paymentStatus || "Status unavailable"}</strong></div>
                 <div className="account-order-actions">
                   <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
                   <Link className="button secondary" to={`/order-confirmation/${order.id}`}>View Details</Link>
@@ -4797,7 +4834,7 @@ function AccountCouponsSection({ setCouponCode }) {
           <h3>{code}</h3>
           <p>{coupon.kind === "percent" ? `Save up to ${formatCurrency(coupon.maximumDiscount)} on eligible orders.` : `Save ${formatCurrency(coupon.value)} on eligible orders.`}</p>
           <dl className="account-coupon-terms"><div><dt>Minimum order</dt><dd>{formatCurrency(coupon.minimumSubtotal)}</dd></div><div><dt>Expiry</dt><dd>Not provided</dd></div><div><dt>Terms</dt><dd>Cart eligibility rules apply.</dd></div></dl>
-          <button type="button" className="button secondary" onClick={() => copyCode(code)}>{copiedCode === code ? "Copied âœ“" : "Copy code"}</button>
+          <button type="button" className="button secondary" onClick={() => copyCode(code)}>{copiedCode === code ? "Copied ✓" : "Copy code"}</button>
           <button type="button" className="button primary" onClick={() => { setCouponCode(code); navigate("/cart"); }}>Apply in cart</button>
         </article>
       ))}</div>
@@ -4817,7 +4854,7 @@ function AccountReviewsSection() {
 function AccountSupportSection() {
   return (
     <section className="account-section account-support">
-      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrtâ€™s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrt’s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
       <div className="account-support-links">
         <article><Icon name="package" size={22} /><div><h3>Orders and delivery</h3><p>View order status and available tracking updates.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "orders", category: SUPPORT_CATEGORIES.orders })}>Open order assistance</Link></div></article>
         <article><Icon name="chat" size={22} /><div><h3>Help Centre</h3><p>Browse FAQs, use the support chat or create a ticket.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })}>Open Help Centre</Link></div></article>
@@ -4932,7 +4969,7 @@ function AccountSecuritySection({ user, onSignOut }) {
     try {
       const result = await deactivateCustomerAccount(deactivationPassword);
       setDeactivationPassword("");
-      setDeactivationSuccess(result.message || "Your account has been deactivated. Signing you outâ€¦");
+      setDeactivationSuccess(result.message || "Your account has been deactivated. Signing you out…");
       await new Promise((resolve) => window.setTimeout(resolve, 900));
       await onSignOut?.();
     } catch (error) {
@@ -5003,7 +5040,7 @@ function AccountSecuritySection({ user, onSignOut }) {
 
   return (
     <section className="account-section account-security">
-      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrtâ€™s current authentication service.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt’s current authentication service.</p></div></div>
       <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow if you lose access to your account.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
       {hasApiSession() ? (
         <form className="account-password-form" onSubmit={submitPasswordChange}>
@@ -5045,7 +5082,7 @@ function AccountSecuritySection({ user, onSignOut }) {
             {deactivationSuccess && <p className="auth-otp-success" role="status">{deactivationSuccess}</p>}
             <div className="account-form-actions">
               <button type="button" className="button secondary" disabled={deactivationSubmitting} onClick={closeDeactivation}>Cancel</button>
-              <button type="submit" className="button secondary" disabled={deactivationSubmitting}>{deactivationSubmitting ? "Deactivatingâ€¦" : "Confirm deactivation"}</button>
+              <button type="submit" className="button secondary" disabled={deactivationSubmitting}>{deactivationSubmitting ? "Deactivating…" : "Confirm deactivation"}</button>
             </div>
           </form>
         )}
@@ -5164,8 +5201,8 @@ function AccountLocalStoresSection({ user }) {
         <div className="account-store-grid">{localStores.map((store) => {
           const isFollowed = followed.includes(store.id);
           return <article key={store.id}>
-            <div className="account-store-heading"><span className="account-store-icon" aria-hidden="true">{store.logo || <Icon name="store" size={21} />}</span><div><h3>{store.name}</h3><p>{store.district}, Hyderabad Â· {store.categoryLabel}</p></div></div>
-            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products Â· {store.description || "Explore this local DailyMrt business."}</p>
+            <div className="account-store-heading"><span className="account-store-icon" aria-hidden="true">{store.logo || <Icon name="store" size={21} />}</span><div><h3>{store.name}</h3><p>{store.district}, Hyderabad · {store.categoryLabel}</p></div></div>
+            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products · {store.description || "Explore this local DailyMrt business."}</p>
             <div className="account-store-actions">
               <button type="button" className={`button ${isFollowed ? "secondary" : "primary"}`} onClick={() => toggleFollow(store.id)}>{isFollowed ? "Unfollow" : "Follow store"}</button>
               <Link className="button secondary" to={`/business/${store.slug}`}>Visit store</Link>
@@ -5225,7 +5262,7 @@ function AccountImpactSection({ orders }) {
 
 function AccountJourneySection({ orders }) {
   const timeline = orders.flatMap((order) => [
-    { id: `${order.id}-placed`, date: order.placedAt, title: "Purchase placed", text: `Order ${order.orderNumber} Â· ${formatCurrency(order.summary?.total || 0)}` },
+    { id: `${order.id}-placed`, date: order.placedAt, title: "Purchase placed", text: `Order ${order.orderNumber} · ${formatCurrency(order.summary?.total || 0)}` },
     { id: `${order.id}-delivery`, date: order.placedAt, title: "Delivery estimate", text: `Expected around ${getEstimatedDeliveryDate(5)}.` },
   ]).sort((a, b) => new Date(b.date) - new Date(a.date));
   return (
@@ -5437,15 +5474,15 @@ function AccountProfileSection({
         <label className="account-profile-row"><span>First name</span><input required autoComplete="given-name" value={firstName} onChange={(event) => setName([event.target.value, lastName].filter(Boolean).join(" "))} aria-label="First name" /></label>
         <label className="account-profile-row"><span>Last name</span><input autoComplete="family-name" value={lastName} onChange={(event) => setName([firstName, event.target.value].filter(Boolean).join(" "))} aria-label="Last name" /></label>
         <label className="account-profile-row"><span>Date of birth</span><input type="date" value={dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setDateOfBirth(event.target.value)} aria-label="Date of birth" /></label>
-        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided Â· gender is not supported by the current customer profile API.</strong></div></div>
+        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided · gender is not supported by the current customer profile API.</strong></div></div>
         <div className="account-form-actions"><button type="submit" className="button primary">Save Changes</button><button type="button" className="button secondary" onClick={cancelProfileEdit}>Cancel</button></div>
       </form> : null}
       {!editingField && <div className="account-profile-rows">
         <div className="account-profile-row"><div><span>First name</span><strong>{firstName || "Not provided"}</strong></div><div><span>Last name</span><strong>{lastName || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("personal")}>Edit</button>}</div>
         <div className="account-profile-row"><div><span>Date of birth</span><strong>{formattedDateOfBirth}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("personal")}>Edit</button>}</div>
-        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided Â· profile API support unavailable</strong></div></div>
-        <div className="account-profile-row"><div><span>Email address Â· {user.emailVerified ? "Verified" : "Not verified"}</span><strong>{email || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("email")}>Edit</button>}</div>
-        <div className="account-profile-row"><div><span>Mobile number Â· verification unavailable</span><strong>{phoneDigits ? `+91 ${phoneDigits}` : "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("phone")}>Edit</button>}</div>
+        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided · profile API support unavailable</strong></div></div>
+        <div className="account-profile-row"><div><span>Email address · {user.emailVerified ? "Verified" : "Not verified"}</span><strong>{email || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("email")}>Edit</button>}</div>
+        <div className="account-profile-row"><div><span>Mobile number · verification unavailable</span><strong>{phoneDigits ? `+91 ${phoneDigits}` : "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("phone")}>Edit</button>}</div>
       </div>}
       {editingField === "email" && <form className="account-profile-rows account-profile-edit-form" onSubmit={saveProfile}>
         <label className="account-profile-row"><span>Email address</span><input required type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); if (event.target.value.trim().toLowerCase() !== verifiedEmail) setVerifiedEmail(""); }} aria-label="Email address" /></label>
@@ -5673,7 +5710,7 @@ function Workspace({ title, subtitle, role, nav, children, user, onSignOut }) {
 
   const activeUser = user?.role === role ? user : null;
   return (
-    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode Â· no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
+    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
   );
 }
 
@@ -5726,7 +5763,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
                   <Bell size={20} /><span>Notifications</span>
                 </button>
                 {popover === "notifications" && <div className="seller-popover seller-notifications-popover" role="status">
-                  <strong>Notifications</strong><p>Notifications arenâ€™t connected yet. New updates will appear here when available.</p>
+                  <strong>Notifications</strong><p>Notifications aren’t connected yet. New updates will appear here when available.</p>
                 </div>}
               </div>
               <div className="seller-header-popover-wrap">
@@ -5809,13 +5846,13 @@ function PrescriptionHistory({ user, requests, onSignOut }) {
   const mine = requests.filter((item) => item.customerId === user.id);
   return <Workspace title="My prescriptions" subtitle="View mock prescription requests" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     <section className="panel prescription-demo-banner"><h2>Demo workflow only</h2><p>No real prescription files or patient information are accepted or stored. Every review status is simulated. No real medicine can be purchased or dispensed through this demo.</p></section>
-    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} Â· Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
+    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} · Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
   </Workspace>;
 }
 
 function SellerHealthcareDemo({ products, requests, user }) {
   const rx = products.filter((item) => item.categoryId === HEALTHCARE_CATEGORY_ID && item.prescriptionRequired);
-  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} Â· Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} Â· {item.productName} Â· {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
+  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} · Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} · {item.productName} · {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
 }
 
 function SellerDashboard({ user, onSignOut }) {
@@ -5840,10 +5877,10 @@ function SellerDashboard({ user, onSignOut }) {
   const setupPercent = Math.round(setupSteps.filter((step) => step.complete).length / setupSteps.length * 100);
   const nextSetupStep = setupSteps.find((step) => !step.complete) || setupSteps[0];
   const summaryCards = [
-    { label: "Todayâ€™s Sales", value: "â€”", note: "Sales data isnâ€™t connected yet", icon: Wallet, tone: "green" },
+    { label: "Today’s Sales", value: "—", note: "Sales data isn’t connected yet", icon: Wallet, tone: "green" },
     { label: "New Orders", value: String(newOrders.length), note: "From this browser demo", icon: ClipboardList, tone: "orange" },
     { label: "My Products", value: String(sellerProducts.length), note: "In this browser session", icon: Package, tone: "blue" },
-    { label: "Available Money", value: "â€”", note: "No settlement balance available", icon: Wallet, tone: "lavender" },
+    { label: "Available Money", value: "—", note: "No settlement balance available", icon: Wallet, tone: "lavender" },
   ];
   const quickActions = [
     { label: "Add Product", detail: "List something new", to: "/seller/products/new", icon: PackagePlus, tone: "green" },
@@ -5854,10 +5891,17 @@ function SellerDashboard({ user, onSignOut }) {
     { label: "Get Help", detail: "Visit the Help Center", to: "/help-center", icon: CircleHelp, tone: "yellow" },
   ];
 
+  if (user?.role !== "seller") {
+    return <Navigate to="/login/seller" replace state={{ message: "Sign in with your seller account to continue.", returnTo: "/seller" }} />;
+  }
+  if (user.verificationStatus !== "approved" || user.signatureStatus !== "VERIFIED") {
+    return <main className="auth-page auth-page-seller"><section className="auth-panel"><h2>Seller dashboard access is pending</h2><p>Complete the required seller verification and wait for admin approval before managing your shop.</p><Link className="button primary" to="/seller/verification">Continue your seller application</Link></section></main>;
+  }
+
   return <Workspace title="Your dashboard" subtitle="A clear view of your shop and next steps" role="seller" user={user} onSignOut={onSignOut}>
     {licenceStatus !== "none" && licenceStatus !== "valid" && <section className="seller-licence-banner" role="status"><b>{licenceStatus === "expired" ? "Your drug licence has expired. Upload a renewed licence to resume selling." : "Your drug licence expires within 30 days. Upload a renewed licence before it expires."}</b></section>}
     <section className="seller-welcome-banner">
-      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Hereâ€™s whatâ€™s happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
+      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Here’s what’s happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
       <div className="seller-welcome-art" aria-hidden="true"><Store size={88} strokeWidth={1.3} /><span><Check size={18} /></span></div>
     </section>
     <section className="seller-summary-grid" aria-label="Shop summary">
@@ -5893,7 +5937,7 @@ function SellerDashboard({ user, onSignOut }) {
         <div className="seller-panel-heading"><span className="seller-panel-icon"><ClipboardList size={20} /></span><div><h2>Recent Orders</h2><p>Your latest shop activity.</p></div><Link to="/seller/orders" className="seller-view-all">View all</Link></div>
         {sellerOrders.length
           ? <div className="seller-recent-order-list">{sellerOrders.slice(0, 3).map((order) => <article className="seller-recent-order" key={order.id}>
-              <span className="seller-order-icon"><Package size={19} /></span><div className="seller-recent-order-copy"><strong>{order.orderNumber || "Order"}</strong><span>{order.items?.map((item) => item.name).filter(Boolean).slice(0, 2).join(", ") || "Order details unavailable"}</span><small>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}{order.demoOrder ? " Â· Demo order" : ""}</small></div><span className="seller-order-status">{order.status || order.fulfilmentStatus || "New"}</span>
+              <span className="seller-order-icon"><Package size={19} /></span><div className="seller-recent-order-copy"><strong>{order.orderNumber || "Order"}</strong><span>{order.items?.map((item) => item.name).filter(Boolean).slice(0, 2).join(", ") || "Order details unavailable"}</span><small>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}{order.demoOrder ? " · Demo order" : ""}</small></div><span className="seller-order-status">{order.status || order.fulfilmentStatus || "New"}</span>
             </article>)}</div>
           : <div className="seller-empty-orders"><span><ClipboardList size={24} /></span><strong>No orders yet</strong><p>When a customer places an order for your shop, it will appear here.</p><Link to="/seller/orders">Go to Orders<ChevronRight size={17} /></Link></div>}
       </section>
@@ -6008,13 +6052,13 @@ function SellerOrderManagement({ user }) {
 
   return <section className="seller-orders-page">
     <div className="seller-orders-demo-note" role="note"><CircleHelp size={18} /><p>These orders come from the shared customer browser demo. Status changes are demo updates and do not contact a real logistics service.</p></div>
-    {feedback && <div className="seller-orders-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>Ã—</button></div>}
+    {feedback && <div className="seller-orders-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <div className="seller-orders-summary-grid" aria-label="Order summary">
       {[["New Orders", counts.new, PackagePlus, "orange"],["Preparing Orders", counts.preparing, Package, "blue"],["Ready for Pickup", counts.ready, ClipboardList, "lavender"],["Delivered Orders", counts.delivered, CheckCircle2, "green"]].map(([label, count, SummaryIcon, tone]) => <article className={`seller-orders-summary-card tone-${tone}`} key={label}><span><SummaryIcon size={21} /></span><div><small>{label}</small><strong>{count}</strong></div></article>)}
     </div>
 
     <section className="seller-orders-list-panel">
-      <div className="seller-orders-list-heading"><div><span>Order management</span><h2>Customer orders</h2></div><Button variant="secondary" onClick={() => setFeedback(`Orders refreshed â€” ${ownOrders.length} matching order${ownOrders.length === 1 ? "" : "s"} found.`)}><RefreshCw size={16} />Refresh Orders</Button></div>
+      <div className="seller-orders-list-heading"><div><span>Order management</span><h2>Customer orders</h2></div><Button variant="secondary" onClick={() => setFeedback(`Orders refreshed — ${ownOrders.length} matching order${ownOrders.length === 1 ? "" : "s"} found.`)}><RefreshCw size={16} />Refresh Orders</Button></div>
       <div className="seller-orders-tools">
         <label className="seller-orders-search"><Search size={19} /><span className="sr-only">Search orders</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order ID, customer or product" /></label>
         <label className="seller-orders-date-filter"><span>From</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
@@ -6034,14 +6078,14 @@ function SellerOrderManagement({ user }) {
             const pickup = order.deliveryOption === "pickup";
             const firstItem = order.items?.[0];
             const itemName = firstItem?.name || "Product unavailable";
-            const sizeColour = [firstItem?.selectedOption, firstItem?.fashionAttributes?.fashionSizes ? `Size: ${firstItem.fashionAttributes.fashionSizes}` : "", firstItem?.fashionAttributes?.fashionColors ? `Colour: ${firstItem.fashionAttributes.fashionColors}` : ""].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(" Â· ");
+            const sizeColour = [firstItem?.selectedOption, firstItem?.fashionAttributes?.fashionSizes ? `Size: ${firstItem.fashionAttributes.fashionSizes}` : "", firstItem?.fashionAttributes?.fashionColors ? `Colour: ${firstItem.fashionAttributes.fashionColors}` : ""].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(" · ");
             const itemImage = firstItem?.image || firstItem?.photos?.find((photo) => photo.id === firstItem.primaryPhotoId)?.src || firstItem?.photos?.[0]?.src;
             const amount = Number(order.summary?.grandTotal ?? order.summary?.total ?? order.items?.reduce((total, item) => total + Number(item.price || 0) * Number(item.quantity || 0), 0) ?? 0);
             return <article className="seller-order-card" key={order.id}>
               <header className="seller-order-card-header"><div><span>Order ID</span><strong>{order.orderNumber || order.id}</strong></div><span className={`seller-order-status status-${status}`}>{status === "new" ? "New Order" : status === "ready" ? "Ready for Pickup" : status === "out" ? "Out for Delivery" : status === "cancelled" ? "Cancelled" : ["preparing","packed","shipped"].includes(status) ? "Preparing" : status === "delivered" ? "Delivered" : "In Progress"}</span></header>
               <div className="seller-order-card-meta"><time>{order.placedAt ? new Date(order.placedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable"}</time><span>{pickup ? "Customer pickup" : "Seller delivery"}</span></div>
               <div className="seller-order-product"><span className="seller-order-product-image">{itemImage ? <img src={itemImage} alt="" /> : <Package size={26} />}</span><div><h3>{itemName}{order.items?.length > 1 ? ` +${order.items.length - 1} more` : ""}</h3>{sizeColour && <p>{sizeColour}</p>}<small>Quantity: {order.items?.reduce((total, item) => total + Number(item.quantity || 0), 0) || 0}</small></div></div>
-              <div className="seller-order-detail-grid"><div><span>Order amount</span><strong>{amount > 0 ? formatCurrency(amount) : "Amount unavailable"}</strong></div><div><span>Payment</span><strong>{order.paymentStatus || "Status unavailable"}</strong></div><div><span>Customer</span><strong>{order.customerName || "Name unavailable"}</strong></div><div><span>Delivery locality</span><strong>{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ") || "Locality unavailable"}</strong></div></div>
+              <div className="seller-order-detail-grid"><div><span>Order amount</span><strong>{amount > 0 ? formatCurrency(amount) : "Amount unavailable"}</strong></div><div><span>Payment</span><strong>{order.paymentStatus || "Status unavailable"}</strong></div><div><span>Customer</span><strong>{order.customerName || "Name unavailable"}</strong></div><div><span>Delivery locality</span><strong>{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ") || "Locality unavailable"}</strong></div></div>
               <div className="seller-order-card-actions">
                 {status === "new" && <><Button onClick={() => setConfirmAction({ type: "accept", order })}><Check size={17} />Accept Order</Button><Button variant="secondary" onClick={() => { setRejectionReason(""); setConfirmAction({ type: "reject", order }); }}><X size={17} />Reject Order</Button></>}
                 {["preparing","packed","shipped"].includes(status) && <><Button variant="secondary" onClick={() => setPackingOpen(order)}><ClipboardList size={16} />View Packing Details</Button>{pickup ? <Button onClick={() => setConfirmAction({ type: "ready", order })}><CheckCircle2 size={16} />Mark Ready for Pickup</Button> : <Button onClick={() => setConfirmAction({ type: "packed", order })}><Boxes size={16} />Mark Packed</Button>}</>}
@@ -6104,7 +6148,7 @@ function SellerOrderDetails({ order, onBack }) {
       <div className="seller-order-details-main">
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><Package size={19} /></span><h3>Products</h3></div><div className="seller-order-details-items">{order.items?.length ? order.items.map((item, index) => {
           const image = item.image || item.photos?.find((photo) => photo.id === item.primaryPhotoId)?.src || item.photos?.[0]?.src;
-          const sizeColour = [item.selectedOption, item.fashionAttributes?.fashionSizes ? `Size: ${item.fashionAttributes.fashionSizes}` : "", item.fashionAttributes?.fashionColors ? `Colour: ${item.fashionAttributes.fashionColors}` : ""].filter(Boolean).join(" Â· ");
+          const sizeColour = [item.selectedOption, item.fashionAttributes?.fashionSizes ? `Size: ${item.fashionAttributes.fashionSizes}` : "", item.fashionAttributes?.fashionColors ? `Colour: ${item.fashionAttributes.fashionColors}` : ""].filter(Boolean).join(" · ");
           return <article key={`${item.id || item.name}-${index}`}><span className="seller-order-details-item-image">{image ? <img src={image} alt="" /> : <Package size={24} />}</span><div><strong>{item.name || "Product unavailable"}</strong>{sizeColour && <small>{sizeColour}</small>}<small>Quantity: {item.quantity || 0}</small></div><b>{formatCurrency(Number(item.price || 0) * Number(item.quantity || 0))}</b></article>;
         }) : <p className="seller-order-details-empty-copy">Product details unavailable.</p>}</div></section>
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><ClipboardList size={19} /></span><h3>Order status timeline</h3></div>{statusHistory.length ? <ol className="seller-order-timeline">{statusHistory.map((step, index) => <li key={`${step.key}-${step.at || index}`}><span>{index === statusHistory.length - 1 ? <Check size={15} /> : <Check size={12} />}</span><div><strong>{step.label || step.key}</strong>{step.at && <time>{new Date(step.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time>}{step.reason && <p>{step.reason}</p>}</div></li>)}</ol> : <p className="seller-order-details-empty-copy">No status history is available.</p>}</section>
@@ -6112,7 +6156,7 @@ function SellerOrderDetails({ order, onBack }) {
       </div>
       <aside className="seller-order-details-side">
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><IndianRupee size={19} /></span><h3>Payment and summary</h3></div><dl className="seller-order-details-facts"><div><dt>Payment method</dt><dd>{order.paymentMethod || "Not available"}</dd></div><div><dt>Payment status</dt><dd>{order.paymentStatus || "Status unavailable"}</dd></div><div><dt>Order total</dt><dd><strong>{amount > 0 ? formatCurrency(amount) : "Unavailable"}</strong></dd></div></dl></section>
-        <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><MapPin size={19} /></span><h3>Delivery information</h3></div><dl className="seller-order-details-facts"><div><dt>Customer</dt><dd>{order.customerName || "Name unavailable"}</dd></div><div><dt>Address</dt><dd>{order.address || "Address unavailable"}</dd></div><div><dt>Locality</dt><dd>{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ") || "Unavailable"}</dd></div><div><dt>Delivery type</dt><dd>{order.deliveryOption === "pickup" ? "Customer pickup" : "Seller delivery"}</dd></div></dl></section>
+        <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><MapPin size={19} /></span><h3>Delivery information</h3></div><dl className="seller-order-details-facts"><div><dt>Customer</dt><dd>{order.customerName || "Name unavailable"}</dd></div><div><dt>Address</dt><dd>{order.address || "Address unavailable"}</dd></div><div><dt>Locality</dt><dd>{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ") || "Unavailable"}</dd></div><div><dt>Delivery type</dt><dd>{order.deliveryOption === "pickup" ? "Customer pickup" : "Seller delivery"}</dd></div></dl></section>
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><Truck size={19} /></span><h3>Delivery tracking</h3></div><dl className="seller-order-details-facts"><div><dt>Pickup status</dt><dd>{order.pickupStatus || "Not available"}</dd></div><div><dt>Delivery status</dt><dd>{order.deliveryStatus || "Not available"}</dd></div><div><dt>Tracking ID</dt><dd>{order.trackingId || "Not available"}</dd></div><div><dt>Estimated delivery</dt><dd>{order.estimatedDelivery || "Not available"}</dd></div><div><dt>Delivery partner</dt><dd>{order.deliveryPartner || "Not connected"}</dd></div></dl></section>
         {String(order.status || "").toLowerCase().includes("deliver") && <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><ReceiptText size={19} /></span><h3>Invoice preview</h3></div><dl className="seller-order-details-facts"><div><dt>Invoice</dt><dd>Invoice is available only when an existing payment or billing provider supplies it.</dd></div><div><dt>Order total</dt><dd><strong>{amount > 0 ? formatCurrency(amount) : "Unavailable"}</strong></dd></div></dl><p className="seller-order-details-note">No invoice is generated or downloaded by this demo.</p></section>}
       </aside>
@@ -6215,7 +6259,7 @@ function SellerMoneyManagement({ user }) {
 
     {activeTab === "overview" && <>
       <section className="seller-money-balance-card">
-        <div><span>Available Balance</span><strong>{availableBalance === null ? "â€”" : formatCurrency(availableBalance)}</strong><p>Balance shown only when a settlement service is connected.</p></div>
+        <div><span>Available Balance</span><strong>{availableBalance === null ? "—" : formatCurrency(availableBalance)}</strong><p>Balance shown only when a settlement service is connected.</p></div>
         <Button className="seller-money-withdraw-button" onClick={() => setActiveTab("withdraw")}><Wallet size={18} />Withdraw Money</Button>
       </section>
       <div className="seller-money-summary-grid">
@@ -6225,7 +6269,7 @@ function SellerMoneyManagement({ user }) {
           ["Total Earnings", null, "blue"],
           ["Total Withdrawn", null, "lavender"],
           ["Next Weekly Payment", null, "yellow"],
-        ].map(([label, value, tone]) => <article className={`seller-money-summary-card tone-${tone}`} key={label}><span>{tone === "yellow" ? <CalendarDays size={20} /> : tone === "lavender" ? <Wallet size={20} /> : tone === "orange" ? <Clock3 size={20} /> : tone === "blue" ? <ReceiptText size={20} /> : <IndianRupee size={20} />}</span><div><small>{label}</small><strong>{value === null ? "â€”" : formatCurrency(value)}</strong></div></article>)}
+        ].map(([label, value, tone]) => <article className={`seller-money-summary-card tone-${tone}`} key={label}><span>{tone === "yellow" ? <CalendarDays size={20} /> : tone === "lavender" ? <Wallet size={20} /> : tone === "orange" ? <Clock3 size={20} /> : tone === "blue" ? <ReceiptText size={20} /> : <IndianRupee size={20} />}</span><div><small>{label}</small><strong>{value === null ? "—" : formatCurrency(value)}</strong></div></article>)}
       </div>
       <div className="seller-money-overview-grid">
         <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><Wallet size={19} /></span><div><h2>Daily withdrawal</h2><p>Check how much may be withdrawn today.</p></div></div><dl className="seller-money-facts"><div><dt>Available balance</dt><dd>{availableBalance === null ? "Not available" : formatCurrency(availableBalance)}</dd></div><div><dt>Daily limit</dt><dd>{dailyLimit === null ? "Not configured" : formatCurrency(dailyLimit)}</dd></div><div><dt>Remaining today</dt><dd>{availableBalance === null || dailyLimit === null ? "Not available" : formatCurrency(Math.max(0, Math.min(availableBalance, dailyLimit)))}</dd></div></dl><button type="button" className="seller-money-panel-link" onClick={() => setActiveTab("withdraw")}>Open Withdrawal Preview<ChevronRight size={16} /></button></section>
@@ -6246,7 +6290,7 @@ function SellerMoneyManagement({ user }) {
       <aside className="seller-money-panel seller-money-bank-summary">
         <div className="seller-money-panel-heading"><span><Building2 size={19} /></span><div><h2>Receiving bank account</h2><p>Masked bank details only.</p></div></div>
         {bankPreview
-          ? <div className="seller-money-bank-card"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span>Local preview Â· not submitted</span></div>
+          ? <div className="seller-money-bank-card"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span>Local preview · not submitted</span></div>
           : <div className="seller-money-empty-inline"><Building2 size={23} /><div><strong>No bank account connected</strong><p>Account details are unavailable.</p></div></div>}
         <button type="button" className="seller-money-panel-link" onClick={() => setActiveTab("bank")}>Manage Bank Account<ChevronRight size={16} /></button>
       </aside>
@@ -6255,13 +6299,13 @@ function SellerMoneyManagement({ user }) {
     {activeTab === "weekly" && <section className="seller-money-weekly-layout">
       <section className="seller-money-panel seller-money-weekly-next"><div className="seller-money-panel-heading"><span><CalendarDays size={19} /></span><div><h2>Next weekly payment</h2><p>Automatic weekly settlement of eligible remaining earnings.</p></div></div><div className="seller-money-weekly-empty"><CalendarDays size={30} /><strong>No settlement date available</strong><p>The approved weekly schedule and eligible amount will appear after financial settlement is configured.</p></div></section>
       <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><ReceiptText size={19} /></span><div><h2>Previous weekly payments</h2><p>No payment records are available.</p></div></div><div className="seller-money-empty-list"><History size={26} /><strong>No previous payments</strong><p>Completed settlements will appear here when available.</p></div></section>
-      <section className="seller-money-panel seller-money-breakdown"><div className="seller-money-panel-heading"><span><IndianRupee size={19} /></span><div><h2>Settlement breakdown</h2><p>Available only when settlement data is connected.</p></div></div><dl className="seller-money-facts"><div><dt>Eligible settlement amount</dt><dd>â€”</dd></div><div><dt>Settlement status</dt><dd>Not connected</dd></div></dl></section>
+      <section className="seller-money-panel seller-money-breakdown"><div className="seller-money-panel-heading"><span><IndianRupee size={19} /></span><div><h2>Settlement breakdown</h2><p>Available only when settlement data is connected.</p></div></div><dl className="seller-money-facts"><div><dt>Eligible settlement amount</dt><dd>—</dd></div><div><dt>Settlement status</dt><dd>Not connected</dd></div></dl></section>
     </section>}
 
     {activeTab === "bank" && <section className="seller-money-bank-layout">
       <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><Building2 size={19} /></span><div><h2>Bank account</h2><p>Use this page to prepare masked account details.</p></div></div>
         {bankPreview
-          ? <div className="seller-money-bank-card is-large"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span><ShieldCheck size={14} />Frontend preview Â· verification pending</span></div>
+          ? <div className="seller-money-bank-card is-large"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span><ShieldCheck size={14} />Frontend preview · verification pending</span></div>
           : <div className="seller-money-bank-empty"><ShieldCheck size={28} /><strong>No bank account details added</strong><p>Add a masked local preview. It will not be saved or sent to DailyMrt.</p></div>}
         <button type="button" className="seller-money-primary-action" onClick={() => { setBankDraft(bankPreview ? { holder: bankPreview.holder, bank: bankPreview.bank, account: "", ifsc: bankPreview.ifsc } : { holder: "", bank: "", account: "", ifsc: "" }); setBankError(""); setBankEditorOpen(true); }}><Pencil size={16} />{bankPreview ? "Edit Bank Details" : "Add Bank Details"}</button>
         <p className="seller-money-security-note"><LockKeyhole size={15} />Sensitive bank details are not stored in browser storage.</p>
@@ -6279,11 +6323,11 @@ function SellerMoneyManagement({ user }) {
     {activeTab === "statements" && <section className="seller-money-panel seller-money-statements">
       <div className="seller-money-panel-heading"><span><ReceiptText size={19} /></span><div><h2>Payment statement</h2><p>Choose a statement period when settlement data is available.</p></div></div>
       <label className="seller-money-statement-filter" htmlFor="seller-money-period">Statement period<select id="seller-money-period" value={statementPeriod} onChange={(event) => setStatementPeriod(event.target.value)}><option value="">Choose a period</option></select></label>
-      <dl className="seller-money-statement-list"><div><dt>Product sales</dt><dd>â€”</dd></div><div><dt>Marketplace commission</dt><dd>â€”</dd></div><div><dt>Delivery charges</dt><dd>â€”</dd></div><div><dt>Refund deductions</dt><dd>â€”</dd></div><div><dt>Applicable taxes</dt><dd>â€”</dd></div><div className="is-net"><dt>Net seller earnings</dt><dd>â€”</dd></div></dl>
+      <dl className="seller-money-statement-list"><div><dt>Product sales</dt><dd>—</dd></div><div><dt>Marketplace commission</dt><dd>—</dd></div><div><dt>Delivery charges</dt><dd>—</dd></div><div><dt>Refund deductions</dt><dd>—</dd></div><div><dt>Applicable taxes</dt><dd>—</dd></div><div className="is-net"><dt>Net seller earnings</dt><dd>—</dd></div></dl>
     </section>}
 
     <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="Withdrawal confirmation preview">
-      <div className="seller-money-confirm-preview"><p>This is a preview only. No money will be transferred.</p><dl><div><dt>Withdrawal amount</dt><dd>{withdrawAmount ? formatCurrency(Number(withdrawAmount)) : "â€”"}</dd></div><div><dt>Bank account</dt><dd>{bankPreview ? `${bankPreview.bank} Â· ${bankPreview.account}` : "Not connected"}</dd></div><div><dt>Status</dt><dd>Not submitted</dd></div></dl><div className="seller-money-modal-actions"><Button type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button><Button type="button" disabled>Submit Withdrawal</Button></div></div>
+      <div className="seller-money-confirm-preview"><p>This is a preview only. No money will be transferred.</p><dl><div><dt>Withdrawal amount</dt><dd>{withdrawAmount ? formatCurrency(Number(withdrawAmount)) : "—"}</dd></div><div><dt>Bank account</dt><dd>{bankPreview ? `${bankPreview.bank} · ${bankPreview.account}` : "Not connected"}</dd></div><div><dt>Status</dt><dd>Not submitted</dd></div></dl><div className="seller-money-modal-actions"><Button type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button><Button type="button" disabled>Submit Withdrawal</Button></div></div>
     </Modal>
 
     <Modal open={bankEditorOpen} onClose={() => setBankEditorOpen(false)} title={bankPreview ? "Edit bank account preview" : "Add bank account preview"}>
@@ -6473,7 +6517,7 @@ function SellerStockManagement({ user }) {
 
   return <section className="seller-stock-page">
     <div className="seller-stock-demo-note" role="note"><CircleHelp size={18} /><p>Stock and alert changes update your shared Products list in this browser session. They are temporary and clear when you refresh; nothing is sent to DailyMrt.</p></div>
-    {notice && <div className="seller-stock-notice" role="status"><CheckCircle2 size={18} /><p>{notice}</p><button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>Ã—</button></div>}
+    {notice && <div className="seller-stock-notice" role="status"><CheckCircle2 size={18} /><p>{notice}</p><button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
     <div className="seller-stock-summary-grid" aria-label="Stock summary">
       {[
@@ -6493,7 +6537,7 @@ function SellerStockManagement({ user }) {
           const stock = getSellerStockDetails(product);
           const photo = product.photos?.find((item) => item.id === product.primaryPhotoId) || product.photos?.[0];
           return <article className="seller-stock-alert-row" key={product.id}>
-            <div className="seller-stock-alert-product"><span className="seller-stock-small-image">{photo?.src ? <img src={photo.src} alt="" /> : <Package size={18} />}</span><div><strong>{product.name || "Untitled product"}</strong><small>{stock.quantity} left Â· alert at {stock.threshold}</small></div></div>
+            <div className="seller-stock-alert-product"><span className="seller-stock-small-image">{photo?.src ? <img src={photo.src} alt="" /> : <Package size={18} />}</span><div><strong>{product.name || "Untitled product"}</strong><small>{stock.quantity} left · alert at {stock.threshold}</small></div></div>
             <button type="button" onClick={() => openUpdateDialog(product)}><Plus size={16} />Restock</button>
           </article>;
         })}</div>
@@ -6525,10 +6569,10 @@ function SellerStockManagement({ user }) {
                 <span className={`seller-stock-status status-${stock.status}`}>{stock.statusLabel}</span>
               </div>
               <div className="seller-stock-product-copy">
-                <small>{productCategoryName(product)}{product.subcategory ? ` Â· ${product.subcategory}` : ""}</small>
+                <small>{productCategoryName(product)}{product.subcategory ? ` · ${product.subcategory}` : ""}</small>
                 <h3>{product.name || "Untitled product"}</h3>
                 {product.productCode && <span className="seller-stock-product-code">Code: {product.productCode}</span>}
-                {optionDetails.length > 0 && <p className="seller-stock-variations">{optionDetails.join(" Â· ")}</p>}
+                {optionDetails.length > 0 && <p className="seller-stock-variations">{optionDetails.join(" · ")}</p>}
               </div>
               <div className="seller-stock-quantity-row"><span>Available quantity</span><strong>{stock.quantity === null ? "Not set" : stock.quantity}</strong></div>
               <div className="seller-stock-alert-control">
@@ -6557,7 +6601,7 @@ function SellerStockManagement({ user }) {
           <span>{(() => { const photo = productBeingUpdated.photos?.find((item) => item.id === productBeingUpdated.primaryPhotoId) || productBeingUpdated.photos?.[0]; return photo?.src ? <img src={photo.src} alt="" /> : <Package size={25} />; })()}</span>
           <div><strong>{productBeingUpdated.name || "Untitled product"}</strong><small>{productCategoryName(productBeingUpdated)}</small></div>
         </div>
-        <div className="seller-stock-current-quantity"><span>Current available quantity</span><strong>{getSellerStockDetails(productBeingUpdated).quantity ?? "Not set"}{getSellerStockDetails(productBeingUpdated).quantity === null && <small> Â· calculations start at 0</small>}</strong></div>
+        <div className="seller-stock-current-quantity"><span>Current available quantity</span><strong>{getSellerStockDetails(productBeingUpdated).quantity ?? "Not set"}{getSellerStockDetails(productBeingUpdated).quantity === null && <small> · calculations start at 0</small>}</strong></div>
         <fieldset className="seller-stock-mode-options"><legend>How would you like to update the quantity?</legend>
           {[["add", "Add stock", Plus], ["reduce", "Reduce stock", Minus], ["set", "Set stock to", Package]].map(([mode, label, ModeIcon]) => <label className={updateMode === mode ? "is-selected" : ""} key={mode}><input type="radio" name="seller-stock-mode" value={mode} checked={updateMode === mode} onChange={() => { setUpdateMode(mode); setFormError(""); }} /><ModeIcon size={18} /><span>{label}</span></label>)}
         </fieldset>
@@ -6663,7 +6707,7 @@ function SellerSubscriptionPage({ user }) {
     {activeTab === "overview" && <>
       <section className="seller-current-subscription-card">
         <div className="seller-current-subscription-copy"><span>CURRENT SUBSCRIPTION</span><h2>{actualSubscription?.planName || "No active paid subscription"}</h2><p>{actualSubscription ? "Connected subscription details are shown below." : "Subscription status is not connected. Essential seller tools remain available."}</p><div className="seller-current-subscription-status"><span>Status</span><strong>{actualSubscription?.status || "Preview only"}</strong></div></div>
-        <div className="seller-current-subscription-price"><span>Monthly price</span><strong>{actualSubscription?.monthlyPrice != null ? formatCurrency(actualSubscription.monthlyPrice) : "â€”"}</strong></div>
+        <div className="seller-current-subscription-price"><span>Monthly price</span><strong>{actualSubscription?.monthlyPrice != null ? formatCurrency(actualSubscription.monthlyPrice) : "—"}</strong></div>
         <div className="seller-current-subscription-dates"><div><span>Plan start</span><strong>{actualSubscription?.startDate ? new Date(actualSubscription.startDate).toLocaleDateString("en-IN") : "Not available"}</strong></div><div><span>Next renewal</span><strong>{actualSubscription?.renewalDate ? new Date(actualSubscription.renewalDate).toLocaleDateString("en-IN") : "Not available"}</strong></div></div>
         <div className="seller-current-subscription-actions"><Button onClick={() => setActiveTab("plans")}>Explore Plans</Button><Button variant="secondary" onClick={() => setActiveTab("manage")}>Manage Subscription</Button></div>
       </section>
@@ -6679,7 +6723,7 @@ function SellerSubscriptionPage({ user }) {
       <div className="seller-subscription-plan-grid">{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <article className={`seller-subscription-plan-card plan-${plan.id}`} key={plan.id}>
         {plan.id === "growth" && <span className="seller-subscription-popular">Popular preview</span>}
         <span className="seller-subscription-plan-icon"><Package size={22} /></span><h3>{plan.name}</h3><p>{plan.description}</p>
-        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "â‚¹0" : `â‚¹${plan.monthlyPrice.toLocaleString("en-IN")}` : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
+        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? formatCurrency(plan.monthlyPrice) : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
         <span className="seller-subscription-list-limit">{plan.listingLimit}</span>
         <ul>{plan.benefits.map((benefit) => <li key={benefit}><Check size={15} />{benefit}</li>)}</ul>
         <Button type="button" variant={plan.id === "starter" ? "secondary" : "primary"} onClick={() => openPlan(plan)} disabled={billingPeriod === "yearly"}>{plan.id === "starter" ? "View Plan" : "Upgrade Plan"}</Button>
@@ -6690,7 +6734,7 @@ function SellerSubscriptionPage({ user }) {
       <div className="seller-subscription-section-heading"><div><span>PLAN COMPARISON</span><h2>Compare simple plan benefits</h2><p>Choose a period to view the proposed monthly price.</p></div><div className="seller-subscription-billing-toggle" role="group" aria-label="Comparison billing period"><button type="button" aria-pressed={billingPeriod === "monthly"} className={billingPeriod === "monthly" ? "is-active" : ""} onClick={() => setBillingPeriod("monthly")}>Monthly</button><button type="button" aria-pressed={billingPeriod === "yearly"} className={billingPeriod === "yearly" ? "is-active" : ""} onClick={() => setBillingPeriod("yearly")}>Yearly</button></div></div>
       {billingPeriod === "yearly" && <p className="seller-subscription-yearly-note" role="note">Annual prices are not approved and are intentionally not displayed.</p>}
       <div className="seller-subscription-comparison" role="table" aria-label="Subscription plan comparison">
-        <div className="seller-subscription-comparison-head" role="row"><div role="columnheader">Feature</div>{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <div role="columnheader" key={plan.id}><strong>{plan.name}</strong><span>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "â‚¹0/month" : `â‚¹${plan.monthlyPrice}/month` : "Price not available"}</span></div>)}</div>
+        <div className="seller-subscription-comparison-head" role="row"><div role="columnheader">Feature</div>{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <div role="columnheader" key={plan.id}><strong>{plan.name}</strong><span>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "₹0/month" : `₹${plan.monthlyPrice}/month` : "Price not available"}</span></div>)}</div>
         {[
           ["Product listings", "50", "500", "Unlimited"],
           ["Order management", true, true, true],
@@ -6724,7 +6768,7 @@ function SellerSubscriptionPage({ user }) {
     </section>
 
     <Modal open={Boolean(selectedPlan)} onClose={() => { setSelectedPlan(null); setPreviewMessage(""); }} title="Subscription plan preview">
-      {selectedPlan && <div className="seller-subscription-confirm-preview"><p className="seller-subscription-confirm-note">Payment integration is not available. No payment will be taken and no subscription will be activated.</p><dl><div><dt>Selected plan</dt><dd>{selectedPlan.name}</dd></div><div><dt>Billing period</dt><dd>{billingPeriod === "monthly" ? "Monthly preview" : "Annual â€” price not approved"}</dd></div><div><dt>Monthly price</dt><dd>{selectedPlan.monthlyPrice === 0 ? "â‚¹0" : `â‚¹${selectedPlan.monthlyPrice.toLocaleString("en-IN")}`}</dd></div><div><dt>Applicable charges</dt><dd>{billingPeriod === "monthly" ? "Not confirmed" : "Not available"}</dd></div><div><dt>Total amount</dt><dd>{billingPeriod === "monthly" ? selectedPlan.monthlyPrice === 0 ? "â‚¹0" : "Not final / approval required" : "Not available"}</dd></div></dl><h3>Included benefits</h3><ul>{selectedPlan.benefits.map((benefit) => <li key={benefit}><Check size={14} />{benefit}</li>)}</ul>{previewMessage && <p className="seller-subscription-preview-message" role="status">{previewMessage}</p>}<div className="seller-subscription-modal-actions"><Button type="button" variant="secondary" onClick={() => { setSelectedPlan(null); setPreviewMessage(""); }}>Cancel</Button><Button type="button" onClick={continuePlanPreview} disabled={Boolean(previewMessage)}>Continue Preview</Button></div></div>}
+      {selectedPlan && <div className="seller-subscription-confirm-preview"><p className="seller-subscription-confirm-note">Payment integration is not available. No payment will be taken and no subscription will be activated.</p><dl><div><dt>Selected plan</dt><dd>{selectedPlan.name}</dd></div><div><dt>Billing period</dt><dd>{billingPeriod === "monthly" ? "Monthly preview" : "Annual — price not approved"}</dd></div><div><dt>Monthly price</dt><dd>{selectedPlan.monthlyPrice === 0 ? "₹0" : `₹${selectedPlan.monthlyPrice.toLocaleString("en-IN")}`}</dd></div><div><dt>Applicable charges</dt><dd>{billingPeriod === "monthly" ? "Not confirmed" : "Not available"}</dd></div><div><dt>Total amount</dt><dd>{billingPeriod === "monthly" ? selectedPlan.monthlyPrice === 0 ? "₹0" : "Not final / approval required" : "Not available"}</dd></div></dl><h3>Included benefits</h3><ul>{selectedPlan.benefits.map((benefit) => <li key={benefit}><Check size={14} />{benefit}</li>)}</ul>{previewMessage && <p className="seller-subscription-preview-message" role="status">{previewMessage}</p>}<div className="seller-subscription-modal-actions"><Button type="button" variant="secondary" onClick={() => { setSelectedPlan(null); setPreviewMessage(""); }}>Cancel</Button><Button type="button" onClick={continuePlanPreview} disabled={Boolean(previewMessage)}>Continue Preview</Button></div></div>}
     </Modal>
 
     <Modal open={cancelPreviewOpen} onClose={() => setCancelPreviewOpen(false)} title="Cancellation preview">
@@ -6743,6 +6787,8 @@ function readSellerSettingsPreferences(user) {
 }
 
 function SellerSettingsPage({ user, onSignOut }) {
+  const sellerSubmissions = useSellerSubmissions();
+  const sellerSubmission = sellerSubmissions.find((item) => item.sellerId === user?.id);
   const preferencesKey = `dailymrt:seller-settings:${user?.id || "guest"}`;
   const [savedPreferences, setSavedPreferences] = useState(() => readSellerSettingsPreferences(user));
   const [activeSection, setActiveSection] = useState("profile");
@@ -6919,6 +6965,7 @@ function SellerSettingsPage({ user, onSignOut }) {
     ["accessibility", "Easy Reading", Eye],
     ["notifications", "Notifications", Bell],
     ["shop", "Shop preferences", Store],
+    ["agreements-documents", "Agreements & Documents", FileText],
     ["privacy", "Privacy and permissions", ShieldCheck],
     ["support", "Help and support", CircleHelp],
   ];
@@ -6931,7 +6978,7 @@ function SellerSettingsPage({ user, onSignOut }) {
       <button type="button" className="seller-settings-edit-profile" onClick={() => { setActiveSection("profile"); setProfileEditing(true); }}><Pencil size={16} />Edit Profile</button>
     </article>
 
-    {profileNotice && <div className="seller-settings-notice" role="status"><CheckCircle2 size={17} /><p>{profileNotice}</p><button type="button" aria-label="Dismiss message" onClick={() => setProfileNotice("")}>Ã—</button></div>}
+    {profileNotice && <div className="seller-settings-notice" role="status"><CheckCircle2 size={17} /><p>{profileNotice}</p><button type="button" aria-label="Dismiss message" onClick={() => setProfileNotice("")}>×</button></div>}
 
     <div className="seller-settings-layout">
       <nav className="seller-settings-menu" aria-label="Settings sections">
@@ -6939,7 +6986,9 @@ function SellerSettingsPage({ user, onSignOut }) {
       </nav>
 
       <div className="seller-settings-content">
-        {activeSection === "profile" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><UserRound size={20} /></span><div><h2>Personal information</h2><p>Your seller account details.</p></div></div>{profileEditing ? <form className="seller-settings-profile-form" onSubmit={saveProfile}><label>Full name<input value={profile.name} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} required maxLength={100} /></label><label>Profile photo<span className="seller-settings-photo-actions"><input type="file" accept="image/*" onChange={selectProfilePhoto} /><small>Preview only Â· maximum 5 MB</small></span></label><label>Mobile number<input value={profile.phone} readOnly /><small>Phone changes require the existing authorized verification process.</small></label><label>Email address<input type="email" value={profile.email} readOnly /><small>Email changes require the existing authorized verification process.</small></label>{profileError && <p className="seller-settings-error" role="alert">{profileError}</p>}<div className="seller-settings-form-actions"><Button type="button" variant="secondary" onClick={() => { setProfileEditing(false); setProfileError(""); setProfile({ name: user?.name || "", email: user?.email || "", phone: user?.phoneNumber || "" }); }}>Cancel</Button><Button type="submit">Save Changes</Button></div></form> : <div className="seller-settings-info-grid"><div><span>Full name</span><strong>{profile.name || "Not provided"}</strong></div><div><span>Email address</span><strong>{profile.email || "Not provided"}</strong></div><div><span>Mobile number</span><strong>{profile.phone || "Not provided"}</strong></div></div>}</section>}
+        {activeSection === "profile" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><UserRound size={20} /></span><div><h2>Personal information</h2><p>Your seller account details.</p></div></div>{profileEditing ? <form className="seller-settings-profile-form" onSubmit={saveProfile}><label>Full name<input value={profile.name} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} required maxLength={100} /></label><label>Profile photo<span className="seller-settings-photo-actions"><input type="file" accept="image/*" onChange={selectProfilePhoto} /><small>Preview only · maximum 5 MB</small></span></label><label>Mobile number<input value={profile.phone} readOnly /><small>Phone changes require the existing authorized verification process.</small></label><label>Email address<input type="email" value={profile.email} readOnly /><small>Email changes require the existing authorized verification process.</small></label>{profileError && <p className="seller-settings-error" role="alert">{profileError}</p>}<div className="seller-settings-form-actions"><Button type="button" variant="secondary" onClick={() => { setProfileEditing(false); setProfileError(""); setProfile({ name: user?.name || "", email: user?.email || "", phone: user?.phoneNumber || "" }); }}>Cancel</Button><Button type="submit">Save Changes</Button></div></form> : <div className="seller-settings-info-grid"><div><span>Full name</span><strong>{profile.name || "Not provided"}</strong></div><div><span>Email address</span><strong>{profile.email || "Not provided"}</strong></div><div><span>Mobile number</span><strong>{profile.phone || "Not provided"}</strong></div></div>}</section>}
+
+        {activeSection === "agreements-documents" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><FileText size={20} /></span><div><h2>Agreements &amp; Documents</h2><p>Review agreement consent and seller verification documents.</p></div></div><div className="seller-settings-info-grid"><div><span>Agreement version</span><strong>{sellerSubmission?.agreementAcceptance?.version || user?.agreementVersion || "Not accepted"}</strong></div><div><span>Consent recorded</span><strong>{sellerSubmission?.agreementAcceptance?.acceptedAt ? new Date(sellerSubmission.agreementAcceptance.acceptedAt).toLocaleString("en-IN") : "Not recorded"}</strong></div><div><span>Signature verification</span><strong>{user?.signatureStatus === "VERIFIED" ? "Verified" : "Not verified"}</strong></div><div><span>Signed agreement</span><strong>Unavailable until a signing provider is configured</strong></div></div><p className="seller-form-hint">Agreement acceptance is not a verified signature. Seller approval remains blocked until signing is verified.</p><h3>Submitted documents</h3>{sellerSubmission?.documents?.length ? <ul>{sellerSubmission.documents.map((document) => <li key={document.id}>{document.documentName || document.label} \u00b7 {document.status || "pending"}</li>)}</ul> : <p>No documents have been submitted yet.</p>}<Link className="button secondary" to="/seller/verification">Review verification requirements</Link></section>}
 
         {activeSection === "security" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><LockKeyhole size={20} /></span><div><h2>Password and security</h2><p>Use existing account security services.</p></div></div><div className="seller-settings-action-list"><Link to="/forgot-password"><span><LockKeyhole size={18} /></span><div><strong>Change Password</strong><small>Open the existing password recovery and account security flow.</small></div><ChevronRight size={17} /></Link><Link to="/forgot-password"><span><Mail size={18} /></span><div><strong>Forgot Password</strong><small>Request account recovery through the existing sign-in process.</small></div><ChevronRight size={17} /></Link><button type="button" disabled><span><ShieldCheck size={18} /></span><div><strong>Two-step verification</strong><small>Not connected. No fake verification status is shown.</small></div><ChevronRight size={17} /></button><button type="button" disabled><span><History size={18} /></span><div><strong>Active login sessions</strong><small>Session management is not available in this seller frontend.</small></div><ChevronRight size={17} /></button><button type="button" onClick={onSignOut}><span><Power size={18} /></span><div><strong>Sign Out</strong><small>End this seller session using existing authentication.</small></div><ChevronRight size={17} /></button></div></section>}
 
@@ -7296,7 +7345,7 @@ function SellerBusinessProfile({ user }) {
           </div>}
 
           {activeSection === "hours" && <div className="seller-profile-hours">
-            <p>Set your usual hours. Choose â€œClosedâ€ for days when the shop does not open.</p>
+            <p>Set your usual hours. Choose “Closed” for days when the shop does not open.</p>
             {SELLER_PROFILE_DAYS.map(([day, label]) => {
               const hours = profile.hours[day];
               return <div className={`seller-profile-hours-row${hours.closed ? " is-closed" : ""}`} key={day}>
@@ -7327,7 +7376,7 @@ function SellerBusinessProfile({ user }) {
 
   return <section className="seller-business-profile">
     <div className="seller-profile-demo-notice" role="note"><CircleHelp size={18} /><p>Profile edits and photos are local drafts on this page. They are not sent to DailyMrt and clear if you refresh.</p></div>
-    {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>Ã—</button></div>}
+    {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <article className="seller-business-hero">
       <div className="seller-business-cover">
         {profile.photos.cover ? <img src={profile.photos.cover} alt="" /> : <div className="seller-business-cover-empty"><ImagePlus size={25} /><span>Cover photo not added</span></div>}
@@ -7359,7 +7408,7 @@ function SellerBusinessProfile({ user }) {
         <span className="seller-profile-management-icon"><SectionIcon size={21} /></span><span className="seller-profile-management-copy"><strong>{label}</strong><small>{value}</small></span><ChevronRight size={19} />
       </button>)}
       <Link to="/seller/verification" className="seller-profile-management-card seller-profile-verification-link">
-        <span className="seller-profile-management-icon"><ShieldCheck size={21} /></span><span className="seller-profile-management-copy"><strong>Business verification</strong><small>{verificationLabel} Â· View requirements</small></span><ChevronRight size={19} />
+        <span className="seller-profile-management-icon"><ShieldCheck size={21} /></span><span className="seller-profile-management-copy"><strong>Business verification</strong><small>{verificationLabel} · View requirements</small></span><ChevronRight size={19} />
       </Link>
     </div>
 
@@ -7567,8 +7616,8 @@ function SellerVerificationStatusPage({ user }) {
                 {existing?.adminRemarks && <p className="seller-verification-reason">{existing.adminRemarks}</p>}
                 {existing?.requestReason && <p className="seller-verification-reason">{existing.requestReason}</p>}
                 {files.length
-                  ? <div className="seller-verification-file-preview"><div>{files[0].preview ? <img src={files[0].preview} alt={`${document.label} preview`} /> : <span><FileText size={28} /></span>}<div><strong>{files[0].name}</strong><small>{files[0].size ? `${Math.round(files[0].size / 1024)} KB Â· ` : ""}Page-local sample preview</small></div></div><div><label><Camera size={15} />Replace<input type="file" accept=".pdf,.jpg,.jpeg,.png" capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label><button type="button" onClick={() => removeDocument(document.id)}><Trash2 size={15} />Remove</button></div></div>
-                  : <label className="seller-verification-upload"><Upload size={23} /><strong>Upload Document</strong><span>PDF, JPG or PNG Â· maximum 5 MB</span><span>Camera or gallery may be available</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple={Boolean(document.multiple)} capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label>}
+                  ? <div className="seller-verification-file-preview"><div>{files[0].preview ? <img src={files[0].preview} alt={`${document.label} preview`} /> : <span><FileText size={28} /></span>}<div><strong>{files[0].name}</strong><small>{files[0].size ? `${Math.round(files[0].size / 1024)} KB · ` : ""}Page-local sample preview</small></div></div><div><label><Camera size={15} />Replace<input type="file" accept=".pdf,.jpg,.jpeg,.png" capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label><button type="button" onClick={() => removeDocument(document.id)}><Trash2 size={15} />Remove</button></div></div>
+                  : <label className="seller-verification-upload"><Upload size={23} /><strong>Upload Document</strong><span>PDF, JPG or PNG · maximum 5 MB</span><span>Camera or gallery may be available</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple={Boolean(document.multiple)} capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label>}
                 {documentErrors[document.id] && <p className="seller-verification-error" role="alert">{documentErrors[document.id]}</p>}
               </article>;
             })}</div>
@@ -7918,7 +7967,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
         <span><CircleHelp size={20} /></span>
         <p>Demo only: product changes stay on this open page and are cleared if you refresh. They are not sent to DailyMrt or shown to customers.</p>
       </div>
-      {productMessage && <div className="seller-product-feedback" role="status"><CheckCircle2 size={19} /><p>{productMessage}</p><button type="button" aria-label="Dismiss message" onClick={() => setProductMessage("")}>Ã—</button></div>}
+      {productMessage && <div className="seller-product-feedback" role="status"><CheckCircle2 size={19} /><p>{productMessage}</p><button type="button" aria-label="Dismiss message" onClick={() => setProductMessage("")}>×</button></div>}
 
       <div className="seller-product-summary">
         {counts.map(({ key, label, count, icon: SummaryIcon, tone }) => (
@@ -7976,7 +8025,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   <span className={`seller-product-status status-${availability.key}`}>{availability.label}</span>
                 </div>
                 <div className="seller-product-card-copy">
-                  <span className="seller-product-category">{category?.name || "Category unavailable"}{product.subcategory ? ` Â· ${product.subcategory}` : ""}</span>
+                  <span className="seller-product-category">{category?.name || "Category unavailable"}{product.subcategory ? ` · ${product.subcategory}` : ""}</span>
                   <h3>{product.name || "Untitled product"}</h3>
                   {product.brand && <p className="seller-product-brand">{product.brand}</p>}
                   <div className="seller-product-price-row">
@@ -8217,7 +8266,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 categoryId: event.target.value,
                 subcategory: "",
                 ...(SELLER_FASHION_CATEGORIES.includes(event.target.value) ? { productAttributes: "" } : { fashionAttributes: {} }),
-              }))} options={[{ value: "", label: "Choose a category" }, ...categories.map((item) => ({ value: item.id, label: `${item.name}${item.requiresFssai ? " â€” Requires FSSAI" : ""}` }))]} required />
+              }))} options={[{ value: "", label: "Choose a category" }, ...categories.map((item) => ({ value: item.id, label: `${item.name}${item.requiresFssai ? " — Requires FSSAI" : ""}` }))]} required />
               {category?.subcategories?.length > 0 && <Select id="seller-product-subcategory" label="Subcategory" value={form.subcategory} onChange={(event) => updateField("subcategory", event.target.value)} options={[{ value: "", label: "Choose a subcategory" }, ...category.subcategories.map((item) => ({ value: item, label: item }))]} required />}
               <Input id="seller-product-brand" label="Brand name (optional)" value={form.brand} onChange={(event) => updateField("brand", event.target.value)} placeholder="Example: DailyMrt Local" maxLength={80} />
               <label className="ui-field seller-product-description" htmlFor="seller-product-description">Product description <span className="ui-required">Required</span><textarea id="seller-product-description" value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Describe the product in a few simple sentences." rows={4} required maxLength={1200} /></label>
@@ -8269,7 +8318,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 {form.photos.length ? <img src={(form.photos.find((photo) => photo.id === form.primaryPhotoId) || form.photos[0]).src} alt={`Main photo of ${form.name || "your product"}`} /> : <span><ImagePlus size={28} />No photo added</span>}
               </div>
               <div className="seller-product-review-details">
-                <span>{category?.name || "Category not selected"}{form.subcategory ? ` Â· ${form.subcategory}` : ""}</span>
+                <span>{category?.name || "Category not selected"}{form.subcategory ? ` · ${form.subcategory}` : ""}</span>
                 <h3>{form.name || "Product name not added"}</h3>
                 <p>{form.description || "Product description not added"}</p>
                 <div className="seller-product-review-price"><strong>{form.sellingPrice ? formatCurrency(Number(form.sellingPrice)) : "Selling price not added"}</strong>{form.mrp && Number(form.mrp) > Number(form.sellingPrice) && <del>{formatCurrency(Number(form.mrp))}</del>}{discount > 0 && <span>{discount}% off</span>}</div>
@@ -8623,7 +8672,7 @@ export default function App() {
     const request = createPendingMockPrescription({ id: crypto.randomUUID(), reference: `RX-DEMO-${Math.floor(100000 + Math.random() * 900000)}`, product, customer: authState.user, createdAt });
     if (!request) return;
     setPrescriptionRequests((items) => [...items, { ...request, requestedQuantity }]);
-    showActionToast("Pending Verification Â· demo only. No pharmacist review occurs.");
+    showActionToast("Pending Verification · demo only. No pharmacist review occurs.");
   }
 
   function simulatePrescriptionStatus(requestId, status) {

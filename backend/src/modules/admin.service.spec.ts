@@ -190,6 +190,7 @@ describe('AdminService', () => {
       conditionalIds: [],
       gstStatus: 'gst_enrolment',
       healthBusinessType: null,
+      signatureStatus: 'VERIFIED',
       businesses: [{ id: 'business-1', documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({ type })) }],
     });
 
@@ -219,6 +220,20 @@ describe('AdminService', () => {
       where: { business: { seller: { userId: '00000000-0000-4000-8000-000000000002' } } },
       data: { status: VerificationStatus.APPROVED, reason: null },
     });
+  });
+
+  it('blocks seller approval until the agreement signature is verified', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+      signatureStatus: 'NOT_STARTED',
+    });
+
+    await expect(service.updateSellerStatus(
+      '00000000-0000-4000-8000-000000000002',
+      { action: 'approve' },
+      actor,
+    )).rejects.toThrow('eSign must be verified');
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
   });
 
   it('revokes seller refresh tokens when suspending the account', async () => {

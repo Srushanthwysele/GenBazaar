@@ -79,6 +79,9 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
       >
         {busy ? "Please wait…" : cooldown > 0 ? `Resend OTP in ${formatTime(cooldown)}` : challenge ? "Resend email OTP" : "Send email OTP"}
       </Button>
+      {import.meta.env.DEV && challenge && !isVerified && testCode && expiry > 0 && (
+        <p className="auth-otp-mock"><strong>Local demo OTP:</strong> <code>{testCode}</code></p>
+      )}
       {challenge && !isVerified && (
         <>
           <Input
@@ -96,11 +99,6 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
           <p className="auth-otp-countdown" role="timer">
             {expiry > 0 ? `OTP expires in ${formatTime(expiry)}.` : "OTP expired. Request a new code."}
           </p>
-          {import.meta.env.DEV && testCode && expiry > 0 && (
-            <p className="auth-otp-mock">
-              <strong>Mock adapter — UI testing only.</strong> No email was sent. Test OTP: <code>{testCode}</code>
-            </p>
-          )}
           <Button type="button" disabled={busy || expiry === 0 || code.length !== 6} onClick={verifyOtp}>
             {busy ? "Verifying…" : "Verify email OTP"}
           </Button>

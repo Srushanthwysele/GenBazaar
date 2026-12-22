@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -17,6 +18,7 @@ import { EmailVerificationRequestDto, VerifyEmailDto } from './dto/email-verific
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { SellerSignatureDto } from './dto/seller-signature.dto';
 
 @ApiTags('authentication')
 @Controller('auth')
@@ -34,6 +36,20 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   verifyEmail(@Body() body: VerifyEmailDto) {
     return this.authService.verifyEmail(body.email, body.code);
+  }
+
+  @Post('email-verifications/status')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  emailVerificationStatus(@Body() body: EmailVerificationRequestDto) {
+    return this.authService.getEmailVerificationStatus(body.email);
+  }
+
+  @Post('seller-signature')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  captureSellerSignature(@CurrentUser() user: AuthUser, @Body() body: SellerSignatureDto) {
+    if (user.role !== 'seller') throw new UnauthorizedException();
+    return this.authService.captureSellerSignature(user.id, body.signatureReference, body.signatureData);
   }
 
   @Post('register')
