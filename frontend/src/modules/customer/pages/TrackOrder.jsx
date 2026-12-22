@@ -290,6 +290,7 @@ export default function TrackOrder({ user, orders }) {
                   <div className="track-product-info">
                     <span className="track-product-category">{item.category || item.categoryName || "Marketplace product"}</span>
                     <h2>{item.name}</h2>
+                    {item.selectedOption && <p>{item.options?.label || "Size"}: {item.selectedOption}</p>}
                     <p>{item.seller || "DailyMrt marketplace seller"}</p>
                     <dl>
                       <div><dt>Price</dt><dd>{formatCurrency(unitPrice)}</dd></div>

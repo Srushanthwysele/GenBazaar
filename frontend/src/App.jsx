@@ -1,4 +1,10 @@
-import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import VisualResults from "./modules/customer/components/VisualResults";
+import ImageSearch from "./modules/customer/components/ImageSearch";
+import { mobileQuery } from "./modules/customer/mobileDiscovery";
+import { useMobileFashion } from "./modules/customer/components/MobileFashionDiscovery";
+import { productSizes, validSize, itemStock, changeVariant } from "./modules/customer/productSizes";
+import { SizeButtons, SizeDialog, sizeMessage } from "./modules/customer/components/ProductSizes";
+import { Component, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -61,8 +67,13 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import sareImage from "./assets/images/sare.jpeg";
+import sareeCraftsDesktopBanner from "./assets/images/sareecrafts-desktop-landscape.jpg";
+import wyseleKisanDesktopBanner from "./assets/images/wysele-kisan-desktop-landscape.jpg";
+import sareeCraftsMobileBanner from "./assets/images/sareecrafts-mobile-banner.jpg";
+import wyseleKisanMobileBanner from "./assets/images/wysele-kisan-mobile-banner.jpg";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
+import ProductCamera from "./modules/seller/components/ProductCamera";
+import { compressProductPhoto } from "./modules/seller/productPhoto";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
 import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundary } from "./modules/admin/AdminPortal";
@@ -81,6 +92,10 @@ import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import { fashionFilters } from "./modules/customer/fashionFilters";
+import { FashionControls, FashionSummary } from "./modules/customer/components/FashionFilters";
+import ShopByBudget from "./modules/customer/components/ShopByBudget";
+import { getShopByBudgetLimit, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
 import { getSimilarProducts } from "./modules/customer/recommendationService";
 import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
@@ -95,6 +110,7 @@ import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
 import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
 import { orderTrackingService } from "./services/orderTrackingService";
 import Footer from "./components/navigation/Footer";
+import MobileNavigation from "./components/navigation/MobileNavigation";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, getNearestHyderabadLocality, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
@@ -140,7 +156,19 @@ import {
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
-import { getRecentSearchStorageKey, matchesSearchQuery, readRecentSearches, saveRecentSearches, searchCatalogue } from "./modules/customer/smartSearch";
+import {
+  getPriceSearchLabel,
+  getRecentSearchStorageKey,
+  getSearchProductScore,
+  matchesSearchQuery,
+  parsePriceSearchQuery,
+  readRecentSearches,
+  saveRecentSearches,
+  searchCatalogue,
+  searchPartnerStores,
+  searchPriceSuggestions,
+  searchProducts,
+} from "./modules/customer/smartSearch";
 
 const MarketplaceDemoContext = createContext(null);
 
@@ -299,6 +327,7 @@ const homeCampaigns = [
 
 const salesSlides = [
   {
+    id: "fashion-men",
     category: "Fashion - Men",
     discount: "UP TO 50% OFF",
     headline: "Upgrade Your Style",
@@ -308,6 +337,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "fashion-women",
     category: "Fashion - Women",
     discount: "UP TO 60% OFF",
     headline: "The Grand Style Sale",
@@ -317,6 +347,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kids-baby",
     category: "Kids & Baby",
     discount: "UP TO 40% OFF",
     headline: "Little Stars Sale",
@@ -326,6 +357,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "home-furniture",
     category: "Home & Furniture",
     discount: "UP TO 45% OFF",
     headline: "Home Makeover Sale",
@@ -335,6 +367,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kitchen",
     category: "Kitchen",
     discount: "UP TO 35% OFF",
     headline: "Kitchen Carnival",
@@ -344,6 +377,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "beauty-personal-care",
     category: "Beauty & Personal Care",
     discount: "UP TO 50% OFF",
     headline: "Beauty Fest",
@@ -353,26 +387,32 @@ const salesSlides = [
     imagePositionMobile: "0% 50%",
   },
   {
+    id: "saree-crafts",
     category: "SareeCrafts",
     headline: "Timeless Tradition. Modern Elegance.",
     description: "Discover exquisite sarees, lehengas and designer ethnic wear.",
     supportingText: "Celebrating Indian Craftsmanship.",
     action: "Explore Collection",
-    image: sareImage,
+    image: sareeCraftsDesktopBanner,
+    imageMobile: sareeCraftsMobileBanner,
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     logo: "/images/sales/sareecrafts-logo.png",
-    imagePosition: "50% 0%",
-    alt: "DailyMrt Ã— Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
+    imagePosition: "50% 50%",
+    imagePositionMobile: "50% 50%",
+    alt: "DailyMrt × Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
     link: "https://sareecrafts.com/",
     isExternal: true,
   },
   {
+    id: "wysele-kisan",
     category: "Wysele Kisan",
     headline: "From Farm to Family",
     subtitle: "Fresh Produce. Local Farmers. Smarter Farming.",
     description: "Discover fresh local produce and connect with the agricultural community through Wysele Kisan.",
-    image: "/images/sales/wysele-kisan-farm.webp",
-    imagePosition: "50% 28%",
+    image: wyseleKisanDesktopBanner,
+    imageMobile: wyseleKisanMobileBanner,
+    imagePosition: "50% 42%",
+    imagePositionMobile: "50% 50%",
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     alt: "An Indian farmer harvesting fresh cabbage in a green field.",
     link: "https://wysele-kisan.vercel.app/",
@@ -383,6 +423,14 @@ const salesSlides = [
 
 function formatSalesCategory(category) {
   return repairMojibakeText(category);
+}
+
+function SalesCarouselMobileCta() {
+  return (
+    <span className="sales-carousel-mobile-actions" aria-hidden="true">
+      <span className="sales-carousel-mobile-cta">Shop Now <span>→</span></span>
+    </span>
+  );
 }
 
 function preloadSalesImage(src) {
@@ -411,9 +459,9 @@ function SalesCarousel() {
 
   useEffect(() => {
     let cancelled = false;
-    const isMobile = window.matchMedia("(max-width: 700px)").matches;
     const images = [...new Set(salesSlides.flatMap((item) => [
-      isMobile ? item.imageMobile || item.image : item.image,
+      item.image,
+      item.imageMobile,
       item.logo,
       item.dailymrtLogo,
     ].filter(Boolean)))];
@@ -519,8 +567,18 @@ function SalesCarousel() {
               </span>
             </div>
             <div className="sales-carousel-kisan-photo">
-              <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : slide.isExternal ? (
           <a
@@ -546,10 +604,17 @@ function SalesCarousel() {
             </div>
             <div className="sales-carousel-partner-photo">
               <picture>
-                {slide.imageMobile && <source media="(max-width: 700px)" srcSet={slide.imageMobile} />}
-                <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
               </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : (
           <Link
@@ -567,14 +632,18 @@ function SalesCarousel() {
               </span>
             </div>
             <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
-              <img
-                src={slide.image}
-                alt={slide.alt}
-                loading="eager"
-                decoding="async"
-                style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
-              />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt={slide.alt}
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </Link>
         )}
         <div className="sales-carousel-arrows">
@@ -594,12 +663,13 @@ function SalesCarousel() {
               className={index === activeIndex ? "is-active" : ""}
               aria-label={`Show ${formatSalesCategory(item.category)}: ${item.headline}`}
               aria-current={index === activeIndex ? "true" : undefined}
-              key={item.category}
+              key={item.id}
               onClick={() => setActiveIndex(index)}
             />
           ))}
         </div>
       </div>
+      <p className="sales-carousel-mobile-disclosure">Offers shown are for demonstration purposes.</p>
     </section>
   );
 }
@@ -762,6 +832,7 @@ function Icon({ name, size = 20, className = "" }) {
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7"/></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
+    external: <><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
     arrowLeft: <><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></>,
     spark: <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
@@ -932,16 +1003,36 @@ function Reveal({ children, className = "", style }) {
 
 function renderSearchHighlight(label, query) {
   const text = String(label || "");
-  const term = query.trim();
-  const index = term ? text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
-  if (index < 0) return text;
-  return <>{text.slice(0, index)}<mark>{text.slice(index, index + term.length)}</mark>{text.slice(index + term.length)}</>;
+  const terms = parsePriceSearchQuery(query).productQuery.split(" ").filter((term) => term.length > 1);
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const matches = [];
+  terms.forEach((term) => {
+    const word = words.find((candidate) => {
+      const normalizedWord = candidate[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+      return normalizedWord === term || normalizedWord.startsWith(term) || (term.startsWith(normalizedWord) && normalizedWord.length >= 3);
+    });
+    if (word) matches.push([word.index, word.index + word[0].length]);
+  });
+  const ranges = matches.sort((left, right) => left[0] - right[0]).reduce((merged, range) => {
+    const previous = merged[merged.length - 1];
+    if (previous && range[0] <= previous[1]) previous[1] = Math.max(previous[1], range[1]);
+    else merged.push(range);
+    return merged;
+  }, []);
+  if (!ranges.length) return text;
+  return <>{ranges.map(([start, end], index) => <Fragment key={`${start}-${end}`}>
+    {index === 0 && text.slice(0, start)}<mark>{text.slice(start, end)}</mark>
+    {text.slice(end, ranges[index + 1]?.[0] ?? text.length)}
+  </Fragment>)}</>;
 }
 
-function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false }) {
+function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false, catalogueProducts = allProducts }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [productSuggestions, setProductSuggestions] = useState([]);
+  const [partnerSuggestions, setPartnerSuggestions] = useState([]);
+  const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [searchState, setSearchState] = useState("idle");
   const [searchError, setSearchError] = useState("");
   const [voiceListening, setVoiceListening] = useState(false);
@@ -977,9 +1068,24 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [activeNavigation, setActiveNavigation] = useState("");
   const [overflowNavigationLabels, setOverflowNavigationLabels] = useState([]);
   const navWidthsRef = useRef({});
-  const navAvailableWidthRef = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
+  const compactSearch = useMobileFashion();
+  const displayedSearch = useRef("");
+  useEffect(() => {
+    if (location.pathname === "/shop") {
+      const params = new URLSearchParams(location.search);
+      const path = params.get("categoryPath");
+      const group = params.get("browseGroup");
+      const subcategory = getCategorySubcategory(group, params.get("browseSubcategory"));
+      const base = params.get("q") || (params.getAll("productType").length === 1 && params.get("productType"))
+        || (path && getMenCategoryPathLabel(path)) || subcategory?.name || getCategoryGroup(group)?.name || params.get("category") || "";
+      displayedSearch.current = compactSearch ? mobileQuery(params, base) : base;
+      setQuery(displayedSearch.current);
+      setSearchOpen(false);
+      setDeliveryOpen(false);
+    }
+  }, [location.pathname, location.search, compactSearch]);
   const healthcareMegaMenuGroups = [
     ...HEALTHCARE_MEGA_MENU_SECTIONS.map((section) => ({
       id: `healthcare-${section.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
@@ -998,6 +1104,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       }),
     })),
   ];
+  const desktopMore = activeNavigation === "MORE" && window.innerWidth > 700;
   const moreMegaMenuGroups = (() => {
     const groups = [];
     const includedSubcategoryKeys = new Set();
@@ -1009,10 +1116,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         : source.subcategories).filter((subcategory) => !includedSubcategoryKeys.has(`${groupId}:${subcategory.id}`));
       if (!subcategories.length) return;
       subcategories.forEach((subcategory) => includedSubcategoryKeys.add(`${groupId}:${subcategory.id}`));
-      groups.push({ ...source, id: `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
+      groups.push({ ...source, id: desktopMore ? source.id : `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
     };
     const overflowGroups = overflowNavigationLabels.flatMap((label) => {
       if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
+      if (desktopMore) return [];
       const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
       return item ? getCategoryGroupsForNavigation(item) : [];
     });
@@ -1042,27 +1150,57 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setSearchError("");
     if (!searchText) {
       setSearchSuggestions([]);
+      setProductSuggestions([]);
+      setPartnerSuggestions([]);
+      setPriceSuggestion(null);
       setSearchState("idle");
       return undefined;
     }
+    setSearchSuggestions([]);
+    setProductSuggestions([]);
+    setPartnerSuggestions([]);
+    setPriceSuggestion(null);
     setSearchState("loading");
     const timer = window.setTimeout(() => {
       try {
-        setSearchSuggestions(searchCatalogue(searchText, { products: allProducts, categories, businesses }));
+        const intent = parsePriceSearchQuery(searchText, { categories });
+        const matchingProducts = searchProducts(searchText, { products: catalogueProducts, limit: 4 });
+        const matchingPartners = searchPartnerStores(searchText);
+        const recommendationIntent = parsePriceSearchQuery(searchText, { categories, products: matchingProducts });
+        setProductSuggestions(matchingProducts);
+        setPartnerSuggestions(matchingPartners);
+        if (intent.hasPriceConstraint || intent.hasIncompletePriceConstraint) {
+          const priceSuggestions = searchPriceSuggestions(searchText, { products: catalogueProducts, categories, limit: 5 });
+          setPriceSuggestion(priceSuggestions[0] || null);
+          setSearchSuggestions(priceSuggestions.slice(1));
+        } else {
+          setSearchSuggestions(intent.productQuery
+            ? searchCatalogue(intent.productQuery, { products: catalogueProducts, categories }).slice(0, 5)
+            : []);
+          setPriceSuggestion(intent.isPriceSearch
+            ? { type: "search", label: getPriceSearchLabel(intent), parentCategory: recommendationIntent.categoryQuery || "Suggested search" }
+            : null);
+        }
         setSearchState("ready");
       } catch {
         setSearchSuggestions([]);
+        setProductSuggestions([]);
+        setPartnerSuggestions([]);
+        setPriceSuggestion(null);
         setSearchError("Search suggestions are temporarily unavailable. Press Enter to see results.");
         setSearchState("error");
       }
-    }, 280);
+    }, 180);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, catalogueProducts]);
 
   useEffect(() => {
     if (!searchOpen) return undefined;
     function closeSearchOnOutsidePointer(event) {
-      if (!searchFormRef.current?.contains(event.target)) setSearchOpen(false);
+      if (!searchFormRef.current?.contains(event.target)) {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }
     }
     document.addEventListener("pointerdown", closeSearchOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeSearchOnOutsidePointer);
@@ -1071,6 +1209,12 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     setSearchOpen(false);
   }, [location.pathname, location.search]);
+
+  const categoryOptionOffset = priceSuggestion ? 1 : 0;
+  const productOptionOffset = categoryOptionOffset + searchSuggestions.length;
+  const partnerOptionOffset = productOptionOffset + productSuggestions.length;
+  const viewAllOptionIndex = partnerOptionOffset + partnerSuggestions.length;
+  const emptySearchPartners = searchPartnerStores();
 
   useEffect(() => () => {
     try {
@@ -1094,12 +1238,14 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     const nav = navCategoryRef.current;
     if (!nav || typeof ResizeObserver === "undefined") return undefined;
+    const search = searchFormRef.current;
+    if (!search) return;
     const measure = () => {
-      const moreButton = nav.querySelector('[data-nav-label="MORE"]');
-      if (!moreButton) return;
-      const availableWidth = Math.round(nav.clientWidth);
-      if (!availableWidth || availableWidth === navAvailableWidthRef.current) return;
-      navAvailableWidthRef.current = availableWidth;
+      if (!nav.clientWidth || !search.clientWidth) return;
+      // Search grows into spare space. Include it when deciding which links fit
+      // so a wider viewport can restore categories previously moved into MORE.
+      const spare = search.getBoundingClientRect().width - parseFloat(getComputedStyle(search).minWidth);
+      const availableWidth = nav.getBoundingClientRect().width + spare;
       for (const button of nav.querySelectorAll(".nav-category-link")) {
         const label = button.dataset.navLabel;
         if (label) navWidthsRef.current[label] = button.getBoundingClientRect().width;
@@ -1107,18 +1253,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       const gap = Number.parseFloat(getComputedStyle(nav).columnGap || getComputedStyle(nav).gap) || 0;
       const core = CATEGORY_NAVIGATION.filter((item) => item.label !== "MORE");
       let width = core.reduce((sum, item) => sum + (navWidthsRef.current[item.label] || item.label.length * 8), 0)
-        + (navWidthsRef.current.MORE || 55) + gap * CATEGORY_NAVIGATION.length;
+        + (navWidthsRef.current.MORE || 55) + gap * core.length;
       const hidden = [];
-      for (const item of [...core].reverse()) {
-        if (item.label === "HEALTH & WELLNESS") continue;
-        if (width <= nav.clientWidth) break;
+      const priority = core.find(item => item.label === "HEALTH & WELLNESS");
+      const collapseOrder = core.filter(item => item !== priority).reverse();
+      if (priority) collapseOrder.push(priority);
+      for (const item of collapseOrder) {
+        if (width <= availableWidth) break;
         hidden.unshift(item.label);
         width -= (navWidthsRef.current[item.label] || item.label.length * 8) + gap;
       }
       setOverflowNavigationLabels((current) => current.join("|") === hidden.join("|") ? current : hidden);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(nav.parentElement || nav);
+    observer.observe(nav);
+    observer.observe(search);
     measure();
     return () => observer.disconnect();
   }, []);
@@ -1131,14 +1280,15 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     window.clearTimeout(navCloseTimerRef.current);
     hoverOpenedNavigationRef.current = "";
     setActiveNavigation("");
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, location.key]);
 
   useEffect(() => {
     if (!activeNavigation) return undefined;
 
     function handleOutsidePointerDown(event) {
       const target = event.target instanceof Element ? event.target : null;
-      if (target && (navCategoryRef.current?.contains(target) || target.closest(".mega-menu-overlay--navigation"))) return;
+      if (target && (navCategoryRef.current?.contains(target) ||
+        target.closest(".mega-menu-overlay--navigation, .mega-menu-panel--more"))) return;
       setActiveNavigation("");
     }
 
@@ -1180,6 +1330,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   function scheduleCloseCategoryNavigation() {
     window.clearTimeout(navCloseTimerRef.current);
+    if (desktopMore) return;
     navCloseTimerRef.current = window.setTimeout(() => {
       hoverOpenedNavigationRef.current = "";
       setActiveNavigation("");
@@ -1332,14 +1483,40 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setRecentSearches(next);
   }
 
-  function runSearch(value = query) {
+  function buildSearchHref(value, baseHref = "/shop") {
+    const searchText = value.trim();
+    if (!searchText) return baseHref;
+    const [pathname, rawParams = ""] = baseHref.split("?");
+    const params = new URLSearchParams(rawParams);
+    const intent = parsePriceSearchQuery(searchText);
+    params.set("q", searchText);
+    params.delete("minPrice");
+    params.delete("minExclusive");
+    params.delete("maxPrice");
+    params.delete("maxExclusive");
+    if (intent.minPrice !== null) params.set("minPrice", String(intent.minPrice));
+    if (intent.minPrice !== null && intent.minPriceExclusive) params.set("minExclusive", "1");
+    if (intent.maxPrice !== null) params.set("maxPrice", String(intent.maxPrice));
+    if (intent.maxPrice !== null && intent.maxPriceExclusive) params.set("maxExclusive", "1");
+    if ((intent.sortByPrice || (intent.isPriceSearch && !intent.productQuery)) && !params.has("sort")) {
+      params.set("sort", "price-low");
+    }
+    return `${pathname}?${params.toString()}`;
+  }
+
+  function runSearch(value = query, baseHref = "/shop") {
     const searchText = value.trim();
     if (!searchText) return;
     updateRecentSearches(searchText);
     setQuery(searchText);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
-    navigate(`/shop?q=${encodeURIComponent(searchText)}`);
+    if (compactSearch && location.pathname === "/shop" && baseHref === "/shop"
+        && new URLSearchParams(location.search).has("f.manual") && searchText === displayedSearch.current) {
+      searchInputRef.current?.blur();
+      return;
+    }
+    navigate(buildSearchHref(searchText, baseHref));
   }
 
   function toggleVoiceSearch() {
@@ -1414,19 +1591,70 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       runSearch(suggestion.label);
       return;
     }
-    updateRecentSearches(query);
-    setSearchOpen(false);
-    setActiveSearchIndex(-1);
-    if (suggestion.type === "view-all") {
-      navigate(`/shop?q=${encodeURIComponent(query.trim())}`);
+    if (suggestion.type === "partner") {
+      window.open(suggestion.partner.url, "_blank", "noopener,noreferrer");
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
       return;
     }
-    navigate(suggestion.href);
+    if (suggestion.type === "search" || suggestion.type === "view-all") {
+      runSearch(suggestion.query || query);
+      return;
+    }
+    if (suggestion.type === "product") {
+      updateRecentSearches(query);
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
+      navigate(`/product/${encodeURIComponent(String(suggestion.product.id))}`);
+      return;
+    }
+    if (suggestion.type === "category") {
+      runSearch(query, suggestion.href);
+    }
+  }
+
+  function selectSearchOptionAt(index, isEmptyQuery) {
+    if (isEmptyQuery) {
+      if (index < recentSearches.length) {
+        selectSearchSuggestion({ type: "recent", label: recentSearches[index] });
+      } else {
+        selectSearchSuggestion({ type: "partner", partner: emptySearchPartners[index - recentSearches.length] });
+      }
+      return;
+    }
+    let optionIndex = 0;
+    if (priceSuggestion) {
+      if (index === optionIndex) {
+        selectSearchSuggestion(priceSuggestion);
+        return;
+      }
+      optionIndex += 1;
+    }
+    if (index < optionIndex + searchSuggestions.length) {
+      selectSearchSuggestion(searchSuggestions[index - optionIndex]);
+      return;
+    }
+    optionIndex += searchSuggestions.length;
+    if (index < optionIndex + productSuggestions.length) {
+      selectSearchSuggestion({ type: "product", product: productSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += productSuggestions.length;
+    if (index < optionIndex + partnerSuggestions.length) {
+      selectSearchSuggestion({ type: "partner", partner: partnerSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += partnerSuggestions.length;
+    if (searchState === "ready" && index === optionIndex) {
+      selectSearchSuggestion({ type: "view-all" });
+    }
   }
 
   function handleSearchKeyDown(event) {
     const isEmptyQuery = !query.trim();
-    const selectableCount = isEmptyQuery ? recentSearches.length : searchSuggestions.length + (searchState === "ready" ? 1 : 0);
+    const selectableCount = isEmptyQuery
+      ? recentSearches.length + emptySearchPartners.length
+      : (priceSuggestion ? 1 : 0) + searchSuggestions.length + productSuggestions.length + partnerSuggestions.length + (searchState === "ready" ? 1 : 0);
     if (event.key === "Escape") {
       if (searchOpen) {
         event.preventDefault();
@@ -1446,7 +1674,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     }
     if (event.key === "Enter" && searchOpen && query.trim()) {
       event.preventDefault();
-      runSearch(query);
+      if (activeSearchIndex >= 0) selectSearchOptionAt(activeSearchIndex, false);
+      else runSearch(query);
+      return;
+    }
+    if (event.key === "Enter" && searchOpen && isEmptyQuery && activeSearchIndex >= 0) {
+      event.preventDefault();
+      selectSearchOptionAt(activeSearchIndex, true);
     }
   }
 
@@ -1537,6 +1771,59 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       <span className="nav-search-suggestion-icon"><Icon name="search" size={17} /></span>
       <span className="nav-search-suggestion-copy"><strong>{renderSearchHighlight(suggestion.label, query)}</strong><small>{suggestion.parentCategory}</small></span>
     </button>;
+  }
+
+  function renderProductSuggestion(product, index, active = false) {
+    return <button
+      key={`product-${product.id}`}
+      id={`navbar-search-option-${index}`}
+      type="button"
+      role="option"
+      aria-selected={active}
+      aria-label={`View ${product.name} for ${formatCurrency(product.price)}`}
+      className={`nav-search-suggestion nav-search-product-suggestion${active ? " is-active" : ""}`}
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => selectSearchSuggestion({ type: "product", product })}
+    >
+      <span className="nav-search-suggestion-image">
+        {product.image
+          ? <img src={product.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+          : <Icon name="search" size={17} />}
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{renderSearchHighlight(product.name, parsePriceSearchQuery(query).productQuery)}</strong>
+        <small>{product.category || product.productType || "Product"}</small>
+      </span>
+      <strong className="nav-search-product-price">{formatCurrency(product.price)}</strong>
+    </button>;
+  }
+
+  function renderPartnerSuggestion(partner, index, active = false) {
+    return <a
+      key={partner.id}
+      id={`navbar-search-option-${index}`}
+      role="option"
+      aria-selected={active}
+      aria-label={`${partner.name}: ${partner.description} (opens in a new tab)`}
+      className={`nav-search-suggestion nav-search-partner-suggestion${active ? " is-active" : ""}`}
+      href={partner.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }}
+    >
+      <span className="nav-search-partner-logo">
+        <img src={partner.logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{partner.name}</strong>
+        <small>{partner.description}</small>
+      </span>
+      <Icon name="external" size={15} className="nav-search-partner-external" />
+    </a>;
   }
 
   function detectMyLocation() {
@@ -1630,6 +1917,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     <>
     <header className={`navbar ${location.pathname === "/" ? "is-home" : ""}${pickerOnly ? " delivery-picker-host" : ""}`}>
       <div className="nav-inner">
+        {location.pathname === "/shop" && <button type="button" className="ff-back" aria-label="Go back"
+          onClick={() => window.history.state?.idx ? navigate(-1) : navigate("/")}><ArrowLeft size={21} /></button>}
         <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
         <Logo navbar />
         <nav
@@ -1672,6 +1961,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             value={query}
             onChange={(event) => { setQuery(event.target.value); setVoiceSearchMessage(""); setSearchOpen(true); }}
             onFocus={() => setSearchOpen(true)}
+            onClick={() => setSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}
             placeholder="Search products..."
             aria-label="Search products, brands and local stores"
@@ -1689,6 +1979,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             title={voiceListening ? "Listening… Click to stop" : "Search by voice"}
             onClick={toggleVoiceSearch}
           ><Icon name="mic" size={21} /></button>
+          {!pickerOnly && <ImageSearch products={catalogueProducts} mobile={compactSearch} key={location.key} onOpen={() => {
+            setSearchOpen(false);
+            if (voiceListening) toggleVoiceSearch();
+          }} />}
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
             {voiceSearchMessage && <div className={`nav-voice-status${voiceListening ? " is-listening" : ""}`} role="status">{voiceSearchMessage}</div>}
             {!query.trim() ? <>
@@ -1702,16 +1996,28 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   setRecentSearches(next);
                   saveRecentSearches(next);
                   setActiveSearchIndex(-1);
-                }}>Ã—</button>
+                }}>?</button>
               </div>)}</div> : <p className="nav-search-empty-hint">Your recent searches will appear here.</p>}
+              <div className="nav-search-group nav-search-partners">
+                <h3>Explore Partner Stores</h3>
+                {emptySearchPartners.map((partner, index) => renderPartnerSuggestion(partner, recentSearches.length + index, activeSearchIndex === recentSearches.length + index))}
+              </div>
               <div className="nav-search-trending"><strong>Trending searches</strong><p>Trending searches will appear when marketplace search analytics are available.</p></div>
             </> : <>
-              <div className="nav-search-dropdown-heading"><strong>Categories &amp; product types</strong><span>{query.trim()}</span></div>
-              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Finding matching categories...</div>}
+              <div className="nav-search-dropdown-heading"><strong>Search recommendations</strong></div>
+              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Searching products and categories...</div>}
               {searchState === "error" && <div className="nav-search-status is-error" role="alert">{searchError}</div>}
-              {searchState === "ready" && !searchSuggestions.length && <div className="nav-search-status">No matching categories or product types. Press Enter to search the full catalogue.</div>}
-              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, index, activeSearchIndex === index))}
-              {searchState === "ready" && <button id={`navbar-search-option-${searchSuggestions.length}`} type="button" role="option" aria-selected={activeSearchIndex === searchSuggestions.length} className={`nav-search-view-all${activeSearchIndex === searchSuggestions.length ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(searchSuggestions.length)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
+              {searchState === "ready" && priceSuggestion && renderSearchSuggestion(priceSuggestion, 0, activeSearchIndex === 0)}
+              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, categoryOptionOffset + index, activeSearchIndex === categoryOptionOffset + index))}
+              {searchState === "ready" && productSuggestions.length > 0 && <div className="nav-search-group"><h3>Matching products</h3>
+                {productSuggestions.map((product, index) => renderProductSuggestion(product, productOptionOffset + index, activeSearchIndex === productOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && partnerSuggestions.length > 0 && <div className="nav-search-group nav-search-partners">
+                <h3>Partner stores</h3>
+                {partnerSuggestions.map((partner, index) => renderPartnerSuggestion(partner, partnerOptionOffset + index, activeSearchIndex === partnerOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && !searchSuggestions.length && !productSuggestions.length && !priceSuggestion && !partnerSuggestions.length && <div className="nav-search-status">No matching products or categories. Press Enter to see all results.</div>}
+              {searchState === "ready" && <button id={`navbar-search-option-${viewAllOptionIndex}`} type="button" role="option" aria-selected={activeSearchIndex === viewAllOptionIndex} className={`nav-search-view-all${activeSearchIndex === viewAllOptionIndex ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(viewAllOptionIndex)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
                 View all results for "{query.trim()}" <Icon name="arrow" size={16} />
               </button>}
             </>}
@@ -1989,9 +2295,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             panelId="category-mega-menu-panel"
             heading={activeNavigation === "WOMEN" ? "Women's Fashion" : activeNavigation}
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
+            variant={desktopMore ? "more" : "navigation"}
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
-              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal todayâ€™s surprise" },
+              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today's surprise" },
             ] : []}
             groups={activeNavigation === "HEALTH & WELLNESS"
               ? healthcareMegaMenuGroups
@@ -2067,12 +2374,28 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
     <>
       <main>
         <Reveal><section className="section categories-section">
-          <div className="section-head">
-            <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
-            <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
+          <div className="section-head categories-section-head">
+            <div className="categories-section-intro"><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+            <div className="categories-section-aside">
+              <div className="categories-section-partners">
+                <span className="categories-section-partners-label">Explore Our Partners</span>
+                <div className="categories-section-partner-list">
+                  <a className="categories-section-partner" href="https://sareecrafts.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit Saree Crafts (opens in a new tab)">
+                    <img src="/images/sales/sareecrafts-logo.png" alt="Saree Crafts" loading="lazy" decoding="async" />
+                  </a>
+                  <a className="categories-section-partner categories-section-partner--wysele" href="https://wysele-kisan.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Visit Wysele Kisan (opens in a new tab)">
+                    <img src="/images/sales/wysele-kisan-logo.png" alt="" loading="lazy" decoding="async" />
+                    <span>Wysele Kisan</span>
+                  </a>
+                </div>
+              </div>
+              <Link to="/categories" className="text-link categories-section-all-link">View All Categories <Icon name="arrow" size={17} /></Link>
+            </div>
           </div>
           <SalesCarousel />
         </section></Reveal>
+
+        <Reveal><ShopByBudget /></Reveal>
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
@@ -2127,6 +2450,7 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
+  const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = searchParams.toString();
@@ -2168,8 +2492,31 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       ? group.subcategories.flatMap((item) => getProductTypesForSubcategory(item, allProducts))
       : []))]
     : [];
-  const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
-  const sortOrder = searchParams.get("sort") || "recommended";
+  const searchQuery = (searchParams.get("q") ?? "").trim();
+  const searchTerm = searchQuery.toLocaleLowerCase();
+  const searchIntent = parsePriceSearchQuery(searchQuery, { categories });
+  const requestedMinPrice = searchParams.has("minPrice") ? Number(searchParams.get("minPrice")) : searchIntent.minPrice;
+  const requestedMaxPrice = searchParams.has("maxPrice") ? Number(searchParams.get("maxPrice")) : searchIntent.maxPrice;
+  const searchMinPrice = Number.isFinite(requestedMinPrice) ? requestedMinPrice : null;
+  const searchMaxPrice = Number.isFinite(requestedMaxPrice) ? requestedMaxPrice : null;
+  const minPriceExclusive = searchParams.has("minPrice")
+    ? searchParams.get("minExclusive") === "1"
+    : searchIntent.minPriceExclusive;
+  const maxPriceExclusive = searchParams.has("maxPrice")
+    ? searchParams.get("maxExclusive") === "1"
+    : searchIntent.maxPriceExclusive;
+  const sortOrder = searchParams.get("sort")
+    || (searchIntent.sortByPrice || (searchIntent.isPriceSearch && !searchIntent.productQuery) ? "price-low" : "recommended");
+  const hasSearchPriceFilter = searchMinPrice !== null || searchMaxPrice !== null;
+  const searchPriceSummary = searchMinPrice !== null && searchMaxPrice !== null
+    ? `Between ${formatCurrency(searchMinPrice)} and ${formatCurrency(searchMaxPrice)}`
+    : searchMinPrice !== null
+      ? `${minPriceExclusive ? "Above" : "From"} ${formatCurrency(searchMinPrice)}`
+      : searchMaxPrice !== null
+        ? `${maxPriceExclusive ? "Below" : "Up to"} ${formatCurrency(searchMaxPrice)}`
+        : "";
+  const budgetLimit = getShopByBudgetLimit(searchParams);
+  const isBudgetListing = budgetLimit !== null;
   const categoryProducts = (categoryId === "fashion-men"
     ? getProductsForMenCategoryPath(allProducts, categoryPath)
     : allProducts.filter((product) => category === "All" || product.category === category))
@@ -2192,6 +2539,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         && matchesRequestedProductType
         && matchesHealthcareSubcategory;
     });
+  const fashionRoute = ["fashion-men", "fashion-women", "footwear", "jewellery-accessories"].includes(categoryId)
+    || ["mens-fashion", "womens-fashion", "footwear", "jewellery-accessories"].includes(browseGroupId)
+    || ["kids-clothing", "kids-footwear"].includes(browseSubcategoryId);
+  const fashion = useMemo(() => {
+    if (isBudgetListing || (!searchTerm && !fashionRoute)) return null;
+    if ((categoryId || browseGroupId) && !fashionRoute) return null;
+    return fashionFilters(categoryProducts, searchParams, searchIntent, fashionRoute);
+  }, [searchKey, allProducts, fashionRoute, isBudgetListing, selectedSubcategory]);
+  function clearFashion() {
+    const params = fashion.parameters({}, {});
+    params.delete("f.manual");
+    params.delete("discover");
+    if (fashionRoute) params.delete("q");
+    else params.set("q", "fashion");
+    setSearchParams(params);
+  }
   const shirtFilterSections = getMenShirtFilterSections(categoryPath);
   const formalShirtProducts = getProductsForMenCategoryPath(allProducts, "formal-shirts");
   const filterProducts = isSareeListing
@@ -2225,6 +2588,28 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const [draftProductType, setDraftProductType] = useState("all");
   const [draftHealthcareSubcategory, setDraftHealthcareSubcategory] = useState("all");
 
+  const matchingSearch = fashion?.results ?? categoryProducts.filter((product) => {
+    if (searchTerm && !matchesSearchQuery(searchIntent, product)) return false;
+    const price = Number(product.price);
+    if (searchMinPrice !== null && (!Number.isFinite(price)
+      || price < searchMinPrice || (minPriceExclusive && price === searchMinPrice))) return false;
+    if (isBudgetListing && !isProductWithinBudget(product, budgetLimit)) return false;
+    if (searchMaxPrice !== null && !isBudgetListing && (!Number.isFinite(price)
+      || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
+    return true;
+  });
+  // Mobile progressive visual recommendations and related chips
+  const categoryTitle = isFormalShirtListing
+    ? "Men's Formal Shirts"
+    : isMenShirtsListing
+      ? "Men's Shirts"
+    : isTopwearListing && categoryPath === "topwear"
+      ? "Men's Topwear"
+    : isTopwearListing
+      ? categoryPathLabel || "Men's Topwear"
+    : categoryId === "fashion-men" && categoryPath !== "men"
+      ? categoryPathLabel || "Men's Fashion"
+      : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
   useEffect(() => setVisibleCount(24), [searchKey, priceRange, availability]);
   useEffect(() => setSelectedSubcategory(searchParams.get("subcategory") || "all"), [searchKey]);
 
@@ -2236,19 +2621,25 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     }, { replace });
   }
 
-  function clearShopFilterParams(params) {
+  function clearShopFilterParams(params, { preserveBudget = false } = {}) {
+    const preservedBudget = preserveBudget ? getShopByBudgetLimit(params) : null;
     new Set([
       ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...MEN_FASHION_FILTER_KEYS.map((key) => `filter_${key}`),
       ...SAREE_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
-      "filter_brand", "minPrice", "maxPrice", "pricePreset",
+      "filter_brand", "minPrice", "maxPrice", "maxExclusive", "pricePreset", "budget",
+      "minExclusive",
     ]).forEach((key) => params.delete(key));
+    if (preservedBudget !== null) {
+      params.set("budget", String(preservedBudget));
+      params.set("maxPrice", String(preservedBudget));
+    }
   }
 
   function selectCategory(nextCategory) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2269,7 +2660,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   function selectMenCategoryPath(path) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2294,6 +2685,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   function updatePriceRange(minimum, maximum) {
     updateSearchParams((params) => {
       params.delete("pricePreset");
+      params.delete("maxExclusive");
       if (minimum === "" || minimum == null) params.delete("minPrice");
       else params.set("minPrice", String(minimum));
       if (maximum === "" || maximum == null) params.delete("maxPrice");
@@ -2323,8 +2715,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
-  const matchingSearch = categoryProducts.filter((product) => !searchTerm || matchesSearchQuery(searchTerm, product));
-  const filteredProducts = isSareeListing
+  const searchProductScores = new Map(searchIntent.productQuery
+    ? matchingSearch.map((product) => [
+      String(product.id ?? product.name),
+      getSearchProductScore(searchIntent, product),
+    ])
+    : []);
+  const filteredProducts = fashion ? matchingSearch : isSareeListing
     ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
       ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
@@ -2340,9 +2737,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         || (availability === "out" && product.inStock === false);
       return matchesPrice && matchesAvailability;
     });
-  const visible = [...filteredProducts].sort((a, b) => {
+  let visible = [...filteredProducts].sort((a, b) => {
     if (sortOrder === "price-low") return a.price - b.price;
     if (sortOrder === "price-high") return b.price - a.price;
+    if (sortOrder === "recommended" && searchIntent.productQuery) {
+      return searchProductScores.get(String(b.id ?? b.name)) - searchProductScores.get(String(a.id ?? a.name)) || a.price - b.price;
+    }
     if (sortOrder === "discount") {
       const discount = (product) => Number(product.originalPrice) > Number(product.price)
         ? (Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)
@@ -2360,6 +2760,20 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     if (sortOrder === "rating") return (b.rating || 0) - (a.rating || 0);
     return 0;
   });
+  // Show a range of designs before repeating the same photo for other sellers.
+  if (fashion && sortOrder === "recommended") {
+    const seen = new Set();
+    const distinct = [], repeats = [], pending = [];
+    for (const product of visible) {
+      if (!product.image) pending.push(product);
+      else if (seen.has(product.image)) repeats.push(product);
+      else {
+        seen.add(product.image);
+        distinct.push(product);
+      }
+    }
+    visible = distinct.concat(repeats, pending);
+  }
   const visibleProducts = visible.slice(0, visibleCount);
   const filterChips = isMenFashionListing || isSareeListing
     ? activeFilterSections
@@ -2379,21 +2793,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     filterChips.push({
       key: "price",
       value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
-      label: preset?.label || `â‚¹${formalFilters.minPrice || "0"} â€“ â‚¹${formalFilters.maxPrice || "Any"}`,
+      label: preset?.label || `₹${formalFilters.minPrice || "0"} – ₹${formalFilters.maxPrice || "Any"}`,
     });
   }
-  const categoryTitle = isFormalShirtListing
-    ? "Men's Formal Shirts"
-    : isMenShirtsListing
-      ? "Men's Shirts"
-    : isTopwearListing && categoryPath === "topwear"
-      ? "Men's Topwear"
-    : isTopwearListing
-      ? categoryPathLabel || "Men's Topwear"
-    : categoryId === "fashion-men" && categoryPath !== "men"
-      ? categoryPathLabel || "Men's Fashion"
-      : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
-  const shopHeading = requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
+  const shopHeading = isBudgetListing
+    ? `${category === "All" ? "Products" : category} Under ${formatCurrency(budgetLimit)}`
+    : requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
   const categoryBrowseBreadcrumb = browseGroup
     ? [
       { label: browseGroup.name, to: buildCategoryBrowseUrl(browseGroup.id) },
@@ -2466,22 +2871,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   return (
-    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
+    <main className={`inner-page shop-page${fashion ? " fashion-shop" : isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
       {catalogueDemoFallback && catalogueStatus === "success" && <p className="auth-feedback" role="status">The live catalogue is empty. Showing local demo products.</p>}
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
           {categoryBrowseBreadcrumb.map((item, index) => (
             <span className="shop-breadcrumb-item" key={`${item.label}-${index}`}>
-              <span aria-hidden="true">â€º</span>
+              <span aria-hidden="true">›</span>
               {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
             </span>
           ))}
         </nav>
       )}
-      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
+      {!fashion && !isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {categoryId === "fashion-men" || isSareeListing ? (
+        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
@@ -2498,7 +2903,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           />
         ) : (
           <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
-            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "âˆ’" : "+"}</span></button>
+            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
             <div className="filters-list">
               <h2>Categories</h2>
               <div className="category-list" aria-label="Product categories">
@@ -2517,6 +2922,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           </aside>
         )}
         <section className="shop-results">
+          {fashion ? <FashionSummary model={fashion} change={setSearchParams} clear={clearFashion}
+            heading={searchQuery ? (fashion.selected.category?.join(" · ") || "Fashion") : shopHeading}
+            sort={sortOrder} setSort={value => updateSearchParams(params => params.set("sort", value), false)} /> : <>
           {isMenFashionListing && (
             <nav className="shop-breadcrumb" aria-label="Breadcrumb">
               <Link to="/shop">Shop</Link>
@@ -2537,7 +2945,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                 if (nextSubcategory !== "all") query.set("subcategory", nextSubcategory);
                 navigate(`/shop?${query.toString()}`, { replace: true });
               }}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>}
+              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
               {!isTopwearListing && !isSareeListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
               <label className="sort-bar">Sort By
                 <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
@@ -2556,7 +2964,10 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
               <label className="sort-bar mobile-sort">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}><option value="recommended">{isMenFashionListing ? "Relevance" : "Recommended"}</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>{isMenFashionListing && <><option value="newest" disabled={!hasListingDates}>Newest First</option><option value="rating">Customer Rating</option><option value="discount">Best Discount</option></>}</select></label>
             </div>
           </div>
-          <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          <p className="shop-result-count">
+            {visible.length} {visible.length === 1 ? "product" : "products"}
+            {(searchPriceSummary || searchIntent.sortByPrice) && <span> · {searchPriceSummary || "Lowest price first"}</span>}
+          </p>
           {(isMenFashionListing || isSareeListing) && filterChips.length > 0 && (
             <div className="applied-filter-bar">
               <div className="applied-filter-chips" aria-label="Applied filters">
@@ -2570,25 +2981,26 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                       : toggleFilter(chip.key, chip.value, false)}
                     aria-label={`Remove ${chip.label} filter`}
                   >
-                    {chip.label}<span aria-hidden="true">Ã—</span>
+                    {chip.label}<span aria-hidden="true">×</span>
                   </button>
                 ))}
               </div>
               <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
-          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : visible.length > 0 ? <>
+          </>}
+          {catalogueStatus === "loading" ? <div className="ff-loading" role="status" aria-label="Loading products" /> : visible.length > 0 ? <>
             {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
-            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard fashion={Boolean(fashion)} key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </> : fashion ? <div className="empty-state compact"><h2>No matching fashion products</h2><p>Remove a filter or try a wider price range.</p><button type="button" className="button primary" onClick={clearFashion}>Clear filters</button></div> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
       <UiDrawer open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)} title="Filters" className="shop-filter-drawer">
         <div className="shop-filter-drawer-content">
           {availableProductTypeFilters.length > 0 && <label>Product type<select aria-label="Filter products by type" value={draftProductType} onChange={(event) => setDraftProductType(event.target.value)}><option value="all">All types</option>{draftProductType === "selected" && <option value="selected" disabled>Selected collection</option>}{availableProductTypeFilters.map((type) => <option value={type} key={type}>{type}</option>)}</select></label>}
           {category === HEALTHCARE_CATEGORY_NAME && <label>Health & Wellness type<select aria-label="Filter products by health and wellness type" value={draftHealthcareSubcategory} onChange={(event) => setDraftHealthcareSubcategory(event.target.value)}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>
+          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
           <label>Availability<select aria-label="Filter products by availability" value={draftAvailability} onChange={(event) => setDraftAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
         </div>
         <div className="shop-filter-drawer-actions"><Button variant="secondary" onClick={clearFilterDrawer}>Clear All</Button><Button onClick={applyFilterDrawer}>Apply Filters</Button></div>
@@ -2827,7 +3239,7 @@ function FashionProductDetails({ product }) {
   });
 
   const visibleSpecs = expanded ? categorySpecs : categorySpecs.slice(0, 6);
-  const sizes = product.options?.values?.join(", ") || "";
+  const sizes = productSizes(product)?.values.join(", ") || "";
   const careText = typeof existing.washCare === "string" ? existing.washCare : "";
   const packageText = typeof existing.packageContents === "string" ? existing.packageContents : "";
   const additionalText = typeof existing.additionalInformation === "string" ? existing.additionalInformation : "";
@@ -2871,7 +3283,7 @@ function FashionSizeChartModal({ product, open, onClose }) {
     <Modal open={open} onClose={onClose} title="Size Chart">
       <div className="fashion-size-chart">
         <h3>{product.name}</h3>
-        <p className="fashion-size-demo-note">Sample catalogue measurements â€” not verified seller measurements.</p>
+        {chart && <p className="fashion-size-demo-note">Sample catalogue measurements are not verified seller measurements.</p>}
         {chart ? (
           <>
             <div className="fashion-unit-toggle" aria-label="Measurement units"><button type="button" className={unit === "in" ? "active" : ""} onClick={() => setUnit("in")}>Inches</button><button type="button" className={unit === "cm" ? "active" : ""} onClick={() => setUnit("cm")}>Centimetres</button></div>
@@ -2882,8 +3294,8 @@ function FashionSizeChartModal({ product, open, onClose }) {
             )}
             {chart.note && <p>{chart.note}</p>}
           </>
-        ) : <p>Size chart information is not available for this catalogue item.</p>}
-        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg.</p></div>
+        ) : <p>Available sizes: {productSizes(product)?.values.join(", ")}. The seller has not provided measurements.</p>}
+        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>{product.categoryId === "footwear" ? "Measure both feet from heel to longest toe. Compare the longer measurement with the seller's shoe sizes." : "Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg."}</p></div>
       </div>
     </Modal>
   );
@@ -2934,7 +3346,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
     );
   }
 
-  return <ProductDetailsContent product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
+  return <ProductDetailsContent key={product.id} product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
 }
 
 function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
@@ -2944,10 +3356,20 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
   const [quantity, setQuantity] = useState(1);
   const [imageFailed, setImageFailed] = useState(false);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
-  const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
+  const navigate = useNavigate();
+  const sizes = productSizes(product);
+  const [selectedSize, setSelectedSize] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const [warning, setWarning] = useState(false);
+  const sizeRef = useRef(null);
+  const variant = sizes ? { ...product, selectedOption: selectedSize } : product;
+  const cartItem = cartState?.cart.find(entry => entry.id === product.id
+    && (!sizes || (selectedSize && entry.selectedOption === selectedSize)));
+  const limit = sizes?.stock[selectedSize] ?? product.stock;
+  const chart = <button type="button" className="fashion-size-chart-button" onClick={() => setSizeChartOpen(true)}>Size Chart</button>;
   const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
   const galleryRef = useRef(null);
-  const isOutOfStock = product.inStock === false || product.stock <= 0;
+  const isOutOfStock = product.inStock === false || product.availability === "out_of_stock" || product.stock <= 0 || sizes?.values.every(value => sizes.stock[value] === 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
   const specifications = Object.entries(product.specifications || {});
   const localRecommendations = useMemo(() => getSimilarProducts(allProducts, product), [product]);
@@ -2997,12 +3419,26 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
     }
   }, [product.id, cartState?.user?.id]);
 
+  function validateSize() {
+    if (validSize(sizes, selectedSize)) return true;
+    setInvalid(true);
+    setWarning(true);
+    sizeRef.current?.scrollIntoView({ block: "center" });
+    return false;
+  }
+
   function handleProductCartChange(item, delta) {
+    if (!validateSize()) return;
     if (cartItem) {
-      (cartState?.changeQuantity || onAdd)(item, delta);
+      (cartState?.changeQuantity || onAdd)(cartItem, delta);
       return;
     }
     if (delta > 0) onAdd(item, quantity, galleryRef.current?.querySelector("img"));
+  }
+
+  function buyNow() {
+    if (!validateSize()) return;
+    if (onAdd(variant, quantity, null, { buyNow: true })) navigate("/checkout");
   }
 
   return (
@@ -3020,31 +3456,42 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
         <h1>{product.name}</h1>
-        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>âœ“</i>}</p>
-        <strong className="detail-price">â‚¹{product.price.toLocaleString("en-IN")}</strong>
-        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: â‚¹{(product.price * quantity).toLocaleString("en-IN")}</span>
+        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>&#10003;</i>}</p>
+        <strong className="detail-price">{formatCurrency(product.price)}</strong>
+        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: {formatCurrency(product.price * quantity)}</span>
         {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on DailyMrt.</p>}
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
         {specifications.length > 0 && !["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
-        {["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) ? (
-          <div className="product-variants-row">
-            {product.options ? <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p> : <p className="product-variants"><strong>Size:</strong> Standard dimensions</p>}
-            <button type="button" className="fashion-size-chart-button" onClick={() => setSizeChartOpen(true)}>Size Chart</button>
-          </div>
-        ) : product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
+        {sizes ? <div ref={sizeRef}>
+          <SizeButtons sizes={sizes} selected={selectedSize} invalid={invalid} chart={chart}
+            choose={value => {
+              setSelectedSize(value);
+              setQuantity(q => Math.min(q, sizes.stock[value] ?? q));
+              setInvalid(false);
+              setWarning(false);
+            }} />
+        </div> : product.fashionSizeChart ? <div className="product-variants-row">
+          <p className="product-variants"><strong>Size:</strong> Standard dimensions</p>{chart}
+        </div> : product.options && !/size|waist/i.test(product.options.label) &&
+          <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
+        <Modal open={warning} title="Select a size" onClose={() => setWarning(false)}>
+          <p className="size-warning" role="alert">{sizeMessage}</p>
+          <button className="button primary wide" onClick={() => setWarning(false)}>Choose size</button>
+        </Modal>
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
-          <p>{deliveryLocation ? `${deliveryLocation.city} Â· ${deliveryLocation.pinCode} Â· Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
+          <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
           <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
-        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>âˆ’</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button disabled={quantity >= limit} onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
         {isPurchaseRestricted
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
           ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Out of stock</button>
-          : <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
+          : <CartQuantityControl product={variant} maxQuantity={limit} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
+        {!isPurchaseRestricted && !isOutOfStock && <button type="button" className="button size-buy-now" onClick={buyNow}>Buy Now</button>}
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
       <ProductRecommendations
@@ -3064,7 +3511,9 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
 }
 
 function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation }) {
-  const stock = Number.isFinite(item.stock) ? item.stock : 10;
+  const stock = itemStock(item);
+  const sizes = productSizes(item);
+  const options = sizes || (!/size|waist/i.test(item.options?.label) ? item.options : null);
   const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
   const sellerSlug = item.sellerSlug || (item.seller || "dailymrt").toLowerCase().replaceAll(" ", "-");
@@ -3080,9 +3529,10 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <h2><Link to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`}>{item.name}</Link></h2>
       <span className={`stock-status ${stock <= 0 ? "is-out" : stock <= 2 ? "is-low" : ""}`}>{stockLabel}</span>
       <div className="cart-item-selectors">
-        {item.options?.values?.length > 0 && <label className="cart-option-select">{item.options.label}
-          <select aria-label={`${item.options.label} for ${item.name}`} value={item.selectedOption || item.options.defaultValue} onChange={(event) => onOptionChange(item, event.target.value)}>
-            {item.options.values.map((option) => <option key={option} value={option}>{option}</option>)}
+        {options?.values?.length > 0 && <label className="cart-option-select">{options.label}
+          <select aria-label={options.label + " for " + item.name} value={item.selectedOption || (sizes ? "" : options.defaultValue)} onChange={(event) => onOptionChange(item, event.target.value)}>
+            {sizes && !item.selectedOption && <option disabled value="">Select size</option>}
+            {options.values.map(option => <option key={option} value={option} disabled={sizes?.stock[option] === 0}>{option}</option>)}
           </select>
         </label>}
         <label className="cart-quantity-select">Qty
@@ -3091,7 +3541,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
           </select>
         </label>
       </div>
-      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} Â· Returns: {item.returnPolicy || "7-day returns"}</p>
+      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
         <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
@@ -3101,7 +3551,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
       {discount > 0 && <small>{discount}% off</small>}
     </div>
-    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>Ã—</button>
+    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
   </article>;
 }
 
@@ -3126,9 +3576,9 @@ function OrderBreakdown({ summary, priceLabel }) {
   };
   const rows = [
     { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
-    { label: "Discount", value: `âˆ’${formatCurrency(safeSummary.discount)}` },
-    { label: "Coupon discount", value: `âˆ’${formatCurrency(safeSummary.couponDiscount)}` },
-    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `âˆ’${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
+    { label: "Discount", value: `−${formatCurrency(safeSummary.discount)}` },
+    { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
+    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
     { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
     { label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) },
     { label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) },
@@ -3182,7 +3632,7 @@ function CouponEntry({ cart, couponCode, setCouponCode, user, deliveryLocation }
 function DeliveryPincode({ variant = "summary" }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   return <div className={`delivery-location${variant === "cart" ? " cart-delivery-check" : ""}`}>
-    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} Â· ${deliveryLocation.city}` : "Choose your location"}</strong></div>
+    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} · ${deliveryLocation.city}` : "Choose your location"}</strong></div>
     <button type="button" className={variant === "cart" ? "cart-pincode-button" : "cart-text-action"} onClick={requestDeliveryPicker}>{deliveryLocation ? "Change" : variant === "cart" ? "Enter Pincode" : "Choose location"}</button>
   </div>;
 }
@@ -3191,6 +3641,13 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const summary = calculateCartSummary(cart, couponCode, deliveryLocation, user?.id);
   return <aside className="order-summary checkout-order-summary">
+    {showDeliveryLocation && cart.some(item => item.selectedOption) && <section className="checkout-variants">
+      <h2>Order items</h2>
+      {cart.map(item => <p key={JSON.stringify([item.id, item.selectedOption])}>
+        <strong>{item.name}</strong>
+        <span>{item.selectedOption && <>{item.options?.label || "Size"}: {item.selectedOption} &middot; </>}Qty {item.quantity}</span>
+      </p>)}
+    </section>}
     <section className="checkout-offers">
       <h2>Offers & coupons</h2>
       <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} />
@@ -3209,7 +3666,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   const selectAllRef = useRef(null);
   const [removedItem, setRemovedItem] = useState(null);
   const selectedItems = cart.filter((item) => item.selected !== false);
-  const outOfStock = selectedItems.some((item) => item.stock <= 0);
+  const outOfStock = selectedItems.some((item) => itemStock(item) <= 0);
   const recommendations = products
     .filter((product) => !cart.some((item) => item.id === product.id) && !savedItems.some((item) => item.id === product.id))
     .map(getCatalogProduct);
@@ -3235,14 +3692,13 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     const key = `${item.id}:${item.selectedOption || ""}`;
     setCart((items) => items.map((entry) => {
       if (`${entry.id}:${entry.selectedOption || ""}` !== key) return entry;
-      const stock = Number.isFinite(entry.stock) ? entry.stock : 10;
+      const stock = itemStock(entry);
       return { ...entry, quantity: stock > 0 ? Math.max(1, Math.min(stock, quantity)) : entry.quantity };
     }));
   }
 
   function changeOption(item, selectedOption) {
-    const key = `${item.id}:${item.selectedOption || ""}`;
-    setCart((items) => items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key ? { ...entry, selectedOption } : entry));
+    setCart(items => changeVariant(items, item, selectedOption));
   }
 
   function removeItems(itemsToRemove) {
@@ -3286,6 +3742,10 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   }
 
   function moveToCart(item) {
+    if (!validSize(productSizes(item), item.selectedOption)) {
+      onAdd(item, item.quantity, null, { onAdded: () => setSavedItems(items => items.filter(entry => entry !== item)) });
+      return;
+    }
     const cartItem = { ...item, selected: true };
     setSavedItems((items) => items.filter((entry) => entry !== item));
     setCart((items) => {
@@ -3293,7 +3753,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
       const existing = items.find((entry) => `${entry.id}:${entry.selectedOption || ""}` === key);
       if (!existing) return [...items, cartItem];
       return items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key
-        ? { ...entry, selected: true, quantity: entry.stock > 0 ? Math.min(entry.stock, entry.quantity + item.quantity) : entry.quantity }
+        ? { ...entry, selected: true, quantity: itemStock(entry) > 0 ? Math.min(itemStock(entry), entry.quantity + item.quantity) : entry.quantity }
         : entry);
     });
   }
@@ -3336,7 +3796,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
       <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
       <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
         <Link to={`/product/${item.id}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
-        <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
+        <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3>{item.selectedOption && <p>{item.options?.label}: {item.selectedOption}</p>}<strong>{formatCurrency(item.price)}</strong></div>
         <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
       </article>)}</div>
     </section>}
@@ -3398,11 +3858,11 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
           <Link className="cart-item-seller" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}><Icon name="store" size={14} />{product.seller}</Link>
           <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">â˜…</b> {rating.toFixed(1)}</span>
         </div>
-        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} â€“ ${product.pinCode}` : "Seller location unavailable"}</span>
+        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} – ${product.pinCode}` : "Seller location unavailable"}</span>
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
-            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`Weâ€™ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
             : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
           <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
         </div>
@@ -3422,7 +3882,6 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
   });
   const availableCategories = [...new Set([...allProducts, ...savedProducts.map(({ product }) => product)].map((product) => product.category).filter(Boolean))].sort();
   const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
-  const movableIds = new Set(inStockItems.map(({ product }) => product.id));
   const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
   const visibleProducts = savedProducts
     .filter(({ product }) => selectedCategory === "All categories" || product.category === selectedCategory)
@@ -3432,21 +3891,16 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
       return new Date(right.entry.savedAt).getTime() - new Date(left.entry.savedAt).getTime() || right.savedIndex - left.savedIndex;
     });
 
-  function moveToCart(savedProduct) {
-    onAdd(savedProduct.product, 1);
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
-    setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
-    setRemovedItem(null);
+  function moveToCart({ product }) {
+    onAdd(product, 1, null, { onAdded: () => {
+      onToggleWishlist(product.id, product);
+      setWishlistEntries(items => items.filter(entry => entry.id !== product.id));
+      setRemovedItem(null);
+    } });
   }
 
   function moveAllToCart() {
-    if (!inStockItems.length) return;
-    inStockItems.forEach(({ product }) => {
-      onAdd(product, 1);
-      onToggleWishlist(product.id, product);
-    });
-    setWishlistEntries((items) => items.filter((entry) => !movableIds.has(entry.id)));
-    setRemovedItem(null);
+    inStockItems.forEach(moveToCart);
   }
 
   function removeItem(savedProduct) {
@@ -3511,7 +3965,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
           </div>
           <span className="eyebrow">A little space for lovely things</span>
           <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
-          <p>Save the local finds you love and theyâ€™ll be here when youâ€™re ready.</p>
+          <p>Save the local finds you love and they’ll be here when you’re ready.</p>
           <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
         </section>
       )}
@@ -3529,7 +3983,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
 
 function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescriptionRequests = [] }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
-  const outOfStock = cart.some((item) => item.stock <= 0);
+  const outOfStock = cart.some((item) => itemStock(item) <= 0);
   const invalidPrescription = cart.some((item) => {
     if (item.categoryId !== HEALTHCARE_CATEGORY_ID || item.prescriptionRequired !== true) return false;
     return !isPrescriptionCartLineValid(item, prescriptionRequests, user);
@@ -3606,12 +4060,12 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, prescri
 function OrderConfirmation({ orders }) {
   const { orderId } = useParams();
   const order = orders.find((item) => item.id === orderId);
-  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldnâ€™t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>âœ“</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
+    <div className="empty-state success"><span>✓</span><div className="eyebrow">Order placed</div><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment is not collected by this demo.</p></div>
     <section className="order-confirmation-details">
-      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
-      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ")}</p></div>
+      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
     <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
@@ -3643,7 +4097,7 @@ function OrderHistory({ user, orders, onSignOut }) {
   return <Workspace title="Order history" subtitle="Your DailyMrt purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
       <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">{order.status || "Confirmed"}</span></header>
-      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
+      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
       <OrderBreakdown summary={order.summary} />
       <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
     </article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No orders yet. Your completed purchases will appear here.</p><Link className="button primary" to="/shop">Start shopping</Link></div></section>}
@@ -3689,7 +4143,7 @@ function Coupons({ user, onSignOut }) {
             </p>
             <div className="coupon-card-actions">
               <button type="button" className="button secondary" onClick={() => copyCode(code)}>
-                {copiedCode === code ? "Copied âœ“" : "Copy code"}
+                {copiedCode === code ? "Copied ✓" : "Copy code"}
               </button>
               <Link className="button primary" to="/cart">Use in cart</Link>
             </div>
@@ -4396,7 +4850,7 @@ function AccountOrdersSection({ orders, user, onAdd }) {
                 {(order.items || []).map((item) => (
                   <div className="account-order-item" key={`${item.id}-${item.selectedOption || ""}`}>
                     <ProductThumbnail product={item} placeholderClassName="product-photo product-photo-placeholder" />
-                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} Â· {item.seller || "Seller unavailable"}</small></div>
+                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} · {item.seller || "Seller unavailable"}</small></div>
                     <b>{formatCurrency(item.price * item.quantity)}</b>
                   </div>
                 ))}
@@ -7716,7 +8170,6 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
   }));
   const formRef = useRef(null);
   const galleryInput = useRef(null);
-  const cameraInput = useRef(null);
   const category = categories.find((item) => item.id === form.categoryId);
   const isFashion = SELLER_FASHION_CATEGORIES.includes(form.categoryId);
   const discount = form.mrp !== "" && form.sellingPrice !== "" && Number(form.mrp) > 0 && Number(form.sellingPrice) < Number(form.mrp)
@@ -7732,13 +8185,14 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
     setForm((current) => ({ ...current, fashionAttributes: { ...current.fashionAttributes, [key]: value } }));
   }
 
-  async function addPhotos(event) {
-    const files = Array.from(event.currentTarget.files || []);
-    event.currentTarget.value = "";
+  async function addPhotos(files) {
     if (!files.length) return;
     setPhotoError("");
     try {
-      const nextPhotos = await Promise.all(files.map(readSellerImage));
+      const nextPhotos = [];
+      for (const file of files) {
+        nextPhotos.push(await readSellerImage(await compressProductPhoto(file)));
+      }
       setForm((current) => ({
         ...current,
         photos: [...current.photos, ...nextPhotos],
@@ -7859,9 +8313,11 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
               <strong>Choose photos of your product</strong>
               <span>You can add more than one photo. Choose one as the main photo.</span>
               <div className="seller-product-upload-actions">
-                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/*" multiple onChange={addPhotos} aria-label="Choose photos from gallery" />
-                <input ref={cameraInput} className="seller-product-file-input" type="file" accept="image/*" capture="environment" onChange={addPhotos} aria-label="Take a product photo" />
-                <Button type="button" variant="secondary" onClick={() => cameraInput.current?.click()}><Camera size={17} />Take a photo</Button>
+                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/*" multiple onChange={(event) => {
+                  addPhotos(Array.from(event.currentTarget.files || []));
+                  event.currentTarget.value = "";
+                }} aria-label="Choose photos from gallery" />
+                <ProductCamera onPhoto={(file) => addPhotos([file])} onGallery={() => galleryInput.current?.click()} />
                 <Button type="button" onClick={() => galleryInput.current?.click()}><ImagePlus size={17} />Choose from gallery</Button>
               </div>
               {photoError && <p className="seller-product-form-error" role="alert">{photoError}</p>}
@@ -8048,6 +8504,7 @@ function MobileBottomNavigation({ cartCount, wishlistCount }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sizeRequests, setSizeRequests] = useState([]);
   const [cart, setCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
   const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
   const [orders, setOrders, ordersStorageError] = usePersistentArray(ORDER_HISTORY_STORAGE_KEY, "order history");
@@ -8263,25 +8720,38 @@ export default function App() {
     }
   }
 
-  function addToCart(product, quantity = 1, sourceElement) {
-    let requestedQuantity = Math.max(1, quantity);
-    if (product.isPurchaseRestricted) {
-      showActionToast("This product is unavailable in the demo.");
-      return;
-    }
-    const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.originalPrice || product.price, stock: product.stock ?? 10, deliveryDays: 3, returnPolicy: "7-day returns" };
-    const selectedOption = details.options?.defaultValue || "";
-    const newItem = { ...product, ...details, selectedOption, quantity: Math.max(1, quantity), selected: true };
-    setCart((items) => {
-      const existing = items.find((item) => item.id === product.id && (item.selectedOption || "") === selectedOption);
-      const limit = details.stock;
-      const nextQuantity = Math.max(1, Math.min(limit || details.stock || 1, (existing?.quantity || 0) + requestedQuantity));
-      return existing
-        ? items.map((item) => item === existing ? { ...item, quantity: nextQuantity, selected: true } : item)
-        : [...items, { ...newItem, quantity: details.stock > 0 ? Math.min(details.stock, requestedQuantity) : requestedQuantity }];
-    });
-    showActionToast(`${product.name} added to cart.`);
+  const pendingSize = sizeRequests[0];
+  useEffect(() => setSizeRequests([]), [location.key]);
 
+  function addToCart(product, quantity = 1, sourceElement, { buyNow = false, onAdded } = {}) {
+    const details = CART_PRODUCT_DETAILS[product.id];
+    const sizes = productSizes(product);
+    if (product.isPurchaseRestricted || product.inStock === false || product.availability === "out_of_stock" || (product.stock ?? details?.stock) <= 0) {
+      showActionToast("This product is unavailable.");
+      return false;
+    }
+    if (!validSize(sizes, product.selectedOption)) {
+      setSizeRequests(queue => [...queue, { product, quantity, onAdded }]);
+      return false;
+    }
+    const selectedOption = product.selectedOption || details?.options?.defaultValue || "";
+    const newItem = {
+      originalPrice: product.price, deliveryDays: 3, returnPolicy: "7-day returns",
+      ...product, ...details,
+      stock: product.stock ?? details?.stock ?? 10,
+      options: sizes || details?.options || product.options,
+      selectedOption, selected: true,
+    };
+    setCart(items => {
+      const matches = row => row.id === product.id && (row.selectedOption || "") === selectedOption;
+      const existing = items.find(matches);
+      const next = { ...newItem, quantity: Math.min(itemStock(newItem), Math.max(1, quantity) + (existing?.quantity || 0)) };
+      const rows = buyNow ? items.map(row => ({ ...row, selected: false })) : items;
+      return existing ? rows.map(row => matches(row) ? next : row) : [...rows, next];
+    });
+    onAdded?.();
+    if (!buyNow) showActionToast(product.name + " added to cart.");
+    return true;
   }
 
   function submitMockPrescription(product, requestedQuantity = 1) {
@@ -8303,7 +8773,7 @@ export default function App() {
   function changeCartQuantity(product, delta) {
     if (delta > 0) { addToCart(product, 1); return; }
     const details = CART_PRODUCT_DETAILS[product.id] || {};
-    const option = details.options?.defaultValue || "";
+    const option = product.selectedOption || details.options?.defaultValue || "";
     setCart((items) => items.flatMap((item) => {
       if (item.id !== product.id || (item.selectedOption || "") !== option) return [item];
       return item.quantity <= 1 ? [] : [{ ...item, quantity: item.quantity - 1 }];
@@ -8379,6 +8849,8 @@ export default function App() {
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
+  const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
@@ -8395,11 +8867,17 @@ export default function App() {
       {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
       {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
-        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly /></>
-        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} />}
+        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
+        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
       {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && !isSellerRoute && <IntroSplash />}
-      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">Ã¢Å“â€œ</span>{actionToast}</div>}
+      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">?</span>{actionToast}</div>}
+      {pendingSize && <SizeDialog key={pendingSize.product.id} product={pendingSize.product}
+        onClose={() => setSizeRequests([])}
+        onConfirm={selectedOption => {
+          setSizeRequests(queue => queue.slice(1));
+          addToCart({ ...pendingSize.product, selectedOption }, pendingSize.quantity, null, { onAdded: pendingSize.onAdded });
+        }} />}
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
@@ -8411,6 +8889,8 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />}
             />
           ))}
+          <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
+            loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} catalogueDemoFallback={useDemoCatalogue} />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
@@ -8467,6 +8947,8 @@ export default function App() {
       </div>
       </CartQuantityContext.Provider>
       {isMarketplacePortal && <Footer />}
+      {showMobileBottomNav && <div className="mobile-bottom-nav-spacer" aria-hidden="true" />}
+      {showMobileBottomNav && <MobileNavigation cartCount={cartCount} user={authState.user} />}
     </>
     </MarketplaceDemoContext.Provider>
   );
