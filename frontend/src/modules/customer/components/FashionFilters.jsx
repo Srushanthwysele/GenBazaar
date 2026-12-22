@@ -1,4 +1,4 @@
-import MobileFashionDiscovery from "./MobileFashionDiscovery";
+import MobileFashionDiscovery, { useMobileFashion } from "./MobileFashionDiscovery";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { formatCurrency as money } from "../../../services/cartPricing";
@@ -71,7 +71,8 @@ function Section({ focused, group, model, change }) {
   </details>;
 }
 
-export function FashionControls({ demo, sort, model, change, clear }) {
+export function FashionControls({ demo, sort, model, products, sorted, change, clear }) {
+  const compact = useMobileFashion();
   const drawer = useRef(null);
   const [mobile, setMobile] = useState(false);
   useEffect(() => {
@@ -101,7 +102,7 @@ export function FashionControls({ demo, sort, model, change, clear }) {
   </>;
   return <>
     <aside aria-label="Fashion filters" className="ff-panel ff-side">{!mobile && content}</aside>
-    <MobileFashionDiscovery demo={demo} model={model} change={change} open={open} sort={sort} />
+    {compact && <MobileFashionDiscovery demo={demo} model={model} products={products} sorted={sorted} change={change} open={open} sort={sort} />}
     <dialog className="ff-panel ff-drawer" aria-label="Fashion filters" ref={drawer} onClose={() => setMobile(false)}>{mobile && content}</dialog>
   </>;
 }

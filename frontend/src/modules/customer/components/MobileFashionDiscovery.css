@@ -24,10 +24,37 @@ body:has(.ff-drawer[open]) {overflow:hidden}
   .ff-strip, .fashion-shop .ff-chips {display:flex; gap:7px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 0; margin:0}
   .ff-strip button, .fashion-shop .ff-chips button {flex:none; display:flex; gap:4px; align-items:center; background:white; border:1px solid #dce1d7; border-radius:9px; padding:7px 10px; color:inherit; line-height:1.3; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer}
   .ff-strip button[aria-pressed=true], .fashion-shop .ff-chips button {background:#eef2e8; color:#495d38; border-color:#9eae90}
-  .ff-strip.ff-photos {padding:0; align-items:flex-start}
-  .ff-photos button {flex-direction:column; width:calc((100% - 28px)/5); max-width:88px; border:none; padding:0; font-size:11px; line-height:14px}
+  .navbar:has(.ff-back) .nav-search input:not(:focus) {text-overflow:ellipsis}
+  .ff-quick button {min-height:32px; padding:6px 10px}
+  .ff-strip.ff-photos {padding:0 0 5px; align-items:stretch}
+  .ff-photos:not(:has(+ .ff-related)) {padding-bottom:9px}
+  .ff-photos + .ff-related {padding-top:3px}
+  .ff-photos button, .ff-collection a {scroll-snap-align:start}
+  .ff-photos, .ff-collection {scroll-snap-type:x proximity}
+  .ff-photos button:active {background:#e5eadf}
+  .ff-collection {gap:8px; padding:4px 0 10px}
+  .ff-collection a {
+    flex:0 0 clamp(96px, 29vw, 144px);
+    display:grid;
+    grid-template-rows:auto 1fr auto;
+    gap:4px;
+    padding:5px;
+    border:1px solid #e3e6de;
+    border-radius:10px;
+    font-size:11px;
+    line-height:1.25;
+    color:#263322;
+    text-decoration:none;
+  }
+  .ff-collection img {width:100%; height:clamp(80px,23vw,114px); object-fit:contain; background:#f5f3eb; border-radius:7px}
+  .ff-collection span {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden}
+  .ff-collection strong {font-size:12px; color:#495d38}
+  .ff-collection a:active {border-color:#495d38}
+  .ff-photos button {justify-content:flex-start; flex-direction:column; width:calc((100% - 28px)/5); max-width:88px; background:#f7f7f3; border:none; padding:0 0 5px; font-size:11px; line-height:14px}
   .ff-photos img {width:100%; aspect-ratio:1; object-fit:contain; background:#f5f3eb; border-radius:10px}
-  .ff-photos span {display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; max-width:100%}
+  .ff-photos span {display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; max-width:100%}
+  .ff-photos button:is([data-kind=seller],[data-kind=brand]) {min-width:69px}
+  .ff-photos button:is([data-kind=seller],[data-kind=brand]) span {font-size:10px; line-height:13px; -webkit-line-clamp:2}
   .ff-related button {background:#f5f3eb; border:0; border-radius:18px}
   .fashion-shop .ff-chips {padding:0 0 8px}
   .fashion-shop .ff-chips button {font-size:11px; padding:4px 7px}

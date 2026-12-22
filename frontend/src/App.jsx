@@ -1,3 +1,7 @@
+import VisualResults from "./modules/customer/components/VisualResults";
+import ImageSearch from "./modules/customer/components/ImageSearch";
+import { mobileQuery } from "./modules/customer/mobileDiscovery";
+import { useMobileFashion } from "./modules/customer/components/MobileFashionDiscovery";
 import { productSizes, validSize, itemStock, changeVariant } from "./modules/customer/productSizes";
 import { SizeButtons, SizeDialog, sizeMessage } from "./modules/customer/components/ProductSizes";
 import { Component, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1064,21 +1068,24 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [activeNavigation, setActiveNavigation] = useState("");
   const [overflowNavigationLabels, setOverflowNavigationLabels] = useState([]);
   const navWidthsRef = useRef({});
-  const navAvailableWidthRef = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
+  const compactSearch = useMobileFashion();
+  const displayedSearch = useRef("");
   useEffect(() => {
     if (location.pathname === "/shop") {
       const params = new URLSearchParams(location.search);
       const path = params.get("categoryPath");
       const group = params.get("browseGroup");
       const subcategory = getCategorySubcategory(group, params.get("browseSubcategory"));
-      setQuery(params.get("q") || (params.getAll("productType").length === 1 && params.get("productType"))
-        || (path && getMenCategoryPathLabel(path)) || subcategory?.name || getCategoryGroup(group)?.name || params.get("category") || "");
+      const base = params.get("q") || (params.getAll("productType").length === 1 && params.get("productType"))
+        || (path && getMenCategoryPathLabel(path)) || subcategory?.name || getCategoryGroup(group)?.name || params.get("category") || "";
+      displayedSearch.current = compactSearch ? mobileQuery(params, base) : base;
+      setQuery(displayedSearch.current);
       setSearchOpen(false);
       setDeliveryOpen(false);
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, compactSearch]);
   const healthcareMegaMenuGroups = [
     ...HEALTHCARE_MEGA_MENU_SECTIONS.map((section) => ({
       id: `healthcare-${section.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
@@ -1111,8 +1118,9 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       subcategories.forEach((subcategory) => includedSubcategoryKeys.add(`${groupId}:${subcategory.id}`));
       groups.push({ ...source, id: desktopMore ? source.id : `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
     };
-    const overflowGroups = desktopMore ? [] : overflowNavigationLabels.flatMap((label) => {
+    const overflowGroups = overflowNavigationLabels.flatMap((label) => {
       if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
+      if (desktopMore) return [];
       const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
       return item ? getCategoryGroupsForNavigation(item) : [];
     });
@@ -1230,12 +1238,14 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     const nav = navCategoryRef.current;
     if (!nav || typeof ResizeObserver === "undefined") return undefined;
+    const search = searchFormRef.current;
+    if (!search) return;
     const measure = () => {
-      const moreButton = nav.querySelector('[data-nav-label="MORE"]');
-      if (!moreButton) return;
-      const availableWidth = Math.round(nav.clientWidth);
-      if (!availableWidth || availableWidth === navAvailableWidthRef.current) return;
-      navAvailableWidthRef.current = availableWidth;
+      if (!nav.clientWidth || !search.clientWidth) return;
+      // Search grows into spare space. Include it when deciding which links fit
+      // so a wider viewport can restore categories previously moved into MORE.
+      const spare = search.getBoundingClientRect().width - parseFloat(getComputedStyle(search).minWidth);
+      const availableWidth = nav.getBoundingClientRect().width + spare;
       for (const button of nav.querySelectorAll(".nav-category-link")) {
         const label = button.dataset.navLabel;
         if (label) navWidthsRef.current[label] = button.getBoundingClientRect().width;
@@ -1243,18 +1253,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       const gap = Number.parseFloat(getComputedStyle(nav).columnGap || getComputedStyle(nav).gap) || 0;
       const core = CATEGORY_NAVIGATION.filter((item) => item.label !== "MORE");
       let width = core.reduce((sum, item) => sum + (navWidthsRef.current[item.label] || item.label.length * 8), 0)
-        + (navWidthsRef.current.MORE || 55) + gap * CATEGORY_NAVIGATION.length;
+        + (navWidthsRef.current.MORE || 55) + gap * core.length;
       const hidden = [];
-      for (const item of [...core].reverse()) {
-        if (item.label === "HEALTH & WELLNESS") continue;
-        if (width <= nav.clientWidth) break;
+      const priority = core.find(item => item.label === "HEALTH & WELLNESS");
+      const collapseOrder = core.filter(item => item !== priority).reverse();
+      if (priority) collapseOrder.push(priority);
+      for (const item of collapseOrder) {
+        if (width <= availableWidth) break;
         hidden.unshift(item.label);
         width -= (navWidthsRef.current[item.label] || item.label.length * 8) + gap;
       }
       setOverflowNavigationLabels((current) => current.join("|") === hidden.join("|") ? current : hidden);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(nav.parentElement || nav);
+    observer.observe(nav);
+    observer.observe(search);
     measure();
     return () => observer.disconnect();
   }, []);
@@ -1498,6 +1511,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setQuery(searchText);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
+    if (compactSearch && location.pathname === "/shop" && baseHref === "/shop"
+        && new URLSearchParams(location.search).has("f.manual") && searchText === displayedSearch.current) {
+      searchInputRef.current?.blur();
+      return;
+    }
     navigate(buildSearchHref(searchText, baseHref));
   }
 
@@ -1961,6 +1979,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             title={voiceListening ? "Listening… Click to stop" : "Search by voice"}
             onClick={toggleVoiceSearch}
           ><Icon name="mic" size={21} /></button>
+          {!pickerOnly && <ImageSearch products={catalogueProducts} mobile={compactSearch} key={location.key} onOpen={() => {
+            setSearchOpen(false);
+            if (voiceListening) toggleVoiceSearch();
+          }} />}
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
             {voiceSearchMessage && <div className={`nav-voice-status${voiceListening ? " is-listening" : ""}`} role="status">{voiceSearchMessage}</div>}
             {!query.trim() ? <>
@@ -2528,6 +2550,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   function clearFashion() {
     const params = fashion.parameters({}, {});
     params.delete("f.manual");
+    params.delete("discover");
     if (fashionRoute) params.delete("q");
     else params.set("q", "fashion");
     setSearchParams(params);
@@ -2863,7 +2886,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       )}
       {!fashion && !isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {fashion ? <FashionControls demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
+        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
@@ -8866,6 +8889,8 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />}
             />
           ))}
+          <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
+            loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} catalogueDemoFallback={useDemoCatalogue} />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
