@@ -1,3 +1,4 @@
+import { productSizes } from "../productSizes";
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import CartQuantityControl, { useCartQuantity } from "../../../components/CartQuantityControl";
@@ -18,7 +19,7 @@ function RecommendationSkeleton() {
 function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, deliveryLabel }) {
   const [imageFailed, setImageFailed] = useState(false);
   const cartState = useCartQuantity();
-  const cartItem = cartState?.cart.find((item) => String(item.id) === String(product.id));
+  const cartItem = !productSizes(product) && cartState?.cart.find((item) => String(item.id) === String(product.id));
   const isWishlisted = wishlist.some((id) => String(id) === String(product.id));
   const originalPrice = Number(product.originalPrice) || Number(product.price);
   const price = Number(product.price) || 0;

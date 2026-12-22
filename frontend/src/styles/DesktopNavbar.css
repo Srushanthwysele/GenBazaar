@@ -1,0 +1,58 @@
+/* Desktop-only final navbar layout. Loaded after the shared styles. */
+@media (min-width: 701px) {
+  .navbar .nav-inner {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .navbar .nav-categories {
+    flex: 0 1 max-content;
+    width: max-content;
+    justify-content: flex-start;
+    max-width: none;
+    overflow: hidden;
+  }
+
+  .navbar .nav-category-link {
+    flex: 0 0 auto;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    position: relative;
+    inset: auto;
+    flex: 1 0 0;
+    width: auto;
+    min-width: clamp(250px, 20vw, 340px);
+    max-width: none;
+    margin: 0;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1050px) {
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    min-width: clamp(220px, 24vw, 260px);
+  }
+
+  .navbar .nav-right-controls {
+    gap: 10px;
+  }
+}
+
+@media (min-width: 721px) {
+  .navbar .nav-categories + .nav-search {
+    /* The existing row gap supplies the other 8-12px. */
+    margin-inline-start: 8px;
+  }
+}
+
+/* Preserve the compact transition layout where the category row is hidden. */
+@media (min-width: 701px) and (max-width: 720px) {
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex: 0 1 220px;
+    width: 220px;
+  }
+}
