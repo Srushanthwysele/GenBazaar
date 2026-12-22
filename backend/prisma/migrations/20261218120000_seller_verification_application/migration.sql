@@ -1,4 +1,4 @@
-﻿ALTER TABLE "SellerProfile"
+ALTER TABLE "SellerProfile"
   ADD COLUMN "selectedHealthTypes" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   ADD COLUMN "conditionalIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   ADD COLUMN "gstStatus" VARCHAR(24),

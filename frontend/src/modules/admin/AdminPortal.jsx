@@ -1,5 +1,44 @@
-import { Component, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  Archive,
+  BarChart3,
+  Bell,
+  BadgeCheck,
+  Boxes,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CreditCard,
+  Download,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquareWarning,
+  MoreVertical,
+  Package,
+  PackageCheck,
+  RefreshCw,
+  ReceiptText,
+  Search,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
+  Star,
+  Store,
+  Tags,
+  TrendingUp,
+  UserRound,
+  Users,
+  X,
+  IndianRupee,
+  ScanLine,
+  ScrollText,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "../../components/Ui";
 import Logo from "../../components/Logo";
 import EmailOtpVerification from "../auth/components/EmailOtpVerification";
@@ -179,6 +218,7 @@ function ReasonActionModal({ open, onClose, title, actionLabel, idPrefix, reason
 
 function Dashboard({ actor, refresh }) {
   const [dashboard, setDashboard] = useState(null);
+  const navigate = useNavigate();
   useEffect(() => {
     let active = true;
     if (!isBackendSession()) {
@@ -220,22 +260,126 @@ function Dashboard({ actor, refresh }) {
   }, [actor, refresh]);
   if (!dashboard) return <p role="status">Loading dashboard…</p>;
   if (dashboard.error) return <p className="admin-error" role="alert">{dashboard.error}</p>;
-  return <>
-    <div className="stat-grid">{dashboard.stats.map(([label, value]) => {
-      const liveDirectoryStat = isBackendSession() && ["Total Customers", "Total Sellers", "Approved Sellers", "Pending Seller Verifications"].includes(label);
-      return <article className="stat-card" key={label}><span>{label}</span><strong>{value}</strong><small>{liveDirectoryStat ? "Live backend data" : "Mock sample data"}</small></article>;
-    })}</div>
-    <div className="workspace-grid">
-      <section className="panel"><div className="panel-head"><h2>Recent orders</h2><Link to="/admin/orders">View all</Link></div>
-        <Table columns={[{ label: "Order", key: "id" }, { label: "Customer", key: "customer" }, { label: "Status", render: (row) => <Status value={row.status} /> }, { label: "Total", render: (row) => `₹${row.total.toLocaleString("en-IN")}` }]} rows={dashboard.recentOrders} />
-      </section>
-      <section className="panel"><div className="panel-head"><h2>Seller queue</h2><Link to="/admin/verification">Review</Link></div>
-        <Table columns={[{ label: "Business", key: "businessName" }, { label: "Status", render: (row) => <Status value={row.status} /> }, { label: "Joined", key: "joinedAt" }]} rows={dashboard.pendingSellers} empty="No pending seller verifications." />
-      </section>
-      <section className="panel"><h2>Sales trend · sample figures</h2><div className="admin-bars" aria-label="Monthly sales sample chart">{dashboard.monthlySales.map((item) => <div key={item.month}><span style={{ height: `${Math.max(14, (item.amount / 166000) * 100)}%` }} /><small>{item.month}</small></div>)}</div></section>
-      <section className="panel"><h2>Recent complaints</h2><Table columns={[{ label: "Case", key: "id" }, { label: "Subject", key: "subject" }, { label: "Status", render: (row) => <Status value={row.status} /> }]} rows={dashboard.recentComplaints} /></section>
-    </div>
-  </>;
+  const statConfig = [
+    ["Total Customers", "/admin/customers", Users, "soft-green"],
+    ["Total Sellers", "/admin/sellers", Store, "soft-blue"],
+    ["Approved Sellers", "/admin/sellers", BadgeCheck, "lavender"],
+    ["Pending Seller Verifications", "/admin/verification", ShieldCheck, "soft-orange"],
+    ["Total Products", "/admin/products", Package, "lavender"],
+    ["Pending Products", "/admin/products", PackageCheck, "soft-orange"],
+    ["Total Orders", "/admin/orders", ShoppingCart, "soft-blue"],
+    ["Total Revenue", "/admin/reports", IndianRupee, "soft-green"],
+  ];
+  const statValue = new Map(dashboard.stats);
+  const liveStats = isBackendSession();
+  const liveDirectoryStat = (label) => liveStats && ["Total Customers", "Total Sellers", "Approved Sellers", "Pending Seller Verifications"].includes(label);
+  const pendingVerificationCount = statValue.get("Pending Seller Verifications") ?? 0;
+  const pendingProductCount = statValue.get("Pending Products") ?? 0;
+  const unresolvedComplaints = dashboard.recentComplaints.filter((item) => item.status !== "Resolved").length;
+  const displayDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date());
+  const quickActions = [
+    ["View Customers", "/admin/customers", Users],
+    ["Manage Sellers", "/admin/sellers", Store],
+    ["Review Verification", "/admin/verification", ShieldCheck],
+    ["Manage Products", "/admin/products", Package],
+    ["View Orders", "/admin/orders", ShoppingBag],
+    ["View Reports", "/admin/reports", BarChart3],
+  ];
+
+  return <div className="admin-dashboard">
+    <section className="admin-welcome">
+      <div className="admin-welcome-copy">
+        <div className="admin-welcome-date"><CalendarDays aria-hidden="true" />{displayDate}</div>
+        <h2>Welcome back, {actor.name || ADMIN_ROLE_LABELS[actor.adminRole] || "Admin"}</h2>
+        <p>Here is your marketplace overview. Review activity, approvals and operations from one place.</p>
+        <div className="admin-welcome-actions">
+          <Link className="admin-primary-action" to="/admin/verification"><ShieldCheck aria-hidden="true" />Review verification</Link>
+          <Link className="admin-secondary-action" to="/admin/reports"><BarChart3 aria-hidden="true" />View reports</Link>
+        </div>
+      </div>
+      <div className="admin-welcome-art" aria-hidden="true">
+        <div className="admin-welcome-orbit orbit-one" />
+        <div className="admin-welcome-orbit orbit-two" />
+        <div className="admin-welcome-icon"><ShoppingBag /></div>
+      </div>
+    </section>
+
+    <section className="admin-summary-section" aria-labelledby="admin-summary-title">
+      <div className="admin-section-heading">
+        <div><span className="admin-section-kicker">Marketplace snapshot</span><h2 id="admin-summary-title">Key performance</h2></div>
+        <span className="admin-data-caption">{liveStats ? "Live backend data with clearly identified demo metrics" : "Local demo data"}</span>
+      </div>
+      <div className="admin-stat-grid">
+        {statConfig.map(([label, route, Icon, tone]) => (
+          <button className={`admin-stat-card ${tone}`} type="button" key={label} onClick={() => navigate(route)} aria-label={`Open ${label}`}>
+            <span className="admin-stat-icon"><Icon aria-hidden="true" /></span>
+            <span className="admin-stat-label">{label}</span>
+            <strong>{statValue.get(label) ?? "—"}</strong>
+            <small><span className={liveDirectoryStat(label) ? "live-dot" : "demo-dot"} />{liveDirectoryStat(label) ? "Live backend data" : "Demo data"}</small>
+            <ChevronRight className="admin-stat-arrow" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <section className="admin-attention-section" aria-labelledby="admin-attention-title">
+      <div className="admin-section-heading">
+        <div><span className="admin-section-kicker">Action centre</span><h2 id="admin-attention-title">Needs your attention</h2></div>
+        <span className="admin-alert-count">{pendingVerificationCount + pendingProductCount + unresolvedComplaints} open items</span>
+      </div>
+      <div className="admin-attention-grid">
+        <article><span className="attention-icon orange"><ShieldCheck /></span><div><b>Pending seller verification</b><p>{pendingVerificationCount} seller {pendingVerificationCount === 1 ? "application" : "applications"} awaiting review</p></div><Link to="/admin/verification">Review</Link></article>
+        <article><span className="attention-icon lavender"><PackageCheck /></span><div><b>Pending product approvals</b><p>{pendingProductCount} products need moderation</p></div><Link to="/admin/products">View details</Link></article>
+        <article><span className="attention-icon blue"><MessageSquareWarning /></span><div><b>Unresolved complaints</b><p>{unresolvedComplaints} complaints need a response</p></div><Link to="/admin/complaints">View details</Link></article>
+        <article><span className="attention-icon green"><CreditCard /></span><div><b>Failed payments</b><p>No live payment feed is connected</p></div><span className="admin-unavailable">Unavailable</span></article>
+        <article><span className="attention-icon orange"><ReceiptText /></span><div><b>Pending refunds</b><p>No live refund feed is connected</p></div><span className="admin-unavailable">Unavailable</span></article>
+      </div>
+    </section>
+
+    <section className="admin-analytics-grid" aria-label="Marketplace analytics">
+      <article className="admin-analytics-card admin-sales-card">
+        <div className="panel-head"><div><span className="admin-section-kicker">Sales overview</span><h2>Revenue trend</h2></div><span className="admin-demo-label">Demo data</span></div>
+        <div className="admin-chart-filter" role="group" aria-label="Sales chart period"><button type="button">Today</button><button type="button" className="active">7 days</button><button type="button">30 days</button></div>
+        <div className="admin-bars" aria-label="Monthly sample sales chart">{dashboard.monthlySales.map((item) => <div key={item.month} title={`${item.month}: sample ₹${item.amount.toLocaleString("en-IN")}`}><span style={{ height: `${Math.max(14, (item.amount / 166000) * 100)}%` }} /><small>{item.month}</small></div>)}</div>
+        <p className="admin-chart-note">Sample trend only. Live marketplace sales are not yet available.</p>
+      </article>
+      <article className="admin-analytics-card">
+        <div className="panel-head"><div><span className="admin-section-kicker">Marketplace activity</span><h2>Growth indicators</h2></div></div>
+        <div className="admin-growth-list">
+          <div><span><ShoppingCart />Order trends</span><b>Demo</b><small>Not connected</small></div>
+          <div><span><Users />Customer growth</span><b>{liveStats ? statValue.get("Total Customers") ?? "—" : "Demo"}</b><small>{liveStats ? "Live customer count" : "Sample data"}</small></div>
+          <div><span><Store />Seller growth</span><b>{liveStats ? statValue.get("Total Sellers") ?? "—" : "Demo"}</b><small>{liveStats ? "Live seller count" : "Sample data"}</small></div>
+          <div><span><Tags />Category performance</span><b>Demo</b><small>Not connected</small></div>
+        </div>
+      </article>
+    </section>
+
+    <section className="admin-activity-grid">
+      <article className="admin-table-card">
+        <div className="panel-head"><div><span className="admin-section-kicker">Latest transactions</span><h2>Recent orders</h2></div><Link to="/admin/orders">View all</Link></div>
+        <Table columns={[
+          { label: "Order", key: "id" },
+          { label: "Customer", key: "customer" },
+          { label: "Status", render: (row) => <Status value={row.status} /> },
+          { label: "Date", render: (row) => row.date ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(row.date)) : "—" },
+          { label: "Total", render: (row) => `₹${Number(row.total || 0).toLocaleString("en-IN")}` },
+        ]} rows={dashboard.recentOrders} />
+      </article>
+      <article className="admin-table-card">
+        <div className="panel-head"><div><span className="admin-section-kicker">Registration queue</span><h2>Seller activity</h2></div><Link to="/admin/verification">Review</Link></div>
+        <Table columns={[
+          { label: "Business", key: "businessName" },
+          { label: "Status", render: (row) => <Status value={row.status} /> },
+          { label: "Submitted", render: (row) => row.joinedAt ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(row.joinedAt)) : "—" },
+        ]} rows={dashboard.pendingSellers} empty="No pending seller verifications." />
+      </article>
+    </section>
+
+    <section className="admin-quick-actions" aria-labelledby="admin-quick-title">
+      <div className="admin-section-heading"><div><span className="admin-section-kicker">Shortcuts</span><h2 id="admin-quick-title">Quick actions</h2></div></div>
+      <div className="admin-quick-grid">{quickActions.map(([label, route, Icon]) => <Link key={label} to={route}><span><Icon /></span>{label}<ChevronRight /></Link>)}</div>
+    </section>
+  </div>;
 }
 
 function useAdminDirectory(loadRecords, live, revision) {
@@ -277,20 +421,110 @@ function useAdminDirectory(loadRecords, live, revision) {
 
 function CustomerManagement({ actor, run, revision }) {
   const live = isBackendSession();
-  const { records, loading, error } = useAdminDirectory(listAdminCustomers, live, revision);
+  const [retryRevision, setRetryRevision] = useState(0);
+  const { records, loading, error } = useAdminDirectory(listAdminCustomers, live, revision + retryRevision);
   const customers = live ? records : adminService.getCustomers(actor);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [cityFilter, setCityFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [sortBy, setSortBy] = useState("registered-desc");
+  const [page, setPage] = useState(1);
+  const [actionMenuId, setActionMenuId] = useState("");
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [suspendCustomer, setSuspendCustomer] = useState(null);
   const [suspensionReason, setSuspensionReason] = useState("");
   const [suspensionNotes, setSuspensionNotes] = useState("");
   const [customerDetails, setCustomerDetails] = useState(null);
   const [reactivateCustomer, setReactivateCustomer] = useState(null);
+  const pageSize = 10;
+
+  useEffect(() => {
+    if (!loading && !error && (live ? records.length || records.length === 0 : customers.length >= 0)) {
+      setLastUpdated(new Date());
+    }
+  }, [loading, error, records.length, live]);
+
+  const normalizeStatus = (status) => String(status || "").toLowerCase();
   const matchingCustomers = customers.filter((customer) => {
-    const matchesSearch = matchesDirectorySearch(search, [customer.name, customer.email], customer.mobile);
+    const matchesSearch = matchesDirectorySearch(search, [customer.id, customer.name, customer.email, customer.city], customer.mobile);
     const matchesStatus = statusFilter === "all" || customer.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesCity = !cityFilter || String(customer.city || "").toLowerCase().includes(cityFilter.toLowerCase());
+    const matchesDate = !dateFilter || (customer.registeredAt && String(customer.registeredAt).slice(0, 10) === dateFilter);
+    return matchesSearch && matchesStatus && matchesCity && matchesDate;
   });
+  const sortedCustomers = [...matchingCustomers].sort((left, right) => {
+    if (sortBy === "name-asc") return String(left.name || "").localeCompare(String(right.name || ""));
+    if (sortBy === "name-desc") return String(right.name || "").localeCompare(String(left.name || ""));
+    if (sortBy === "orders-desc") return Number(right.orders || 0) - Number(left.orders || 0);
+    if (sortBy === "registered-asc") return new Date(left.registeredAt || 0) - new Date(right.registeredAt || 0);
+    return new Date(right.registeredAt || 0) - new Date(left.registeredAt || 0);
+  });
+  const totalPages = Math.max(1, Math.ceil(sortedCustomers.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedCustomers = sortedCustomers.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const activeCount = customers.filter((customer) => normalizeStatus(customer.status) === "active").length;
+  const blockedCount = customers.filter((customer) => ["suspended", "blocked", "inactive"].includes(normalizeStatus(customer.status))).length;
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const newCount = customers.some((customer) => customer.registeredAt)
+    ? customers.filter((customer) => customer.registeredAt && new Date(customer.registeredAt) >= thirtyDaysAgo).length
+    : "Not Available";
+
+  const formatDate = (value, withTime = false) => {
+    if (!value) return "Not Available";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Not Available";
+    return new Intl.DateTimeFormat("en-IN", withTime
+      ? { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }
+      : { day: "2-digit", month: "short", year: "numeric" }).format(date);
+  };
+  const maskMobile = (mobile) => {
+    const digits = String(mobile || "").replace(/\D/g, "");
+    if (!digits) return "Not Available";
+    return digits.length <= 4 ? `••••${digits}` : `•••• •••• ${digits.slice(-4)}`;
+  };
+  const maskEmail = (email) => email ? String(email) : "Not Available";
+  const initials = (name) => String(name || "Customer").split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("all");
+    setCityFilter("");
+    setDateFilter("");
+    setSortBy("registered-desc");
+    setPage(1);
+  }
+
+  function exportCustomers() {
+    const exportRows = sortedCustomers.map((customer) => ({
+      "Customer ID": customer.id || "",
+      "Full Name": customer.name || "",
+      Email: customer.email || "",
+      Mobile: customer.mobile || "",
+      "Registration Date": customer.registeredAt ? formatDate(customer.registeredAt) : "",
+      "Total Orders": Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "",
+      Status: normalizeStatus(customer.status) === "suspended" ? "Blocked" : normalizeStatus(customer.status),
+    }));
+    if (!exportRows.length) return;
+    const headers = Object.keys(exportRows[0]);
+    const csv = [
+      headers.join(","),
+      ...exportRows.map((row) => headers.map((header) => `"${String(row[header] ?? "").replaceAll('"', '""')}"`).join(",")),
+    ].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `dailyMrt-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   function closeSuspension() {
     setSuspendCustomer(null);
@@ -319,42 +553,111 @@ function CustomerManagement({ actor, run, revision }) {
     );
   }
 
-  return <section className="panel"><div className="panel-head"><h2>Customers</h2><span>{live ? "Live backend accounts" : "Sample customer records"}</span></div>
-    {error && <p className="admin-error" role="alert">{error}</p>}
-    {live && loading && <p role="status">Loading customer accounts…</p>}
-    <div className="customer-management-controls">
-      <input type="search" aria-label="Search customers" placeholder="Search by mobile number, name or email" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select aria-label="Filter customers by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-        <option value="all">All</option><option value="active">Active</option><option value="suspended">Suspended</option>
-      </select>
-      <span role="status">{matchingCustomers.length} matching {matchingCustomers.length === 1 ? "customer" : "customers"}</span>
-    </div>
-    {!loading && !error && <Table columns={[
-      { label: "Customer", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.email}</small></> },
-      { label: "Mobile", key: "mobile" }, { label: "Registered", key: "registeredAt" }, { label: "Orders", key: "orders" },
-      { label: "Status", render: (row) => <div className="customer-status-stack"><Status value={row.status} />{row.status === "suspended" && row.suspension && <button type="button" className="customer-suspension-reason" onClick={() => setCustomerDetails(row)} aria-label={`View suspension details for ${row.name}`}>{row.suspension.reason}</button>}</div> },
-      { label: "Action", render: (row) => row.status === "active"
-        ? <Button variant="secondary" onClick={() => { setSuspendCustomer(row); setSuspensionReason(""); setSuspensionNotes(""); }}>Suspend</Button>
-        : <Button variant="secondary" onClick={() => setReactivateCustomer(row)}>Reactivate</Button> },
-    ]} rows={matchingCustomers} empty={live ? "No customer accounts found." : "No customer found"} />}
-    <p className="admin-help">{live ? "Suspending a customer blocks sign-in and revokes their active refresh sessions." : "Customer records contain only sample data. Use suspension for account safety; never expose or export unnecessary personal information."}</p>
-    <ReasonActionModal open={Boolean(suspendCustomer)} onClose={closeSuspension} title={`Suspend ${suspendCustomer?.name || "customer"}`} actionLabel="Confirm suspension" idPrefix="customer-suspension" reasons={CUSTOMER_SUSPENSION_REASONS} reason={suspensionReason} notes={suspensionNotes} onReasonChange={setSuspensionReason} onNotesChange={setSuspensionNotes} onSubmit={submitSuspension} />
-    <Modal open={Boolean(customerDetails)} onClose={() => setCustomerDetails(null)} title="Suspension details">
-      {customerDetails?.suspension && <dl className="customer-suspension-details">
-        <div><dt>Customer</dt><dd>{customerDetails.name}</dd></div>
-        <div><dt>Reason</dt><dd>{customerDetails.suspension.reason}</dd></div>
-        <div><dt>Notes</dt><dd>{customerDetails.suspension.notes || "No additional notes."}</dd></div>
-        <div><dt>Admin</dt><dd>{customerDetails.suspension.admin}</dd></div>
-        <div><dt>Date</dt><dd>{new Date(customerDetails.suspension.date).toLocaleString()}</dd></div>
-      </dl>}
-    </Modal>
-    <Modal open={Boolean(reactivateCustomer)} onClose={() => setReactivateCustomer(null)} title="Reactivate customer">
-      <p>Are you sure you want to reactivate {reactivateCustomer?.name}?</p>
-      <div className="customer-modal-actions">
-        <Button variant="secondary" onClick={() => setReactivateCustomer(null)}>Cancel</Button>
-        <Button onClick={confirmReactivation}>Confirm reactivation</Button>
+  const sessionExpired = /401|403|session|unauthorized|permission|forbidden/i.test(error);
+
+  return <section className="admin-customer-page">
+    <div className="admin-customer-page-header">
+      <div><span className="admin-section-kicker">User management</span><h2>Customers</h2><p>Review customer accounts, registration details and account status.</p></div>
+      <div className="admin-customer-header-actions">
+        <button className="admin-secondary-button" type="button" onClick={() => setRetryRevision((value) => value + 1)} disabled={loading}><RefreshCw className={loading ? "is-spinning" : ""} />Refresh</button>
+        <button className="admin-primary-button" type="button" onClick={exportCustomers} disabled={!sortedCustomers.length}><Download />Export Customers</button>
       </div>
+    </div>
+    <div className="admin-customer-meta"><span>{live ? "Live backend accounts" : "Sample customer records"}</span>{lastUpdated && <span>Last updated {formatDate(lastUpdated, true)}</span>}</div>
+
+    {loading && live && <div className="admin-customer-skeleton" role="status" aria-label="Loading customers">
+      <div className="admin-summary-skeleton" />{[1,2,3,4].map((item) => <div className="admin-card-skeleton" key={item} />)}
+      <div className="admin-table-skeleton"><i /><i /><i /><i /><i /></div>
+    </div>}
+
+    {!loading && error && <div className="admin-api-error" role="alert">
+      <span><CircleAlert /></span><div><h3>{sessionExpired ? "Your session needs attention" : "Customers could not be loaded"}</h3><p>{sessionExpired ? "Your session may have expired or the account may no longer have permission to view customers." : error}</p></div>
+      <button type="button" className="admin-secondary-button" onClick={() => sessionExpired ? window.location.assign("/admin/login") : setRetryRevision((value) => value + 1)}>{sessionExpired ? "Sign in again" : "Try again"}</button>
+    </div>}
+
+    {!loading && !error && <>
+      <div className="admin-customer-summary">
+        <article className="soft-blue"><span><Users /></span><div><small>Total Customers</small><strong>{customers.length}</strong><p>Authorized customer records</p></div></article>
+        <article className="soft-green"><span><BadgeCheck /></span><div><small>Active Customers</small><strong>{activeCount}</strong><p>Currently active accounts</p></div></article>
+        <article className="lavender"><span><UserRound /></span><div><small>New Customers</small><strong>{newCount}</strong><p>Registered in the last 30 days</p></div></article>
+        <article className="soft-red"><span><CircleAlert /></span><div><small>Blocked Customers</small><strong>{blockedCount}</strong><p>Suspended or inactive accounts</p></div></article>
+      </div>
+
+      <div className="admin-customer-directory">
+        <div className="admin-customer-filter-bar">
+          <label className="admin-customer-search"><Search /><span className="sr-only">Search customers</span><input type="search" placeholder="Search name, ID or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label>
+          <label className="admin-customer-filter"><span>Status</span><select aria-label="Filter customers by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All statuses</option><option value="active">Active</option><option value="suspended">Blocked</option></select></label>
+          <label className="admin-customer-filter"><span>City</span><input type="text" aria-label="Filter customers by city" placeholder={customers.some((customer) => customer.city) ? "City" : "City not in API"} value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setPage(1); }} disabled={!customers.some((customer) => customer.city)} /></label>
+          <label className="admin-customer-filter"><span>Registered</span><input type="date" aria-label="Filter customers by registration date" value={dateFilter} onChange={(event) => { setDateFilter(event.target.value); setPage(1); }} /></label>
+          <label className="admin-customer-filter"><span>Sort</span><select aria-label="Sort customers" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="registered-desc">Newest first</option><option value="registered-asc">Oldest first</option><option value="name-asc">Name A-Z</option><option value="name-desc">Name Z-A</option><option value="orders-desc">Most orders</option></select></label>
+          <button type="button" className="admin-clear-filter" onClick={clearFilters}>Clear Filters</button>
+        </div>
+
+        <div className="admin-customer-results-heading"><b>{matchingCustomers.length} {matchingCustomers.length === 1 ? "customer" : "customers"}</b>{matchingCustomers.length > pageSize && <span>Showing {(safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, matchingCustomers.length)} of {matchingCustomers.length}</span>}</div>
+
+        {!sortedCustomers.length ? <div className="admin-customer-empty"><span><Users /></span><h3>{customers.length ? "No matching customers" : "No customers found"}</h3><p>{customers.length ? "Try changing or clearing your search and filters." : "No authorized customer records are currently available."}</p>{customers.length > 0 && <button type="button" className="admin-secondary-button" onClick={clearFilters}>Clear Filters</button>}</div> : <>
+          <div className="admin-customer-table-wrap">
+            <table className="admin-customer-table">
+              <thead><tr><th>Customer</th><th>Customer ID</th><th>Email</th><th>Mobile</th><th>City</th><th>Registered</th><th>Orders</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>{pagedCustomers.map((customer) => {
+                const status = normalizeStatus(customer.status);
+                const blocked = ["suspended", "blocked", "inactive"].includes(status);
+                return <tr key={customer.id}>
+                  <td><button className="admin-customer-person" type="button" onClick={() => setCustomerDetails(customer)}><span className="admin-customer-avatar">{initials(customer.name)}</span><span><b>{customer.name || "Unnamed customer"}</b><small>View profile</small></span></button></td>
+                  <td><span className="admin-customer-id">{customer.id || "Not Available"}</span></td>
+                  <td>{maskEmail(customer.email)}</td>
+                  <td>{maskMobile(customer.mobile)}</td>
+                  <td>{customer.city || "Not Available"}</td>
+                  <td>{formatDate(customer.registeredAt)}</td>
+                  <td>{Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "Not Available"}</td>
+                  <td><span className={`admin-account-status ${blocked ? "blocked" : "active"}`}><i />{blocked ? "Blocked" : "Active"}</span></td>
+                  <td className="admin-customer-action-cell"><button className="admin-customer-menu-button" type="button" aria-label={`Actions for ${customer.name}`} aria-expanded={actionMenuId === customer.id} onClick={() => setActionMenuId((value) => value === customer.id ? "" : customer.id)}><MoreVertical /></button>
+                    {actionMenuId === customer.id && <div className="admin-customer-action-menu" role="menu">
+                      <button type="button" role="menuitem" onClick={() => { setCustomerDetails(customer); setActionMenuId(""); }}><UserRound />View Customer</button>
+                      <Link role="menuitem" to="/admin/orders" onClick={() => setActionMenuId("")}><ShoppingBag />View Orders</Link>
+                      <Link role="menuitem" to="/admin/complaints" onClick={() => setActionMenuId("")}><MessageSquareWarning />View Complaints</Link>
+                      {blocked
+                        ? <button type="button" role="menuitem" onClick={() => { setReactivateCustomer(customer); setActionMenuId(""); }}><BadgeCheck />Unblock Account</button>
+                        : <button type="button" role="menuitem" className="danger" onClick={() => { setSuspendCustomer(customer); setSuspensionReason(""); setSuspensionNotes(""); setActionMenuId(""); }}><CircleAlert />Block Account</button>}
+                    </div>}
+                  </td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+
+          <div className="admin-customer-mobile-list">{pagedCustomers.map((customer) => {
+            const blocked = ["suspended", "blocked", "inactive"].includes(normalizeStatus(customer.status));
+            return <article className="admin-customer-mobile-card" key={customer.id}>
+              <button className="admin-customer-mobile-person" type="button" onClick={() => setCustomerDetails(customer)}><span className="admin-customer-avatar">{initials(customer.name)}</span><span><b>{customer.name || "Unnamed customer"}</b><small>{customer.email || "Email not available"}</small></span></button>
+              <div className="admin-customer-mobile-status"><span className={`admin-account-status ${blocked ? "blocked" : "active"}`}><i />{blocked ? "Blocked" : "Active"}</span><button type="button" aria-label={`Actions for ${customer.name}`} onClick={() => setActionMenuId((value) => value === customer.id ? "" : customer.id)}><MoreVertical /></button></div>
+              {actionMenuId === customer.id && <div className="admin-customer-mobile-actions" role="menu"><button type="button" onClick={() => { setCustomerDetails(customer); setActionMenuId(""); }}>View Customer</button><Link to="/admin/orders" onClick={() => setActionMenuId("")}>View Orders</Link><Link to="/admin/complaints" onClick={() => setActionMenuId("")}>View Complaints</Link>{blocked ? <button type="button" onClick={() => { setReactivateCustomer(customer); setActionMenuId(""); }}>Unblock Account</button> : <button type="button" onClick={() => { setSuspendCustomer(customer); setSuspensionReason(""); setSuspensionNotes(""); setActionMenuId(""); }}>Block Account</button>}</div>}
+              <dl><div><dt>Customer ID</dt><dd>{customer.id || "Not Available"}</dd></div><div><dt>Mobile</dt><dd>{maskMobile(customer.mobile)}</dd></div><div><dt>City</dt><dd>{customer.city || "Not Available"}</dd></div><div><dt>Registered</dt><dd>{formatDate(customer.registeredAt)}</dd></div><div><dt>Orders</dt><dd>{Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "Not Available"}</dd></div></dl>
+            </article>;
+          })}</div>
+        </>}
+
+        {sortedCustomers.length > pageSize && <nav className="admin-customer-pagination" aria-label="Customer directory pagination"><button type="button" disabled={safePage === 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Previous page"><ChevronLeft /></button><span>Page {safePage} of {totalPages}</span><button type="button" disabled={safePage === totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} aria-label="Next page"><ChevronRight /></button></nav>}
+      </div>
+    </>}
+
+    <ReasonActionModal open={Boolean(suspendCustomer)} onClose={closeSuspension} title={`Block ${suspendCustomer?.name || "customer"}?`} actionLabel="Confirm block" idPrefix="customer-suspension" reasons={CUSTOMER_SUSPENSION_REASONS} reason={suspensionReason} notes={suspensionNotes} onReasonChange={setSuspensionReason} onNotesChange={setSuspensionNotes} onSubmit={submitSuspension} />
+    <Modal open={Boolean(reactivateCustomer)} onClose={() => setReactivateCustomer(null)} title={`Unblock ${reactivateCustomer?.name || "customer"}?`}>
+      <p>This restores the customer's active account status through the existing authorized account-management function.</p>
+      <div className="customer-modal-actions"><Button variant="secondary" onClick={() => setReactivateCustomer(null)}>Cancel</Button><Button onClick={confirmReactivation}>Confirm unblock</Button></div>
     </Modal>
+    <UiDrawer open={Boolean(customerDetails)} onClose={() => setCustomerDetails(null)} title={customerDetails ? `${customerDetails.name || "Customer"} profile` : "Customer details"}>
+      {customerDetails && <div className="admin-customer-detail">
+        <section className="admin-customer-detail-profile"><span className="admin-customer-detail-avatar">{initials(customerDetails.name)}</span><div><h3>{customerDetails.name || "Unnamed customer"}</h3><p>{customerDetails.id || "Customer ID not available"}</p><span className={`admin-account-status ${["suspended","blocked","inactive"].includes(normalizeStatus(customerDetails.status)) ? "blocked" : "active"}`}><i />{["suspended","blocked","inactive"].includes(normalizeStatus(customerDetails.status)) ? "Blocked" : "Active"}</span></div></section>
+        <dl className="admin-customer-detail-grid"><div><dt>Registered email</dt><dd>{maskEmail(customerDetails.email)}</dd></div><div><dt>Mobile number</dt><dd>{maskMobile(customerDetails.mobile)}</dd></div><div><dt>City</dt><dd>{customerDetails.city || "Not Available"}</dd></div><div><dt>Registration date</dt><dd>{formatDate(customerDetails.registeredAt)}</dd></div><div><dt>Total orders</dt><dd>{Number.isFinite(Number(customerDetails.orders)) ? Number(customerDetails.orders) : "Not Available"}</dd></div><div><dt>Total spending</dt><dd>Not Available</dd></div></dl>
+        <section className="admin-customer-detail-section"><h3>Order history</h3><p>{customerDetails.orders ? "Backend order records are available in Order Management, but customer-specific history is not included in this API response." : "No order count is available in this account record."}</p><Link className="admin-detail-link" to="/admin/orders">Open Order Management<ChevronRight /></Link></section>
+        <section className="admin-customer-detail-section"><h3>Returns and refunds</h3><p>Not Available — customer-specific history is not included in this API response.</p></section>
+        <section className="admin-customer-detail-section"><h3>Saved addresses</h3><p>Not Available — the Admin customer API does not expose saved addresses.</p></section>
+        <section className="admin-customer-detail-section"><h3>Complaints and support</h3><p>Customer-specific support history is not included in this API response.</p><Link className="admin-detail-link" to="/admin/complaints">Open Complaints<ChevronRight /></Link></section>
+        <section className="admin-customer-detail-section"><h3>Ratings and reviews</h3><p>Not Available — customer-specific review history is not included in this API response.</p></section>
+        <section className="admin-customer-detail-section"><h3>Account activity</h3>{customerDetails.suspension ? <dl className="admin-customer-suspension-detail"><div><dt>Status reason</dt><dd>{customerDetails.suspension.reason}</dd></div><div><dt>Notes</dt><dd>{customerDetails.suspension.notes || "No additional notes."}</dd></div><div><dt>Admin</dt><dd>{customerDetails.suspension.admin || "Not Available"}</dd></div><div><dt>Updated</dt><dd>{formatDate(customerDetails.suspension.date, true)}</dd></div></dl> : <p>No account suspension or reactivation activity is recorded for this customer.</p>}</section>
+      </div>}
+    </UiDrawer>
   </section>;
 }
 
@@ -847,9 +1150,32 @@ export function AdminInviteAcceptance({ onAuthenticated }) {
 
 export default function AdminPortal({ user, onSignOut, prescriptionRequests = [], onPrescriptionStatusChange }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const section = location.pathname.split("/")[2] || "overview";
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState("");
+  const mobileNavCloseRef = useRef(null);
+  const mobileNavTriggerRef = useRef(null);
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [mobileNavOpen]);
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    mobileNavCloseRef.current?.focus();
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [mobileNavOpen]);
   const allowedNavigation = useMemo(() => ADMIN_NAVIGATION.filter((item) => adminService.canAccess(user, item.id)), [user]);
   const refresh = () => setRevision((value) => value + 1);
   const run = async (action, after) => {
@@ -882,14 +1208,105 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
     audit: <AuditLogs actor={user} />,
     settings: <section className="panel"><h2>Admin settings</h2><p>Notification preferences, account security and marketplace policies are managed by the backend in production.</p><p className="admin-help">Demo account · {ADMIN_ROLE_LABELS[user.adminRole] || "Unassigned role"}. Frontend role checks are UX only, not a security boundary.</p></section>,
   }[section] || <section className="panel"><p>This Admin page is not available.</p></section>;
-  return <main className="workspace admin">
-    <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
-    <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>{isBackendSession() ? "Live customer and seller records · remaining modules are demo-only" : "Marketplace operations · mock adapter"}</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
-      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Customer and seller directories use live backend data; seller document uploads and other Admin modules remain demo-only." : "Customer and seller directories use sample data in this local Admin session. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
-      {feedback && <p className="admin-error" role="alert">{feedback}</p>}
-      {content}
+  const navGroups = [
+    ["OVERVIEW", ["overview"]],
+    ["USER MANAGEMENT", ["customers", "sellers", "verification"]],
+    ["MARKETPLACE", ["products", "categories", "virtual-try-on", "orders"]],
+    ["FINANCE", ["subscriptions"]],
+    ["CUSTOMER EXPERIENCE", ["complaints", "reviews"]],
+    ["BUSINESS MANAGEMENT", ["reports"]],
+    ["ADMINISTRATION", ["admins", "audit", "settings"]],
+  ];
+  const navIcons = {
+    overview: LayoutDashboard,
+    customers: Users,
+    sellers: Store,
+    verification: BadgeCheck,
+    products: Package,
+    categories: Tags,
+    "virtual-try-on": ScanLine,
+    orders: ShoppingBag,
+    subscriptions: ReceiptText,
+    complaints: MessageSquareWarning,
+    reviews: Star,
+    reports: BarChart3,
+    admins: ShieldCheck,
+    audit: ScrollText,
+    settings: Settings,
+  };
+  const submitGlobalSearch = (event) => {
+    event.preventDefault();
+    const query = globalSearch.trim().toLowerCase();
+    if (!query) return;
+    const match = allowedNavigation.find((item) => item.label.toLowerCase().includes(query) || item.id.includes(query));
+    if (match) {
+      navigate(match.path);
+      setMobileNavOpen(false);
+      setGlobalSearch("");
+    }
+  };
+  const closeMobileNav = () => {
+    setMobileNavOpen(false);
+    window.requestAnimationFrame(() => mobileNavTriggerRef.current?.focus());
+  };
+
+  return <div className={`admin-app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+    {mobileNavOpen && <button className="admin-mobile-backdrop" type="button" aria-label="Close navigation" onClick={closeMobileNav} />}
+    <aside className={`admin-sidebar ${mobileNavOpen ? "mobile-open" : ""}`} aria-label="Admin portal navigation" role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen ? "true" : undefined}>
+      <div className="admin-sidebar-brand">
+        <Logo className="workspace-brand" to="/admin" ariaLabel="DailyMrt Admin Dashboard" />
+        <button ref={mobileNavCloseRef} className="admin-sidebar-mobile-close" type="button" onClick={closeMobileNav} aria-label="Close navigation"><X /></button>
+      </div>
+      <div className="admin-sidebar-hub"><span>Admin Hub</span></div>
+      <nav className="admin-nav" aria-label="Admin navigation">
+        {navGroups.map(([groupName, ids]) => {
+          const items = allowedNavigation.filter((item) => ids.includes(item.id));
+          if (!items.length) return null;
+          return <div className="admin-nav-group" key={groupName}>
+            <span className="admin-nav-group-label">{groupName}</span>
+            {items.map((item) => {
+              const Icon = navIcons[item.id] || LayoutDashboard;
+              return <NavLink key={item.id} end={item.id === "overview"} to={item.path} onClick={closeMobileNav} aria-label={item.label} title={sidebarCollapsed ? item.label : undefined}><Icon aria-hidden="true" /><span>{item.label}</span></NavLink>;
+            })}
+          </div>;
+        })}
+      </nav>
+    </aside>
+    <section className="admin-workspace">
+      <header className="admin-topbar">
+        <div className="admin-page-heading">
+          <button ref={mobileNavTriggerRef} className="admin-mobile-menu" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu /></button>
+          <button className="admin-header-collapse" type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <ChevronRight /> : <ChevronLeft />}</button>
+          <div className="admin-header-hub"><strong>Admin Hub</strong><span>{title}</span></div>
+        </div>
+        <div className="admin-header-actions">
+          <form className="admin-global-search" role="search" onSubmit={submitGlobalSearch}>
+            <Search aria-hidden="true" />
+            <label className="sr-only" htmlFor="admin-global-search">Search Admin navigation</label>
+            <input id="admin-global-search" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search pages" />
+            <kbd>⌘ K</kbd>
+          </form>
+          <div className="admin-header-popover-wrap">
+            <button className="admin-icon-button" type="button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}><Bell /><span className="admin-notification-dot" /></button>
+            {notificationsOpen && <div className="admin-popover admin-notifications" role="dialog" aria-label="Notifications"><b>Notifications</b><p>Seller and complaint updates will appear here.</p><Link to="/admin/verification" onClick={() => setNotificationsOpen(false)}>Review seller verification</Link></div>}
+          </div>
+          <div className="admin-header-popover-wrap">
+            <button className="admin-profile-button" type="button" aria-expanded={profileOpen} onClick={() => { setProfileOpen((value) => !value); setNotificationsOpen(false); }}>
+              <span className="admin-profile-avatar"><UserRound /></span><span className="admin-profile-copy"><b>{user.name}</b><small>{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"}</small></span><ChevronDown />
+            </button>
+            {profileOpen && <div className="admin-popover admin-profile-menu" role="menu"><Link role="menuitem" to="/admin/settings" onClick={() => setProfileOpen(false)}><Settings />Settings</Link><button role="menuitem" type="button" onClick={onSignOut}><LogOut />Sign out</button></div>}
+          </div>
+        </div>
+      </header>
+      <main className="admin-main-scroll">
+        <div className="admin-content-heading"><h1>{title}</h1></div>
+        {isBackendSession() && section === "overview" && <div className="admin-mock-banner" role="note">Customer and seller directories use live backend data. Orders, products, payments and analytics outside those directories remain demo or unavailable. Frontend checks do not replace backend authorization.</div>}
+        {!isBackendSession() && section === "overview" && <div className="admin-mock-banner" role="note">You are using the local demo Admin adapter. Customer and seller directory records are sample data until you sign in with a provisioned backend Admin account.</div>}
+        {feedback && <p className="admin-error" role="alert">{feedback}</p>}
+        {content}
+      </main>
     </section>
-  </main>;
+  </div>;
 }
 
 function HealthcareDemoManagement({ requests, onStatusChange }) {
