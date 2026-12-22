@@ -1,3 +1,5 @@
+import { productSizes } from "../productSizes";
+import { fashionRow, swatches } from "../fashionFilters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
@@ -122,9 +124,9 @@ function SellerInfo({ product, sellerProfile }) {
   );
 }
 
-export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
+export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
   const cartState = useCartQuantity();
-  const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
+  const cartItem = !productSizes(product) && cartState?.cart.find((entry) => entry.id === product.id);
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
   const [popCycle, setPopCycle] = useState(0);
@@ -154,7 +156,7 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
 
   function handleAdd(item, quantity, sourceElement) {
     (cartState?.changeQuantity || onAdd)(item, quantity, sourceElement);
-    if (quantity > 0) {
+    if (quantity > 0 && !productSizes(item)) {
       setAdded(true);
       window.clearTimeout(addTimer.current);
       addTimer.current = window.setTimeout(() => setAdded(false), 1100);
@@ -198,6 +200,11 @@ export function FeaturedProductCard({ product, businesses, onAdd, isWishlisted, 
       <div className="featured-product-info">
         {product.brand && <span className="featured-product-brand">{product.brand}</span>}
         <h3>{product.name}</h3>
+        {fashion && <div className="ff-meta">
+          {product.rating > 0 && product.rating <= 5 && <span>{product.rating} &#9733;</span>}
+          {fashionRow(product, true)?.attrs.colour.map(value => <i key={value} title={value} aria-label={value}
+            style={{ backgroundColor: swatches[value.toLowerCase()] || value }} />)}
+        </div>}
         <ProductPrice product={product} />
         <SellerInfo product={product} sellerProfile={sellerProfile} />
         {isPurchaseRestricted && <span className="featured-stock-status">Unavailable in demo</span>}

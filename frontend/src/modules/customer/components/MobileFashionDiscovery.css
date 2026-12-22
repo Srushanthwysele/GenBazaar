@@ -1,0 +1,41 @@
+.ff-discovery, .ff-back { display:none }
+.ff-meta { display:flex; align-items:center; gap:5px; color:#495d38; font-size:12px; font-weight:600 }
+.ff-meta i { width:13px; height:13px; border-radius:50%; border:1px solid #aaa }
+.fashion-shop .featured-product-media img { object-fit:contain !important; object-position:center; }
+.ff-loading { height:300px; background:repeating-linear-gradient(90deg,#e6e9df 0 47%,transparent 47% 50%); border-radius:12px }
+.ff-drawer label:has(select) {display:flex; align-items:center; padding:18px; gap:12px}
+.ff-drawer select {padding:10px; border:1px solid #ccc; border-radius:8px; min-width:0}
+body:has(.ff-drawer[open]) {overflow:hidden}
+@media(max-width:900px) {
+  body:has(.fashion-shop) .navbar:not(.delivery-picker-host) {display:block !important; position:sticky !important; top:0; background:#495d38; height:auto !important}
+  .navbar:has(.ff-back) .nav-inner {grid-template-columns:30px minmax(0,1fr) !important; grid-template-rows:38px 30px !important; gap:4px 8px !important; padding:8px 10px 5px !important; min-height:0 !important; height:auto !important}
+  .navbar:has(.ff-back) .nav-inner > :is(.brand,.menu-btn,.nav-categories,.mobile-category-navigation),
+  .navbar:has(.ff-back) .nav-right-controls > .nav-actions,
+  .navbar:has(.ff-back) .delivery-control-label {display:none !important}
+  .navbar .ff-back {display:grid; place-items:center; border:0; background:none; color:white; padding:0; height:38px}
+  .navbar:has(.ff-back) .nav-search {grid-area:1 / 2 !important; border-radius:24px !important; height:38px !important; width:100% !important}
+  .navbar:has(.ff-back) .nav-right-controls {display:contents !important}
+  .navbar:has(.ff-back) .delivery-control {grid-area:2 / 1 / 3 / -1 !important; height:30px !important; min-height:0 !important; margin:0 !important}
+  .navbar:has(.ff-back) .delivery-location-trigger {border:0 !important; height:30px !important; min-height:0 !important; padding:0 6px !important}
+  main.shop-page.fashion-shop {padding:0 9px 20px; background:white}
+  .fashion-shop > :is(.shop-breadcrumb,.auth-feedback), .fashion-shop .ff-heading {display:none}
+  .fashion-shop .shop-results > .auth-feedback {font-size:11px; padding:5px}
+  .ff-discovery {display:block; color:#263322}
+  .ff-strip, .fashion-shop .ff-chips {display:flex; gap:7px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px 0; margin:0}
+  .ff-strip button, .fashion-shop .ff-chips button {flex:none; display:flex; gap:4px; align-items:center; background:white; border:1px solid #dce1d7; border-radius:9px; padding:7px 10px; color:inherit; line-height:1.3; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer}
+  .ff-strip button[aria-pressed=true], .fashion-shop .ff-chips button {background:#eef2e8; color:#495d38; border-color:#9eae90}
+  .ff-strip.ff-photos {padding:0; align-items:flex-start}
+  .ff-photos button {flex-direction:column; width:calc((100% - 28px)/5); max-width:88px; border:none; padding:0; font-size:11px; line-height:14px}
+  .ff-photos img {width:100%; aspect-ratio:1; object-fit:contain; background:#f5f3eb; border-radius:10px}
+  .ff-photos span {display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; max-width:100%}
+  .ff-related button {background:#f5f3eb; border:0; border-radius:18px}
+  .fashion-shop .ff-chips {padding:0 0 8px}
+  .fashion-shop .ff-chips button {font-size:11px; padding:4px 7px}
+  .fashion-shop .shop-product-grid {display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px 8px}
+  .fashion-shop .featured-product-card {min-width:0; border:1px solid #dee2da !important; border-radius:12px; width:100%; height:auto !important}
+  .fashion-shop .featured-product-info {padding:8px !important; gap:5px !important; min-height:0 !important}
+  .fashion-shop .featured-product-info h3 {font-size:13px !important; line-height:16px !important; min-height:32px !important; margin:0 !important}
+  .fashion-shop .featured-seller-location {display:none}
+  .fashion-shop .featured-product-prices {flex-wrap:wrap; gap:4px !important}
+  .fashion-shop .featured-add-button {margin-top:auto}
+}

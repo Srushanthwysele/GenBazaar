@@ -469,3 +469,203 @@
     animation: none;
   }
 }
+
+@media (min-width: 701px) {
+  .mega-menu-overlay--more {
+    inset: 82px 0 0;
+    z-index: 31;
+    align-items: flex-start;
+    background: rgba(22, 27, 20, .18);
+  }
+
+  .mega-menu-panel--more {
+    width: min(744px, calc(100vw - 32px));
+    height: auto;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: calc(100dvh - 96px);
+    background: #fff;
+    overflow: hidden;
+    border: 1px solid #dde2d6;
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 18px 44px rgba(27, 34, 24, .18);
+  }
+
+  .more-menu-shortcuts {
+    background: #fff;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    align-items: stretch;
+    gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e9ede4;
+  }
+
+  .more-menu-shortcut {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    padding: 5px 8px;
+    border: 1px solid #e1e6da;
+    border-radius: 8px;
+    background: #fafbf8;
+    color: #263321;
+    text-decoration: none;
+  }
+
+  .more-menu-shortcut:hover,
+  .more-menu-shortcut:focus-visible {
+    border-color: #aab89a;
+    background: #f2f5ed;
+  }
+
+  .more-menu-shortcut-icon {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #dce3d3;
+    border-radius: 8px;
+    background: #edf1e7;
+    color: #4b5c39;
+    font-size: 17px;
+  }
+
+  .more-menu-shortcut > span:last-child {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+  }
+
+  .more-menu-shortcut strong {
+    font-size: 12px;
+  }
+
+  .more-menu-shortcut small {
+    overflow: hidden;
+    color: #73796d;
+    font-size: 10px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .more-menu-close {
+    width: 40px;
+    height: 40px;
+    align-self: center;
+    border: 1px solid #e1e4dc;
+    border-radius: 8px;
+    background: #fff;
+    color: #4b5c39;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .more-menu-layout {
+    min-height: 0;
+    height: min(330px, calc(100dvh - 162px));
+    grid-template-rows: minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    background: #fff;
+  }
+
+  .more-menu-categories {
+    min-width: 0;
+    overflow-y: auto;
+    padding: 8px;
+    border-right: 1px solid #e9ece5;
+    background: #fff;
+    scrollbar-width: thin;
+  }
+
+  .more-menu-categories button {
+    width: 100%;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: #fff;
+    color: #3e4638;
+    font-size: 12px;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .more-menu-categories button > span:last-child {
+    color: #87917c;
+    font-size: 18px;
+  }
+
+  .more-menu-categories button:hover,
+  .more-menu-categories button.is-active,
+  .more-menu-categories button:focus-visible {
+    background: #eaf0e3;
+    color: #263321;
+  }
+
+  .more-menu-content {
+    min-width: 0;
+    overflow-y: auto;
+    background: #fff;
+    padding: 10px 14px;
+  }
+
+  .more-menu-content-heading {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #edf0e8;
+  }
+
+  .more-menu-content-heading > div {
+    display: grid;
+    gap: 1px;
+  }
+
+  .more-menu-content-heading span {
+    color: #87907f;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .more-menu-content-heading h2 {
+    margin: 0;
+    color: #263321;
+    font-size: 16px;
+  }
+
+  .more-menu-content-heading > a {
+    flex: 0 0 auto;
+    color: #4b5c39;
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .more-menu-content .mega-menu-subcategories {
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 12px 16px;
+  }
+
+  .more-menu-content .mega-menu-subcategory li a {
+    overflow-wrap: anywhere;
+  }
+}

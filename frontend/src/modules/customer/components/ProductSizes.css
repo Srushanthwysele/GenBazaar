@@ -1,0 +1,52 @@
+.size-picker {
+  border: 1px solid #dce2d6;
+  border-radius: 12px;
+  background: white;
+  padding: 14px;
+  color: #263322;
+  scroll-margin-block: 120px;
+  margin-block: 14px;
+}
+.size-heading, .size-choices {display:flex; align-items:center; flex-wrap:wrap; gap:9px}
+.size-heading {justify-content:space-between; margin-bottom:12px}
+.size-heading .fashion-size-chart-button {margin:0; color:#495d38}
+.size-choices button {
+  min-width:46px;
+  min-height:44px;
+  padding:8px 12px;
+  font:inherit;
+  font-weight:600;
+  border-radius:9px;
+  border:1px solid #cdd4c7;
+  background:white;
+  color:#263322;
+  cursor:pointer;
+}
+.size-choices button:hover:not(:disabled) {border-color:#495d38}
+.size-choices button[aria-pressed=true] {background:#495d38; color:white; border-color:#495d38}
+.size-choices button:disabled {text-decoration:line-through; color:#848982; background:#f3f4f2; cursor:not-allowed}
+.size-picker[aria-invalid=true] {border-color:#b42318; box-shadow:0 0 0 1px #b42318}
+.size-picker p {margin:10px 0 0; color:#b42318; font-size:14px}
+.size-dialog {overflow-wrap:anywhere}
+.detail-info .size-buy-now {width:100%; margin-top:10px; background:#f5f3eb; color:#263322; border:1px solid #495d38}
+.checkout-variants {padding:18px 20px; border-bottom:1px solid #dce2d6}
+.checkout-variants h2 {font-size:16px; margin:0 0 10px}
+.checkout-variants p {display:grid; gap:4px; margin:12px 0; overflow-wrap:anywhere}
+.checkout-variants span {font-size:14px; color:#495d38}
+@media(max-width:480px) {
+  .size-picker {padding:12px}
+  .size-choices {gap:7px}
+}
+
+.ui-modal:has(.size-dialog, .size-warning) {
+  border:0;
+  border-radius:16px;
+  width:min(420px, calc(100vw - 32px));
+  background:#fff;
+  color:#263322;
+}
+.ui-modal:has(.size-dialog, .size-warning) .ui-modal-panel {padding:18px}
+.ui-modal .size-warning {margin:12px 0 20px}
+.cart-page .cart-main-column .cart-delivery-check,
+.checkout-order-summary .delivery-location {position:static; width:auto; height:auto}
+.cart-page .cart-item-selectors {flex-wrap:wrap}

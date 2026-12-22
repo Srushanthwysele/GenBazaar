@@ -754,7 +754,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     || getHealthcareProductImagePath(categoryId, name);
   const isKidsClothing = categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|towel|swaddle|romper/i.test(name);
   const fashionMetadata = ["fashion-men", "fashion-women"].includes(categoryId) || isKidsClothing
-    ? createFashionMetadata(categoryId, name, productIndex)
+    ? createFashionMetadata(categoryId, name, productIndex, sellerIndex)
     : null;
   const options = fashionMetadata ? fashionMetadata.options : (["fashion-men", "fashion-women", "footwear"].includes(categoryId)
     ? {
@@ -774,6 +774,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     sellerId: business.id,
     sellerSlug: business.slug,
     businessId: business.id,
+    deliveryOptions: business.deliveryOptions,
     description: fashionMetadata?.description || (healthcareProduct
       ? healthcareProduct.description
       : `${name}, offered by ${business.name}. This is a fictional DailyMrt demo listing; price, stock and specifications are sample data.`),
@@ -786,6 +787,13 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
       productType: name,
       material: MATERIALS[categoryId],
       color: COLORS[(productIndex + sellerIndex) % COLORS.length],
+      ...(categoryId === "footwear" ? {
+        color: ["Black", "Navy", "Tan", "Brown", "White"][(productIndex + sellerIndex) % 5],
+        material: /leather/i.test(name) ? "Leather" : /canvas/i.test(name) ? "Canvas" : /sports|running|sneakers/i.test(name) ? "Mesh" : "Synthetic",
+        closureType: /sandals|heels/i.test(name) ? "Strap" : /slip-on|slippers|loafers|flats|chappals|juttis|mojaris|flip-flops/i.test(name) ? "Slip-on" : "Lace-up",
+        heelType: /wedge/i.test(name) ? "Wedge" : /block heels/i.test(name) ? "Block" : "Flat",
+        occasion: /sports|running/i.test(name) ? "Sports" : /formal|derby/i.test(name) ? "Formal" : /ethnic|traditional/i.test(name) ? "Festive" : "Everyday",
+      } : {}),
       origin: "Demo local marketplace listing",
       ...(brand ? { brand } : {}),
     },

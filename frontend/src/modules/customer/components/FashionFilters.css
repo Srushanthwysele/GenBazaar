@@ -1,0 +1,64 @@
+.fashion-shop .shop-layout { grid-template-columns: 258px minmax(0,1fr); gap: 24px; }
+.fashion-shop .shop-results { min-width: 0; }
+.ff-panel, .ff-heading, .ff-chips { color: #242e21; font-size: 14px; }
+.ff-panel { background: white; border: 1px solid #dfe4da; border-radius: 12px; min-width: 0; }
+.ff-panel button, .ff-chips button { cursor: pointer; background: none; border: 0; color: #405733; font: inherit; font-weight: 600; }
+.ff-title, .ff-panel summary, .ff-options label, .ff-heading, .ff-chips, .ff-chips button { display: flex; align-items: center; gap: 8px; }
+.ff-title { padding: 16px; font-size: 16px; }
+.ff-title strong { margin-right: auto; }
+.ff-title button, .ff-panel .ff-reset { font-size: 12px; padding: 4px; }
+.ff-panel details { border-top: 1px solid #e7ebe4; padding: 0 15px; }
+.ff-panel summary { list-style: none; cursor: pointer; padding: 14px 0; font-weight: 650; }
+.ff-panel summary::-webkit-details-marker { display: none; }
+.ff-panel summary::after { content: "+"; margin-left: auto; }
+.ff-panel details[open] summary::after { content: "−"; }
+.ff-panel input { accent-color: #495d38; }
+.ff-panel small { font-size: 12px; color: #626e5c; }
+.ff-options, .ff-sizes { max-height: 212px; overflow: auto; margin-bottom: 12px; scrollbar-width: thin; }
+.ff-panel .ff-expand { display: block; padding: 6px 3px 12px; font-size: 13px; }
+.ff-panel .ff-expand:hover { text-decoration: underline; }
+.ff-options label { padding: 6px 3px; cursor: pointer; font-size: 13px; }
+.ff-options span { overflow-wrap: anywhere; }
+.ff-options small { margin-left: auto; }
+.ff-options input { width: 16px; height: 16px; margin: 0; flex: none; }
+.ff-options i { width: 16px; height: 16px; border: 1px solid #0002; border-radius: 50%; flex: none; }
+.ff-sizes, .ff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ff-sizes button, .ff-price button { border: 1px solid #d5dbcd; padding: 8px; border-radius: 7px; font-size: 13px; }
+.ff-sizes button[aria-pressed=true], .ff-chips button { background: #eef3e9; border-color: #486034; }
+.ff-price { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding-bottom: 14px; font-size: 12px; }
+.ff-price input { width: 100%; margin: 4px 0 0; }
+.ff-price input[type=number] { padding: 8px; box-sizing: border-box; border: 1px solid #cdd6c9; border-radius: 6px; }
+.ff-price input[type=range], .ff-price small { grid-column: 1 / -1; }
+.ff-price button[type=submit], .ff-panel .ff-show { background: #495d38; color: white; }
+.ff-heading { flex-wrap: wrap; margin: 0 0 16px; }
+.ff-heading h1 { font-size: 22px; margin: 0; overflow-wrap: anywhere; }
+.ff-heading label { margin-left: auto; }
+.ff-heading select { color: inherit; font: inherit; background: white; padding: 9px; border: 1px solid #d5dbcd; border-radius: 8px; }
+.ff-chips { margin-bottom: 16px; }
+.ff-chips button { border-radius: 20px; padding: 7px 11px; font-size: 12px; }
+.ff-drawer[open] { display: flex; flex-direction: column; width: min(100%,460px); margin: auto auto calc(var(--mobile-bottom-nav-height, 62px) + env(safe-area-inset-bottom)) auto; padding: 0; max-height: calc(94dvh - var(--mobile-bottom-nav-height, 62px) - env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
+.ff-drawer::backdrop { background: #1d29195c; }
+.ff-drawer .ff-body { overflow: auto; overscroll-behavior: contain; }
+.ff-show { margin: 10px 16px; padding: 13px; border-radius: 8px; }
+@media (max-width: 900px) {
+  .fashion-shop .shop-layout { display: block; position: relative; }
+  .ff-side { display: none; }
+  .ff-drawer .ff-options label { min-height: 36px; }
+  .ff-drawer .ff-sizes button { min-height: 40px; }
+}
+.ff-discovery small {display:block; padding:2px 0 7px; color:#56634f; font-size:11px}
+.ff-drawer[open] {outline:0; margin-bottom:calc(68px + env(safe-area-inset-bottom))}
+@media(min-width:901px) {
+  main.shop-page.fashion-shop {padding-top:20px}
+  .fashion-shop > .auth-feedback {margin:0 0 12px; padding:8px 12px}
+  .fashion-shop .ff-side {
+    align-self:start;
+    position:sticky;
+    top:100px;
+    max-height:calc(100dvh - 116px);
+    overflow:auto;
+    scrollbar-width:thin;
+  }
+  .ff-side .ff-title {position:sticky; top:0; background:white; z-index:1}
+  .ff-side summary {scroll-margin-top:55px}
+}

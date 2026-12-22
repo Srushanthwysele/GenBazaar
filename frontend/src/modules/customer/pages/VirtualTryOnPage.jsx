@@ -1,3 +1,4 @@
+import { productSizes } from "../productSizes";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -438,7 +439,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
     }
   }
 
-  function addToCart() { onAdd(product, 1); }
+  function addToCart() { onAdd({ ...product, selectedOption: selectedSize }, 1); }
   function saveLook() {
     if (!resultUrl) return;
     const link = document.createElement("a");
@@ -452,7 +453,8 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   const discount = originalPrice > offerPrice ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100) : 0;
   const localInference = config?.provider === "local";
   const eligibleOutfits = recommendedOutfits(products, product, localInference);
-  const sizeOptions = product.options?.values || [];
+  const sizes = productSizes(product);
+  const sizeOptions = sizes?.values || [];
   const photoReady = Boolean(file && previewUrl);
   const garmentSupported = !localInference || Boolean(modelGarmentCategory(product));
   const inferenceReady = Boolean(config?.enabled && config?.mode === "live" && (config?.provider !== "local" || config?.localInferenceReady));
@@ -537,7 +539,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                     <h2>{product.name}</h2>
                     <p className="vton-seller">Sold by {product.seller}</p>
                     <div className="vton-prices"><strong>₹{offerPrice.toLocaleString("en-IN")}</strong>{originalPrice > offerPrice && <del>₹{originalPrice.toLocaleString("en-IN")}</del>}{discount > 0 && <span>{discount}% OFF</span>}</div>
-                    {sizeOptions.length > 0 && <div className="vton-sizes"><span>Size</span>{sizeOptions.map((size) => <button type="button" className={selectedSize === size ? "selected" : ""} key={size} onClick={() => setSelectedSize(size)}>{size}</button>)}</div>}
+                    {sizeOptions.length > 0 && <div className="vton-sizes"><span>Size</span>{sizeOptions.map((size) => <button type="button" disabled={sizes.stock[size] === 0} className={selectedSize === size ? "selected" : ""} key={size} onClick={() => setSelectedSize(size)}>{size}</button>)}</div>}
                     <button type="button" className="vton-change-product" onClick={() => document.querySelector(".vton-outfits")?.scrollIntoView({ behavior: "smooth" })}>Change Product</button>
                   </div>
                 </section>
