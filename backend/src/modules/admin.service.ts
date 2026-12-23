@@ -4,13 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BusinessStatus,
   OrderStatus,
   PaymentStatus,
   ProductStatus,
   UserStatus,
   VerificationStatus,
 } from '@prisma/client';
-import { createReadStream } from 'node:fs';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
   UpdateAdminCustomerStatusDto,
@@ -201,7 +201,25 @@ export class AdminService {
             name: true,
             description: true,
             createdAt: true,
-            documents: { select: { id: true, name: true, type: true, status: true, reason: true, createdAt: true } },
+            documents: {
+              select: {
+                id: true,
+                name: true,
+                type: true,
+                originalFilename: true,
+                mimeType: true,
+                fileSize: true,
+                version: true,
+                status: true,
+                reason: true,
+                reviewedBy: true,
+                reviewerName: true,
+                reviewedAt: true,
+                submittedAt: true,
+                submissionId: true,
+                createdAt: true,
+              },
+            },
             _count: { select: { products: true } },
           },
           orderBy: { createdAt: 'asc' },
@@ -293,6 +311,15 @@ export class AdminService {
           type: document.type,
           status: document.status.toLowerCase(),
           adminRemarks: document.reason ?? '',
+          originalFilename: document.originalFilename,
+          mimeType: document.mimeType,
+          fileSize: document.fileSize,
+          version: document.version,
+          reviewedBy: document.reviewedBy,
+          reviewerName: document.reviewerName,
+          reviewDate: document.reviewedAt?.toISOString() ?? null,
+          submittedAt: document.submittedAt?.toISOString() ?? null,
+          submissionId: document.submissionId,
           uploadedAt: document.createdAt.toISOString(),
           required: true,
           files: [{ name: document.name }],
@@ -328,22 +355,17 @@ export class AdminService {
     });
   }
 
-  async getSellerDocument(sellerId: string, documentId: string) {
-    const document = await this.prisma.businessDocument.findFirst({
-      where: { id: documentId, business: { seller: { userId: sellerId } } },
-      select: { fileUrl: true, name: true, type: true },
-    });
-    if (!document) throw new NotFoundException('Seller verification document was not found.');
-    const mime = document.fileUrl.endsWith('.pdf') ? 'application/pdf' : document.fileUrl.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    return { stream: createReadStream(document.fileUrl), name: document.name, mime };
-  }
-
   async updateSellerStatus(
     sellerId: string,
     input: UpdateAdminSellerStatusDto,
     actor: AuthUser,
   ) {
-    if (input.action === 'reject' || input.action === 'suspend') {
+    if (input.action === 'approve' || input.action === 'reject') {
+      throw new BadRequestException(
+        'Seller approval and rejection must use the document verification workflow.',
+      );
+    }
+    if (input.action === 'suspend') {
       this.assertReason(input.reason, input.notes, SELLER_ACTION_REASONS);
     }
 
@@ -353,43 +375,9 @@ export class AdminService {
           userId: sellerId,
           user: { roles: { some: { role: { name: 'SELLER' } } } },
         },
-        select: {
-          userId: true,
-          sellerType: true,
-          selectedProductTypes: true,
-          conditionalIds: true,
-          gstStatus: true,
-          healthBusinessType: true,
-          businesses: { select: { id: true, documents: { select: { type: true } } } },
-        },
+        select: { userId: true },
       });
       if (!seller) throw new NotFoundException('Seller account not found.');
-
-      if (input.action === 'approve') {
-        const requiredTypes = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof']);
-        requiredTypes.add(seller.gstStatus === 'gst_registered' ? 'gst_registration' : 'gst_enrolment');
-        if (seller.selectedProductTypes.includes('food')) requiredTypes.add('fssai');
-        if (seller.conditionalIds.includes('electronics_bis')) requiredTypes.add('bis_certificate');
-        if (seller.conditionalIds.includes('electronics_brand_authorisation')) requiredTypes.add('brand_authorisation');
-        if (seller.conditionalIds.includes('beauty_manufacturing')) requiredTypes.add('cosmetics_manufacturing_licence');
-        if (seller.conditionalIds.includes('beauty_import')) requiredTypes.add('cosmetics_import_registration');
-        const sellerConditions: Record<string, string> = {
-          shop_permission: 'shop_permission',
-          registrant_authorisation: 'letter_of_authority',
-          manufacturing_licence: 'manufacturing_licence',
-          import_export: 'importer_exporter_code',
-        };
-        for (const [conditionId, documentType] of Object.entries(sellerConditions)) {
-          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        if (seller.selectedProductTypes.includes('healthcare') && seller.healthBusinessType === 'medical_shop') {
-          requiredTypes.add('retail_drug_licence');
-          requiredTypes.add('registered_pharmacist_certificate');
-        }
-        const providedTypes = new Set(seller.businesses.flatMap((business) => business.documents.map((document) => document.type)));
-        const missing = [...requiredTypes].filter((documentType) => !providedTypes.has(documentType));
-        if (missing.length) throw new BadRequestException(`Cannot approve this seller until required verification documents are received: ${missing.join(', ')}.`);
-      }
 
       if (input.action === 'suspend' || input.action === 'reactivate') {
         await tx.user.update({
@@ -407,35 +395,12 @@ export class AdminService {
             data: { revokedAt: new Date() },
           });
         }
-      } else {
-        await tx.sellerProfile.update({
-          where: { userId: seller.userId },
-          data: {
-            verificationStatus:
-              input.action === 'approve'
-                ? VerificationStatus.APPROVED
-                : VerificationStatus.REJECTED,
-            statusReason:
-              input.action === 'reject' ? (input.reason?.trim() ?? '') : null,
-          },
-        });
-        await tx.business.updateMany({
-          where: { seller: { userId: seller.userId } },
-          data: { status: input.action === 'approve' ? 'ACTIVE' : 'INACTIVE' },
-        });
-        await tx.businessDocument.updateMany({
-          where: { business: { seller: { userId: seller.userId } } },
-          data: {
-            status: input.action === 'approve' ? VerificationStatus.APPROVED : VerificationStatus.REJECTED,
-            reason: input.action === 'reject' ? (input.reason?.trim() ?? null) : null,
-          },
-        });
       }
 
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
-          action: `Seller ${input.action === 'approve' ? 'approved' : input.action === 'reject' ? 'rejected' : input.action === 'suspend' ? 'suspended' : 'reactivated'}`,
+          action: `Seller ${input.action === 'suspend' ? 'suspended' : 'reactivated'}`,
           record: seller.userId,
           details: JSON.stringify({
             reason: input.reason ?? '',
@@ -545,18 +510,74 @@ export class AdminService {
     const products = await this.prisma.product.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        business: { select: { name: true } },
-        category: { select: { name: true } },
+        business: {
+          select: {
+            name: true,
+            status: true,
+            seller: {
+              select: {
+                userId: true,
+                verificationStatus: true,
+                user: { select: { status: true } },
+              },
+            },
+          },
+        },
+        category: {
+          select: {
+            name: true,
+            active: true,
+            parent: { select: { active: true } },
+          },
+        },
       },
     });
-    return products.map((product) => ({
-      id: product.id,
-      name: product.name,
-      seller: product.business.name,
-      category: product.category.name,
-      price: Number(product.price),
-      status: product.status.toLowerCase(),
-    }));
+    return products.map((product) => {
+      const publicationBlockers: string[] = [];
+      if (product.status !== ProductStatus.APPROVED) {
+        publicationBlockers.push(`Product status is ${product.status}.`);
+      }
+      if (product.business.status !== BusinessStatus.ACTIVE) {
+        publicationBlockers.push(
+          `Business status is ${product.business.status}.`,
+        );
+      }
+      if (
+        product.business.seller.verificationStatus !==
+        VerificationStatus.APPROVED
+      ) {
+        publicationBlockers.push(
+          `Seller verification is ${product.business.seller.verificationStatus}.`,
+        );
+      }
+      if (product.business.seller.user.status !== UserStatus.ACTIVE) {
+        publicationBlockers.push(
+          `Seller account is ${product.business.seller.user.status}.`,
+        );
+      }
+      if (
+        !product.category.active ||
+        (product.category.parent && !product.category.parent.active)
+      ) {
+        publicationBlockers.push('Product category is inactive.');
+      }
+
+      return {
+        id: product.id,
+        name: product.name,
+        seller: product.business.name,
+        sellerId: product.business.seller.userId,
+        category: product.category.name,
+        price: Number(product.price),
+        status: product.status.toLowerCase(),
+        businessStatus: product.business.status.toLowerCase(),
+        sellerVerificationStatus:
+          product.business.seller.verificationStatus.toLowerCase(),
+        sellerAccountStatus: product.business.seller.user.status.toLowerCase(),
+        catalogueEligible: publicationBlockers.length === 0,
+        publicationBlockers,
+      };
+    });
   }
 
   async updateProductStatus(

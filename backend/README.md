@@ -80,6 +80,10 @@ The operation preserves the customer profile tombstone and order, payment, refun
 - CORS defaults to `http://localhost:5173`.
 - Customer and seller login/registration use the backend. The frontend stores access and refresh tokens in `sessionStorage`.
 - Customer profile details and delivery addresses are stored in PostgreSQL; email changes require a verified email code.
+- Seller My Products listing, creation, editing, approval-aware activation, archival, and product-image upload use authenticated backend APIs. Seller stock changes reuse the reservation-aware inventory service.
+- Seller verification and Admin document review use authenticated APIs. Private document files are stored under `SELLER_DOCUMENT_STORAGE_DIR` (default: `backend/private/seller-documents`), outside the public directory; production deployments must configure a persistent private volume and backups.
+- The additive seller verification migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the verification APIs before it is applied.
+- The additive seller product migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the new API before it is applied.
 - Other marketplace services remain scaffolded and are not yet integrated.
 
 ## AI Virtual Try-On
@@ -108,6 +112,22 @@ The Prisma migration `20261217120000_virtual_tryon` creates the request and sett
 The integration uses FASHN's current `tryon-max` single-task endpoint with `generation_mode=fast`, `resolution=1k`, and one JPEG output. FASHN documents this combination at one credit per successful image. The API key remains on the backend, customer photos are sent as base64, and `return_base64=true` avoids creating a public output URL. The estimated currency cost is an operator-configured value (`VIRTUAL_TRYON_ESTIMATED_COST_PER_CREDIT`); it is not fetched from the FASHN account.
 
 The defaults cap customers at two successful generations per UTC day, limit live provider usage to 20 credits per day and 200 per month, and allow two concurrent requests. Admins with the Super Admin or Operations Admin role can adjust these settings or disable the feature. Active requests reserve customer and provider capacity until they finish. Failed generations do not consume the customer success allowance or provider credits.
+
+### Self-hosted FASHN VTON (no per-image API credits)
+
+The optional `backend/ai-service` FastAPI adapter calls the official FASHN VTON v1.5 pipeline on a self-managed CUDA GPU. It does not download model weights, use a paid image API, or write customer images to disk. This workspace's current laptop has Intel UHD graphics and no CUDA GPU, so do not enable inference on this machine; use a separate GPU host with at least the upstream-documented 8 GB VRAM. See `backend/ai-service/README.md` for the upstream license notes, GPU setup, dependencies, health checks, and startup steps.
+
+After the GPU service is installed, set these values in the private NestJS environment. Selecting the local provider and configuring its URL opts into FASHN mode automatically; every config check and generation request still requires a successful `/health` response identifying the loaded v1.5 model before generation is enabled.
+
+```env
+VIRTUAL_TRYON_PROVIDER=local
+VIRTUAL_TRYON_LOCAL_URL=https://your-private-gpu-host
+VIRTUAL_TRYON_LOCAL_API_KEY=<same-long-random-secret-configured-on-the-GPU-host>
+```
+
+Use a loopback URL only for local development. Production requires HTTPS and a service key of at least 32 characters. With no URL configured the default remains demo/unavailable. The UI never substitutes a static sample for a successful AI result; if the host is offline or the model is not ready, the service stays disabled and explains why.
+
+Model v1.5 categories are `tops`, `bottoms`, and `one-pieces`. Sarees, lehengas, kurtas/kurtis and other Indian garments are not represented as a verified model category in this integration; they are not generated until separately evaluated. Confirm the Apache-2.0 model and the separate Human Parser/dependency licenses and deployment terms before commercial use.
 
 ### Hugging Face VTON alternative
 
@@ -138,8 +158,8 @@ The storefront currently includes local demo catalog entries. They work in demo 
 ### Local verification
 
 1. Apply the migration and generate the Prisma client using the setup commands above.
-2. Keep `VIRTUAL_TRYON_MODE=demo`, start the API and Vite frontend, and sign in using a backend-authenticated customer account. Open an eligible product (for example the Silk Saree), choose **See it on you**, upload a permitted sample photo, accept consent, and generate. The result is a static sample that is explicitly marked as not generated from the upload.
+2. Keep `VIRTUAL_TRYON_MODE=demo`, start the API and Vite frontend, and sign in using a backend-authenticated customer account. Open a supported product, choose **See it on you**, upload a permitted sample photo, and accept consent. Demo mode clearly reports that inference is off and never shows a static image as a generated result.
 3. Use **Backend account** on the Admin login screen with a pre-provisioned Super Admin or Operations Admin account to review analytics and change limits. The demo Admin adapter is intentionally not authorized for these endpoints.
-4. To test live API integration, first get explicit approval for provider charges, configure an API key and allow-listed product image host, and use an approved UUID product whose first image is HTTPS. A successful fast/1k output costs one FASHN credit; do not test against paid credentials without that approval.
+4. To test the self-hosted path, configure a GPU host following `backend/ai-service/README.md`, verify its health response and HTTPS/private network access, set the local provider environment variables, and use an approved UUID product whose first image uses an allow-listed HTTPS host. Do not send customer photos until the host is ready and the customer consents. No end-to-end inference was run in this workspace because it has no CUDA GPU and model weights were not downloaded.
 
 The customer workflow uses `POST /requests`, then polls `GET /requests/:id` until `completed` or `failed`, and requests the private result from `GET /requests/:id/result`. `POST /requests/:id/regenerate` makes a new, separately limited generation. A customer can remove their in-session preview and the temporary server result with `DELETE /requests/:id/photo`.

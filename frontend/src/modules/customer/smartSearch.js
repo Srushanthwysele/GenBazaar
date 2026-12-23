@@ -2,24 +2,75 @@ import { CATEGORY_GROUPS, matchesCategorySubcategoryProduct } from "./categoryNa
 
 const RECENT_SEARCHES_KEY = "genbazaar:recent-searches";
 const MAX_RECENT_SEARCHES = 8;
-const MAX_SUGGESTIONS = 8;
+const MAX_SUGGESTIONS = 5;
+const MAX_PRODUCT_RECOMMENDATIONS = 4;
 const BLOCKED_TERMS = /\b(medicines?|medication|pharma(?:ceutical)?s?|pharmacies|prescription(?:-only)?|drugs?|antibiotics?|medicinal)\b/i;
+const PARTNER_CONTEXT_TERMS = new Set(["men", "women", "woman", "fashion", "clothes", "clothing", "apparel", "wear", "products", "product", "items", "item", "store", "stores", "s"]);
+const PRICE_AMOUNT = "(\\d[\\d,]*(?:\\.\\d+)?)";
+const productTaxonomyCache = new WeakMap();
 const SEARCH_SYNONYMS = new Map([
   ["mobile", ["mobiles", "smartphone", "smartphones", "phone", "phones"]],
   ["mobiles", ["mobile", "smartphone", "smartphones", "phone", "phones"]],
   ["smartphone", ["smartphones", "mobile", "mobiles", "phone", "phones"]],
   ["shirt", ["shirts", "tee", "t-shirt", "tshirts"]],
   ["shirts", ["shirt", "tee", "t-shirt", "tshirts"]],
-  ["shoe", ["shoes", "footwear", "sneakers"]],
-  ["shoes", ["shoe", "footwear", "sneakers"]],
-  ["sandal", ["sandals", "footwear"]],
-  ["sandals", ["sandal", "footwear"]],
+  ["shoe", ["shoes", "sneakers"]],
+  ["shoes", ["shoe", "sneakers"]],
+  ["sandal", ["sandals"]],
+  ["sandals", ["sandal"]],
   ["wallet", ["wallets", "purse"]],
   ["wallets", ["wallet", "purse"]],
   ["watch", ["watches", "timepiece"]],
   ["watches", ["watch", "timepiece"]],
   ["moisturizer", ["moisturiser", "lotion", "skin cream"]],
   ["moisturiser", ["moisturizer", "lotion", "skin cream"]],
+  ["saree", ["sarees", "sari", "saris"]],
+  ["sarees", ["saree", "sari", "saris"]],
+  ["grocery", ["groceries", "pantry", "food"]],
+  ["groceries", ["grocery", "pantry", "food"]],
+  ["pants", ["trousers", "slacks"]],
+  ["trousers", ["pants", "slacks"]],
+  ["clothes", ["clothing", "apparel", "garments"]],
+  ["clothing", ["clothes", "apparel", "garments"]],
+  ["living", ["furniture", "home"]],
+  ["fridge", ["refrigerator"]],
+  ["refrigerator", ["fridge"]],
+  ["sneakers", ["shoes", "trainers"]],
+  ["trainers", ["sneakers", "shoes"]],
+  ["medium", ["m"]],
+  ["small", ["s"]],
+  ["large", ["l"]],
+  ["xsmall", ["xs", "extra small"]],
+  ["xlarge", ["xl", "extra large"]],
+  ["xxlarge", ["xxl", "extra extra large"]],
+  ["dining", ["dinnerware", "kitchenware", "kitchen"]],
+  ["dinnerware", ["dining", "kitchenware"]],
+  ["cookware", ["kitchenware", "pots", "pans"]],
+  ["denim", ["jeans"]],
+  ["jeans", ["denim"]],
+  ["cosmetics", ["beauty", "makeup"]],
+  ["beauty", ["cosmetics", "personal care"]],
+]);
+const SEARCH_PARTNERS = [
+  {
+    id: "saree-crafts",
+    name: "Saree Crafts",
+    description: "Designer Sarees & Ethnic Wear",
+    url: "https://sareecrafts.com/",
+    logo: "/images/sales/sareecrafts-logo.png",
+    keywords: ["Saree Crafts", "sarees", "silk sarees", "lehengas", "ethnic wear", "designer wear"],
+  },
+  {
+    id: "wysele-kisan",
+    name: "Wysele Kisan",
+    description: "Farmers & Agricultural Marketplace",
+    url: "https://wysele-kisan.vercel.app/",
+    logo: "/images/sales/wysele-kisan-logo.png",
+    keywords: ["Kisan", "Wysele Kisan", "farmers", "farming", "agriculture", "fresh produce", "vegetables", "seeds", "farm equipment"],
+  },
+];
+const BUILT_IN_CATEGORY_OPTIONS = CATEGORY_GROUPS.flatMap((group) => [
+  { name: group.name, id: group.id },
 ]);
 
 function normalize(value) {
@@ -47,11 +98,19 @@ function levenshtein(left, right) {
   return previous[right.length];
 }
 
+function stem(token) {
+  if (token.length > 5 && token.endsWith("ies")) return `${token.slice(0, -3)}y`;
+  if (token.length > 5 && /(?:ches|shes|sses|xes|zes)$/.test(token)) return token.slice(0, -2);
+  if (token.length > 4 && token.endsWith("s") && !token.endsWith("ss")) return token.slice(0, -1);
+  return token;
+}
+
 function fuzzyDistance(left, right) {
   const distance = levenshtein(left, right);
   if (distance <= 1 || Math.abs(left.length - right.length) > 1) return distance;
   for (let index = 0; index < Math.min(left.length, right.length) - 1; index += 1) {
     if (left[index] !== right[index]
+      && left.slice(0, index) === right.slice(0, index)
       && left[index] === right[index + 1]
       && left[index + 1] === right[index]
       && left.slice(index + 2) === right.slice(index + 2)) return 1;
@@ -66,13 +125,21 @@ function tokenScore(queryToken, text) {
   const variants = [queryToken, ...(SEARCH_SYNONYMS.get(queryToken) || [])];
   let best = 0;
   for (const variant of variants) {
-    if (words.some((word) => word === variant)) best = Math.max(best, 100);
-    else if (words.some((word) => word.startsWith(variant))) best = Math.max(best, 86);
-    else if (normalizedText.includes(variant)) best = Math.max(best, 70);
-    else if (variant.length >= 3) {
-      const threshold = variant.length >= 7 ? 2 : 1;
-      const distance = Math.min(...words.filter((word) => Math.abs(word.length - variant.length) <= threshold)
-        .map((word) => fuzzyDistance(variant, word)), Infinity);
+    const normalizedVariant = normalize(variant);
+    const variantWords = normalizedVariant.split(" ").filter(Boolean);
+    if (variantWords.length > 1) {
+      if (` ${normalizedText} `.includes(` ${normalizedVariant} `)) best = Math.max(best, 100);
+      continue;
+    }
+    const singularVariant = stem(normalizedVariant);
+    if (words.some((word) => word === normalizedVariant || stem(word) === singularVariant)) best = Math.max(best, 100);
+    else if (normalizedVariant.length >= 2 && words.some((word) => word.length >= 2
+      && (word.startsWith(normalizedVariant) || normalizedVariant.startsWith(word)))) best = Math.max(best, 86);
+    else if (normalizedVariant.length >= 4 && words.some((word) => word.includes(normalizedVariant))) best = Math.max(best, 70);
+    else if (normalizedVariant.length >= 4) {
+      const threshold = normalizedVariant.length >= 7 ? 2 : 1;
+      const distance = Math.min(...words.filter((word) => Math.abs(word.length - normalizedVariant.length) <= threshold)
+        .map((word) => fuzzyDistance(normalizedVariant, word)), Infinity);
       if (distance <= threshold) best = Math.max(best, 52 - distance * 8);
     }
   }
@@ -87,13 +154,66 @@ function relevance(query, fields) {
   return scores.every((score) => score > 0) ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;
 }
 
+function startsWithSearchQuery(value, query) {
+  const queryTokens = normalize(query).split(" ").filter(Boolean);
+  const valueTokens = normalize(value).split(" ").filter(Boolean);
+  return queryTokens.length > 0
+    && queryTokens.length <= valueTokens.length
+    && queryTokens.every((token, index) => {
+      const valueToken = stem(valueTokens[index]);
+      const queryToken = stem(token);
+      return valueToken.startsWith(queryToken) || queryToken.startsWith(valueToken);
+    });
+}
+
+function flattenSearchData(value, depth = 0) {
+  if (depth > 4 || value == null) return "";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map((item) => flattenSearchData(item, depth + 1)).filter(Boolean).join(" ");
+  if (typeof value !== "object") return "";
+  const excludedKeys = new Set(["id", "image", "price", "sku", "stock", "url"]);
+  return Object.entries(value)
+    .filter(([key]) => !excludedKeys.has(key.toLocaleLowerCase()))
+    .map(([key, item]) => `${key} ${flattenSearchData(item, depth + 1)}`)
+    .join(" ");
+}
+
+function productTaxonomyText(product) {
+  if (!product || typeof product !== "object") return "";
+  if (productTaxonomyCache.has(product)) return productTaxonomyCache.get(product);
+  const terms = [];
+  for (const group of CATEGORY_GROUPS) {
+    if (!group.categoryIds.includes(product.categoryId)) continue;
+    for (const subcategory of group.subcategories) {
+      if (matchesCategorySubcategoryProduct(subcategory, product)) terms.push(group.name, subcategory.name);
+    }
+  }
+  if (product.categoryId === "health-wellness" && product.subcategory) terms.push(product.subcategory);
+  const text = terms.join(" ");
+  productTaxonomyCache.set(product, text);
+  return text;
+}
+
+function priceSearchProductText(product) {
+  const attributes = [
+    product?.gender, product?.intendedUser, product?.color, product?.colour, product?.size,
+    product?.sizes, product?.material, product?.fabric, product?.pattern, product?.fit,
+    product?.occasion, product?.style, product?.keywords, product?.tags, product?.attributes,
+    product?.specifications, product?.variants, product?.options, product?.sizeChart,
+    product?.fashionSizeChart,
+  ].map((value) => flattenSearchData(value)).filter(Boolean);
+  return [
+    product?.name, product?.productType, product?.category, product?.categoryId, product?.brand,
+    ...attributes, productTaxonomyText(product),
+  ].filter(Boolean).join(" ");
+}
+
 function productSearchText(product) {
-  return [product?.name, product?.productType, product?.category, product?.subcategory,
-    product?.brand, product?.keywords, product?.tags?.join(" "), product?.description].filter(Boolean).join(" ");
+  return priceSearchProductText(product);
 }
 
 function isExcludedProduct(product) {
-  const searchable = productSearchText(product) + ` ${product?.categoryId || ""}`;
+  const searchable = `${productSearchText(product)} ${product?.description || ""} ${product?.categoryId || ""}`;
   return product?.isMedicine === true
     || product?.isPrescriptionRequired === true
     || product?.prescriptionRequired === true
@@ -102,12 +222,212 @@ function isExcludedProduct(product) {
 }
 
 function isAvailable(product) {
-  return product?.available !== false && product?.isAvailable !== false && Number(product?.stock) !== 0;
+  return product?.available !== false && product?.isAvailable !== false
+    && product?.inStock !== false && Number(product?.stock) !== 0;
+}
+
+function amountValue(value) {
+  const amount = Number(String(value).replaceAll(",", ""));
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
+export function parsePriceSearchQuery(query, { categories = [], products = [] } = {}) {
+  let remaining = String(query ?? "").trim();
+  let minPrice = null;
+  let minPriceExclusive = false;
+  let maxPrice = null;
+  let maxPriceExclusive = false;
+  let hasPriceConstraint = false;
+  let hasIncompletePriceConstraint = false;
+  let incompletePriceOperator = "";
+
+  const rangePattern = new RegExp(`\\b(?:(?:between|from)\\s*)?₹?\\s*${PRICE_AMOUNT}\\s*(?:and|to|-)\\s*₹?\\s*${PRICE_AMOUNT}`, "i");
+  const rangeCandidate = remaining.match(rangePattern);
+  const containsAttributeRange = /\b(?:size|length|width|height|dimension|dimensions|capacity|volume|weight|pack|pieces?)\b/i.test(remaining);
+  const rangeMatch = rangeCandidate && (!containsAttributeRange || /₹|\b(?:between|from)\b/i.test(remaining))
+    ? rangeCandidate
+    : null;
+  if (rangeMatch) {
+    minPrice = amountValue(rangeMatch[1]);
+    maxPrice = amountValue(rangeMatch[2]);
+    if (minPrice !== null && maxPrice !== null) {
+      if (minPrice > maxPrice) [minPrice, maxPrice] = [maxPrice, minPrice];
+      hasPriceConstraint = true;
+      remaining = remaining.replace(rangeMatch[0], " ");
+    }
+  } else {
+    const upperPattern = new RegExp(`\\b(under|below|less\\s+than|up\\s+to|upto|at\\s+most|at\\s+or\\s+below|not\\s+more\\s+than|within|max(?:imum)?(?:\\s+price)?)\\s*₹?\\s*${PRICE_AMOUNT}`, "i");
+    const upperMatch = remaining.match(upperPattern);
+    if (upperMatch) {
+      maxPrice = amountValue(upperMatch[2]);
+      if (maxPrice !== null) {
+        maxPriceExclusive = /^(under|below|less\s+than)$/i.test(upperMatch[1]);
+        hasPriceConstraint = true;
+        remaining = remaining.replace(upperMatch[0], " ");
+      }
+    } else {
+      const lowerPattern = new RegExp(`\\b(above|over|more\\s+than|at\\s+least|starting\\s+at|minimum|from)\\s*₹?\\s*${PRICE_AMOUNT}`, "i");
+      const lowerMatch = remaining.match(lowerPattern);
+      if (lowerMatch) {
+        minPrice = amountValue(lowerMatch[2]);
+        if (minPrice !== null) {
+          minPriceExclusive = /^(above|over|more\s+than)$/i.test(lowerMatch[1]);
+          hasPriceConstraint = true;
+          remaining = remaining.replace(lowerMatch[0], " ");
+        }
+      } else {
+        const currencyMatch = remaining.match(new RegExp(`₹\\s*${PRICE_AMOUNT}`, "i"));
+        if (currencyMatch) {
+          maxPrice = amountValue(currencyMatch[1]);
+          if (maxPrice !== null) {
+            hasPriceConstraint = true;
+            remaining = remaining.replace(currencyMatch[0], " ");
+          }
+        } else if (/^\s*₹?\s*\d[\d,]*(?:\.\d+)?\s*$/.test(remaining)) {
+          maxPrice = amountValue(remaining.replace(/[₹\s]/g, ""));
+          if (maxPrice !== null) {
+            hasPriceConstraint = true;
+            remaining = " ";
+          }
+        } else {
+          const betweenMatch = remaining.match(new RegExp(`\\bbetween(?:\\s*₹?\\s*${PRICE_AMOUNT})?(?:\\s*(?:and|to))?\\s*$`, "i"));
+          const bareRangeMatch = remaining.match(new RegExp(`${PRICE_AMOUNT}\\s*(?:to|and)\\s*$`, "i"));
+          const incompleteUpperMatch = remaining.match(/\b(under|below|less\s+than|up\s+to|upto|at\s+most|within|max(?:imum)?(?:\s+price)?)\s*(?:₹\s*)?$/i);
+          const incompleteLowerMatch = remaining.match(/\b(above|over|more\s+than|at\s+least|starting\s+at|minimum|from)\s*(?:₹\s*)?$/i);
+          if (betweenMatch || bareRangeMatch) {
+            hasIncompletePriceConstraint = true;
+            incompletePriceOperator = "range";
+            minPrice = amountValue(betweenMatch?.[1] || bareRangeMatch?.[1]);
+            remaining = remaining.replace((betweenMatch || bareRangeMatch)[0], " ");
+          } else if (incompleteUpperMatch) {
+            hasIncompletePriceConstraint = true;
+            incompletePriceOperator = "upper";
+            remaining = remaining.replace(incompleteUpperMatch[0], " ");
+          } else if (incompleteLowerMatch) {
+            hasIncompletePriceConstraint = true;
+            incompletePriceOperator = "lower";
+            remaining = remaining.replace(incompleteLowerMatch[0], " ");
+          }
+        }
+      }
+    }
+  }
+
+  const affordablePattern = /\b(cheapest|cheaper|cheap|affordable|budget|lowest\s+(?:price|priced)|low[- ]priced)\b/i;
+  const sortByPrice = affordablePattern.test(remaining);
+  remaining = remaining.replace(affordablePattern, " ");
+  const isPriceSearch = hasPriceConstraint || hasIncompletePriceConstraint || sortByPrice;
+  if (isPriceSearch) {
+    remaining = remaining
+      .replace(/\b(?:products?|items?|goods|prices?|priced|costs?|under|below|above|over|less|than|up|to|at|most|minimum|maximum|between|and|from|starting|within)\b/gi, " ");
+  }
+  const productQuery = normalize(remaining);
+  const categoryOptions = [
+    ...categories.map((category) => ({ name: category.name, id: category.id })),
+    ...products.map((product) => ({ name: product?.category, id: product?.categoryId })),
+    ...BUILT_IN_CATEGORY_OPTIONS,
+  ];
+  const categoryScores = new Map(categoryOptions.map((category) => [
+    category.name,
+    relevance(productQuery, [category.name, category.id, category.group]),
+  ]));
+  if (productQuery) {
+    const priceIntent = { minPrice, minPriceExclusive, maxPrice, maxPriceExclusive, hasPriceConstraint };
+    for (const product of products) {
+      if (!isAvailable(product) || isExcludedProduct(product) || !matchesPriceSearch(priceIntent, product)) continue;
+      const score = relevance(productQuery, [priceSearchProductText(product)]);
+      if (!score || !product.category) continue;
+      categoryScores.set(product.category, (categoryScores.get(product.category) || 0) + score);
+    }
+  }
+  const categoryQuery = [...categoryScores]
+    .filter(([name, score]) => name && score > 0)
+    .sort(([leftName, leftScore], [rightName, rightScore]) => rightScore - leftScore || leftName.localeCompare(rightName))[0]?.[0] || "";
+  return {
+    productQuery,
+    productNameQuery: productQuery,
+    categoryQuery,
+    minPrice,
+    minPriceExclusive,
+    maxPrice,
+    maxPriceExclusive,
+    hasPriceConstraint,
+    hasIncompletePriceConstraint,
+    incompletePriceOperator,
+    isPriceSearch,
+    sortByPrice,
+  };
+}
+
+export function getPriceSearchLabel(intent) {
+  const formatAmount = (amount) => new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: 2,
+  }).format(amount);
+  const productLabel = intent.productQuery
+    ? `${intent.productQuery.charAt(0).toLocaleUpperCase()}${intent.productQuery.slice(1)}`
+    : "Products";
+  if (intent.minPrice !== null && intent.maxPrice !== null) {
+    return `${productLabel} between ₹${formatAmount(intent.minPrice)} and ₹${formatAmount(intent.maxPrice)}`;
+  }
+  if (intent.maxPrice !== null) {
+    const label = intent.maxPriceExclusive ? "under" : "up to";
+    return `${productLabel} ${label} ₹${formatAmount(intent.maxPrice)}`;
+  }
+  if (intent.minPrice !== null) {
+    return `${productLabel} ${intent.minPriceExclusive ? "above" : "from"} ₹${formatAmount(intent.minPrice)}`;
+  }
+  if (intent.sortByPrice && intent.productQuery) return `Affordable ${intent.productQuery}`;
+  return "Cheapest products";
+}
+
+export function getSearchProductScore(query, product) {
+  const intent = typeof query === "string" ? parsePriceSearchQuery(query) : query;
+  return intent.productQuery
+    ? relevance(intent.productQuery, [intent.isPriceSearch ? priceSearchProductText(product) : productSearchText(product), product?.categoryId])
+    : 1;
+}
+
+export function matchesPriceSearch(query, product) {
+  const intent = typeof query === "string" ? parsePriceSearchQuery(query) : query;
+  if (!intent.hasPriceConstraint) return true;
+  if (product?.price == null || String(product.price).trim() === "") return false;
+  const price = Number(product.price);
+  if (!Number.isFinite(price)) return false;
+  if (intent.minPrice !== null && (price < intent.minPrice || (intent.minPriceExclusive && price === intent.minPrice))) return false;
+  return intent.maxPrice === null
+    || (intent.maxPriceExclusive ? price < intent.maxPrice : price <= intent.maxPrice);
+}
+
+export function searchProducts(query, { products = [], limit = MAX_PRODUCT_RECOMMENDATIONS } = {}) {
+  const intent = parsePriceSearchQuery(query);
+  const results = [];
+  const seen = new Set();
+  for (const product of products) {
+    if (product?.id == null || product?.price == null || String(product.price).trim() === "") continue;
+    const price = Number(product?.price);
+    if (!isAvailable(product) || isExcludedProduct(product) || !Number.isFinite(price)) continue;
+    if (!matchesPriceSearch(intent, product)) continue;
+    const score = intent.productQuery
+      ? relevance(intent.productQuery, [intent.isPriceSearch ? priceSearchProductText(product) : productSearchText(product), product?.categoryId])
+      : 1;
+    if (intent.productQuery && score <= 0) continue;
+    const key = `${normalize(product.name || product.id)}|${normalize(product.category)}|${normalize(product.brand)}|${price}|${normalize(priceSearchProductText(product))}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push({ product, score, price });
+  }
+  results.sort((left, right) => {
+    if (intent.sortByPrice || !intent.productQuery) return left.price - right.price || right.score - left.score;
+    return right.score - left.score || left.price - right.price;
+  });
+  return results.slice(0, Math.max(0, limit)).map(({ product }) => product);
 }
 
 export function matchesSearchQuery(query, product) {
-  return Boolean(normalize(query)) && isAvailable(product) && !isExcludedProduct(product)
-    && relevance(query, [productSearchText(product), product?.seller, product?.brand, product?.categoryId]) > 0;
+  const intent = typeof query === "string" ? parsePriceSearchQuery(query) : query;
+  return isAvailable(product) && !isExcludedProduct(product)
+    && matchesPriceSearch(intent, product)
+    && (!intent.productQuery || relevance(intent.productQuery, [intent.isPriceSearch ? priceSearchProductText(product) : productSearchText(product), product?.categoryId]) > 0);
 }
 
 function addCandidate(candidates, candidate) {
@@ -135,21 +455,31 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
 
   const availableProducts = products.filter((product) => isAvailable(product) && !isExcludedProduct(product));
   const candidates = new Map();
+  const categoryOptions = new Map();
+  [...categories, ...availableProducts.map((product) => ({
+    id: product.categoryId,
+    name: product.category,
+  }))].forEach((category) => {
+    if (category?.name) categoryOptions.set(`${category.id || ""}|${normalize(category.name)}`, category);
+  });
 
-  for (const category of categories) {
+  for (const category of categoryOptions.values()) {
     const matchedProducts = availableProducts.filter((product) => product.categoryId === category.id
       || product.category === category.name);
     if (!matchedProducts.length) continue;
     const score = relevance(normalizedQuery, [category.name, category.id]);
+    const categoryParams = new URLSearchParams();
+    if (category.id) categoryParams.set("categoryId", category.id);
+    else categoryParams.set("category", category.name);
     if (score > 0) addCandidate(candidates, {
       type: "category", label: category.name, parentCategory: "Shop category",
-      href: `/shop?categoryId=${encodeURIComponent(category.id)}`,
-      score: score + (normalize(category.name).startsWith(normalizedQuery) ? 22 : 0),
+      href: `/shop?${categoryParams.toString()}`,
+      score: score + (startsWithSearchQuery(category.name, normalizedQuery) ? 22 : 0),
     });
   }
 
   for (const group of CATEGORY_GROUPS) {
-    if (!group.listingsEnabled || /medical|health/i.test(group.id)) continue;
+    if (!group.listingsEnabled) continue;
     for (const subcategory of group.subcategories) {
       if (!subcategory.categoryIds.length) continue;
       const matchingProducts = availableProducts.filter((product) => matchesCategorySubcategoryProduct(subcategory, product));
@@ -169,20 +499,20 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
       if (subcategoryScore > 0) addCandidate(candidates, {
         type: "category", label: subcategory.name, parentCategory: group.name,
         href: `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}`,
-        score: subcategoryScore + (normalize(subcategory.name).startsWith(normalizedQuery) ? 20 : 0),
+          score: subcategoryScore + (startsWithSearchQuery(subcategory.name, normalizedQuery) ? 20 : 0),
       });
 
       for (const [typeKey, productType] of typeCounts) {
         const label = typeLabel(productType, group, subcategory);
         const score = relevance(normalizedQuery, [label, productType, subcategory.name, group.name,
           ...matchingProducts.filter((product) => normalize(product.productType || product.name) === typeKey)
-            .map((product) => [productSearchText(product), product.tags?.join(" ") || ""].join(" "))]);
+            .map((product) => [priceSearchProductText(product), product.tags?.join(" ") || ""].join(" "))]);
         if (score <= 0) continue;
         const matchingTypeProducts = matchingProducts.filter((product) => normalize(product.productType || product.name) === typeKey);
         const parentCategory = group.name;
         const href = `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}&${matchingTypeProducts
           .map((product) => `productType=${encodeURIComponent(product.productType || product.name)}`).filter((value, index, all) => all.indexOf(value) === index).join("&")}`;
-        const startsWithQuery = [label, productType].some((value) => normalize(value).split(" ").some((word) => word.startsWith(normalizedQuery)));
+        const startsWithQuery = [label, productType].some((value) => startsWithSearchQuery(value, normalizedQuery));
         addCandidate(candidates, {
           type: "category", label, parentCategory, href,
           score: score + (startsWithQuery ? 26 : 0),
@@ -191,9 +521,161 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
     }
   }
 
+  const catalogueTypes = new Map();
+  availableProducts.forEach((product) => {
+    const productType = String(product.productType || product.name || "").trim();
+    if (!productType) return;
+    const key = `${product.categoryId || normalize(product.category)}|${normalize(productType)}`;
+    if (!catalogueTypes.has(key)) catalogueTypes.set(key, { productType, products: [] });
+    catalogueTypes.get(key).products.push(product);
+  });
+  for (const { productType, products: matchingProducts } of catalogueTypes.values()) {
+    const product = matchingProducts[0];
+    const score = Math.max(...matchingProducts.map((item) => relevance(normalizedQuery, [productType, priceSearchProductText(item)])));
+    if (!score) continue;
+    const categoryParams = new URLSearchParams();
+    if (product.categoryId) categoryParams.set("categoryId", product.categoryId);
+    else if (product.category) categoryParams.set("category", product.category);
+    categoryParams.set("productType", productType);
+    addCandidate(candidates, {
+      type: "category",
+      label: productType,
+      parentCategory: product.category || "Products",
+      href: `/shop?${categoryParams.toString()}`,
+      score,
+    });
+  }
+
   return [...candidates.values()]
     .sort((left, right) => right.score - left.score || left.label.localeCompare(right.label))
     .slice(0, MAX_SUGGESTIONS);
+}
+
+function getPriceQualifier(intent) {
+  const formatAmount = (amount) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(amount);
+  if (intent.minPrice !== null && intent.maxPrice !== null) {
+    return `between ₹${formatAmount(intent.minPrice)} and ₹${formatAmount(intent.maxPrice)}`;
+  }
+  if (intent.maxPrice !== null) {
+    return `${intent.maxPriceExclusive ? "under" : "up to"} ₹${formatAmount(intent.maxPrice)}`;
+  }
+  if (intent.minPrice !== null) return `${intent.minPriceExclusive ? "above" : "from"} ₹${formatAmount(intent.minPrice)}`;
+  return "";
+}
+
+function formatAmount(amount) {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(amount);
+}
+
+function samplePrices(products, limit) {
+  const prices = [...new Set(products
+    .map((product) => Number(product.price))
+    .filter((price) => Number.isFinite(price) && price >= 0))]
+    .sort((left, right) => left - right);
+  const count = Math.max(0, Math.floor(limit));
+  if (prices.length <= count) return prices;
+  if (count === 1) return [prices[prices.length - 1]];
+  return Array.from({ length: count }, (_, index) => prices[Math.round(index * (prices.length - 1) / (count - 1))]);
+}
+
+function buildIncompleteBudgetQueries(intent, matchingProducts, limit) {
+  if (intent.incompletePriceOperator === "range") {
+    if (intent.minPrice !== null) {
+      return samplePrices(matchingProducts.filter((product) => Number(product.price) >= intent.minPrice), limit)
+        .map((maxPrice) => `${intent.productQuery} between ${formatAmount(intent.minPrice)} and ${formatAmount(maxPrice)}`.trim());
+    }
+    const prices = [...new Set(matchingProducts
+      .map((product) => Number(product.price))
+      .filter((price) => Number.isFinite(price) && price >= 0))]
+      .sort((left, right) => left - right);
+    if (prices.length < 2) return prices.map((price) => `${intent.productQuery} between ${formatAmount(price)} and ${formatAmount(price)}`.trim());
+    const count = Math.max(1, Math.min(Math.floor(limit), prices.length - 1));
+    const ranges = [];
+    for (let index = 0; index < count; index += 1) {
+      const lowerIndex = Math.floor(index * (prices.length - 1) / count);
+      const upperIndex = Math.max(lowerIndex + 1, Math.floor((index + 1) * (prices.length - 1) / count));
+      const minPrice = prices[lowerIndex];
+      const maxPrice = prices[Math.min(upperIndex, prices.length - 1)];
+      ranges.push(`${intent.productQuery} between ${formatAmount(minPrice)} and ${formatAmount(maxPrice)}`.trim());
+    }
+    return [...new Set(ranges)];
+  }
+
+  const prices = samplePrices(matchingProducts, limit);
+  if (intent.incompletePriceOperator === "lower") {
+    return prices.map((minPrice) => `${intent.productQuery} from ${formatAmount(minPrice)}`.trim());
+  }
+  return prices.map((maxPrice) => `${intent.productQuery} up to ${formatAmount(maxPrice)}`.trim());
+}
+
+export function searchPriceSuggestions(query, { products = [], categories = [], limit = 5 } = {}) {
+  const intent = parsePriceSearchQuery(query, { categories, products });
+  if ((!intent.hasPriceConstraint && !intent.hasIncompletePriceConstraint) || !intent.isPriceSearch) return [];
+
+  const matchingProducts = products.filter((product) => isAvailable(product)
+    && !isExcludedProduct(product)
+    && (!intent.hasPriceConstraint || matchesPriceSearch(intent, product))
+    && product?.price != null && String(product.price).trim() !== "" && Number.isFinite(Number(product.price))
+    && (!intent.productQuery || relevance(intent.productQuery, [priceSearchProductText(product)]) > 0));
+  if (!matchingProducts.length) return [];
+
+  if (intent.hasIncompletePriceConstraint) {
+    return buildIncompleteBudgetQueries(intent, matchingProducts, limit)
+      .map((generatedQuery) => {
+        const generatedIntent = parsePriceSearchQuery(generatedQuery, { categories, products: matchingProducts });
+        const boundedProducts = matchingProducts.filter((product) => matchesPriceSearch(generatedIntent, product));
+        if (!boundedProducts.length) return null;
+        return {
+          type: "search",
+          label: getPriceSearchLabel(generatedIntent),
+          parentCategory: generatedIntent.categoryQuery || "Suggested search",
+          query: generatedQuery,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, Math.max(0, limit));
+  }
+
+  const suggestions = [{
+    type: "search",
+    label: getPriceSearchLabel(intent),
+    parentCategory: intent.categoryQuery || "Suggested search",
+    query,
+  }];
+  const qualifier = getPriceQualifier(intent);
+  if (intent.productQuery && qualifier && suggestions.length < limit) {
+    const categorySuggestions = searchCatalogue(intent.productQuery, {
+      products: matchingProducts,
+      categories,
+    });
+    const seenLabels = new Set([normalize(suggestions[0].label)]);
+    for (const suggestion of categorySuggestions) {
+      const label = `${suggestion.label} ${qualifier}`;
+      const key = normalize(label);
+      if (seenLabels.has(key)) continue;
+      seenLabels.add(key);
+      suggestions.push({ ...suggestion, label, query });
+      if (suggestions.length >= limit) break;
+    }
+  }
+  return suggestions.slice(0, Math.max(0, limit));
+}
+
+export function searchPartnerStores(query = "") {
+  const searchText = String(query ?? "").trim();
+  if (!searchText) return SEARCH_PARTNERS;
+  const queryTokens = normalize(parsePriceSearchQuery(searchText).productQuery)
+    .split(" ")
+    .filter((token) => token && !PARTNER_CONTEXT_TERMS.has(token));
+  if (!queryTokens.length) return [];
+  return SEARCH_PARTNERS.filter((partner) => {
+    const partnerTokens = partner.keywords.flatMap((keyword) => normalize(keyword).split(" "));
+    return queryTokens.some((queryToken) => {
+      const variants = [queryToken, ...(SEARCH_SYNONYMS.get(queryToken) || [])];
+      return variants.some((variant) => partnerTokens.some((partnerToken) => partnerToken === variant
+        || partnerToken.startsWith(variant)));
+    });
+  });
 }
 
 export function readRecentSearches() {

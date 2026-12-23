@@ -34,4 +34,6 @@
 - Unique normalized customer email.
 - Unique business slug and category slug.
 - Indexed foreign keys and common filters.
-- Soft deletion is not added globally; add it only if a module justifies retaining a deleted business record.
+- Product rows referenced by orders are retained; seller removal uses the product `ARCHIVED` status rather than physical deletion.
+- Seller deactivation uses a distinct `PAUSED` product status so only previously approved seller-paused products can be reactivated.
+- Seller business contact, address, opening-hours, and photo URL fields extend the existing `Business` row through the additive `20261223120000_seller_business_profile` migration. Existing seller ownership, business status, category links, and verification records remain unchanged.

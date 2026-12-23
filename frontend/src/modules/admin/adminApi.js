@@ -40,6 +40,42 @@ export function updateAdminProductStatus(productId, status) {
   });
 }
 
+export function listAdminCategories() {
+  return apiRequest("/admin/categories", { authenticated: true });
+}
+
+export function createAdminCategory(category) {
+  return apiRequest("/admin/categories", {
+    method: "POST",
+    body: category,
+    authenticated: true,
+  });
+}
+
+export function updateAdminCategory(categoryId, category) {
+  return apiRequest(`/admin/categories/${encodeURIComponent(categoryId)}`, {
+    method: "PATCH",
+    body: category,
+    authenticated: true,
+  });
+}
+
+export function updateAdminCategoryStatus(categoryId, active) {
+  return apiRequest(`/admin/categories/${encodeURIComponent(categoryId)}/status`, {
+    method: "PATCH",
+    body: { active },
+    authenticated: true,
+  });
+}
+
+export function reorderAdminCategories(parentId, categoryIds) {
+  return apiRequest("/admin/categories/reorder", {
+    method: "PATCH",
+    body: { parentId, categoryIds },
+    authenticated: true,
+  });
+}
+
 export function listAdminOrders() {
   return apiRequest("/admin/orders", { authenticated: true });
 }

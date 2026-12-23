@@ -1,7 +1,8 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { UserStatus, VerificationStatus } from '@prisma/client';
+import { ProductStatus, UserStatus, VerificationStatus } from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { AdminController } from './admin.module';
+import { VerificationService } from './verification.service';
 import { AdminService } from './admin.service';
 import { PrismaService } from '../database/prisma.service';
 
@@ -35,6 +36,7 @@ describe('AdminService', () => {
   const prismaMock = {
     user: { findMany: jest.fn() },
     sellerProfile: { findMany: jest.fn() },
+    product: { findMany: jest.fn() },
     auditLog: { findMany: jest.fn() },
     $transaction: jest.fn(
       async (callback: (tx: typeof transaction) => Promise<unknown>) =>
@@ -80,6 +82,40 @@ describe('AdminService', () => {
         select: expect.not.objectContaining({ passwordHash: true }),
       }),
     );
+  });
+
+  it('explains why an approved product is excluded from the customer catalogue', async () => {
+    prismaMock.product.findMany.mockImplementation(() =>
+      Promise.resolve([{
+        id: '00000000-0000-4000-8000-000000000020',
+        name: 'Slippers',
+        price: 250,
+        status: ProductStatus.APPROVED,
+        business: {
+          name: 'Sample Store',
+          status: 'DRAFT',
+          seller: {
+            userId: '00000000-0000-4000-8000-000000000002',
+            verificationStatus: VerificationStatus.APPROVED,
+            user: { status: UserStatus.ACTIVE },
+          },
+        },
+        category: { name: 'Footwear', active: true, parent: null },
+      }]),
+    );
+
+    await expect(service.listProducts()).resolves.toMatchObject([
+      {
+        id: '00000000-0000-4000-8000-000000000020',
+        status: 'approved',
+        sellerId: '00000000-0000-4000-8000-000000000002',
+        businessStatus: 'draft',
+        sellerVerificationStatus: 'approved',
+        sellerAccountStatus: 'active',
+        catalogueEligible: false,
+        publicationBlockers: ['Business status is DRAFT.'],
+      },
+    ]);
   });
 
   it('revokes customer refresh tokens and audits suspension', async () => {
@@ -182,43 +218,17 @@ describe('AdminService', () => {
     ]);
   });
 
-  it('persists seller approval and an audit record', async () => {
-    transaction.sellerProfile.findFirst.mockResolvedValue({
-      userId: '00000000-0000-4000-8000-000000000002',
-      sellerType: 'individual',
-      selectedProductTypes: [],
-      conditionalIds: [],
-      gstStatus: 'gst_enrolment',
-      healthBusinessType: null,
-      businesses: [{ id: 'business-1', documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({ type })) }],
-    });
-
-    await service.updateSellerStatus(
-      '00000000-0000-4000-8000-000000000002',
-      { action: 'approve' },
-      actor,
+  it('requires document verification for seller approval and does not activate a business', async () => {
+    await expect(
+      service.updateSellerStatus(
+        '00000000-0000-4000-8000-000000000002',
+        { action: 'approve' },
+        actor,
+      ),
+    ).rejects.toThrow(
+      'Seller approval and rejection must use the document verification workflow.',
     );
-
-    expect(transaction.sellerProfile.update).toHaveBeenCalledWith({
-      where: { userId: '00000000-0000-4000-8000-000000000002' },
-      data: {
-        verificationStatus: VerificationStatus.APPROVED,
-        statusReason: null,
-      },
-    });
-    expect(transaction.auditLog.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ action: 'Seller approved' }),
-      }),
-    );
-    expect(transaction.business.updateMany).toHaveBeenCalledWith({
-      where: { seller: { userId: '00000000-0000-4000-8000-000000000002' } },
-      data: { status: 'ACTIVE' },
-    });
-    expect(transaction.businessDocument.updateMany).toHaveBeenCalledWith({
-      where: { business: { seller: { userId: '00000000-0000-4000-8000-000000000002' } } },
-      data: { status: VerificationStatus.APPROVED, reason: null },
-    });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
   it('revokes seller refresh tokens when suspending the account', async () => {
@@ -240,7 +250,10 @@ describe('AdminService', () => {
   });
 
   it('requires an authenticated admin role for customer management routes', () => {
-    const controller = new AdminController({} as AdminService);
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
     const customer: AuthUser = {
       id: '00000000-0000-4000-8000-000000000001',
       name: 'Customer One',

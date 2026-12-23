@@ -13,6 +13,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { CheckoutService } from '../src/modules/checkout.service';
 import { InventoryReservationService } from '../src/modules/inventory-reservation.service';
 import { PrismaService } from '../src/database/prisma.service';
+import { SellersService } from '../src/modules/sellers.service';
 
 const databaseUrl = process.env.INVENTORY_TEST_DATABASE_URL;
 const describeWithDisposablePostgres = databaseUrl ? describe : describe.skip;
@@ -23,6 +24,7 @@ describeWithDisposablePostgres(
     let prisma: PrismaClient;
     let reservations: InventoryReservationService;
     let checkout: CheckoutService;
+    let sellers: SellersService;
 
     beforeAll(async () => {
       if (!databaseUrl) return;
@@ -40,6 +42,7 @@ describeWithDisposablePostgres(
       reservations = new InventoryReservationService(
         prisma as unknown as PrismaService,
       );
+      sellers = new SellersService(prisma as unknown as PrismaService);
       checkout = new CheckoutService(
         prisma as unknown as PrismaService,
         reservations,
@@ -53,7 +56,7 @@ describeWithDisposablePostgres(
       await prisma?.$disconnect();
     });
 
-    async function createCheckout() {
+    async function createCheckout(reservationQuantity = 2) {
       const suffix = crypto.randomUUID();
       const customer = await prisma.user.create({
         data: {
@@ -81,6 +84,7 @@ describeWithDisposablePostgres(
       });
 
       const products = [];
+      const sellerUserIds: string[] = [];
       for (let index = 0; index < 2; index += 1) {
         const seller = await prisma.sellerProfile.create({
           data: {
@@ -102,6 +106,7 @@ describeWithDisposablePostgres(
           },
           include: { businesses: true },
         });
+        sellerUserIds.push(seller.userId);
         const product = await prisma.product.create({
           data: {
             businessId: seller.businesses[0].id,
@@ -121,23 +126,23 @@ describeWithDisposablePostgres(
         addressId: customer.addresses[0].id,
         items: products.map((product) => ({
           productId: product.id,
-          quantity: 2,
+          quantity: reservationQuantity,
         })),
       });
 
       return {
         userId: customer.id,
+        addressId: customer.addresses[0].id,
         orderId: order.orderId,
         products,
+        sellerUserIds,
       };
     }
 
     async function expectOrderDeletionBlocked(orderId: string) {
       await expect(
         prisma.order.delete({ where: { id: orderId } }),
-      ).rejects.toMatchObject({
-        code: 'P2003',
-      });
+      ).rejects.toThrow('InventoryReservation_orderId_fkey');
       expect(
         await prisma.order.findUnique({ where: { id: orderId } }),
       ).not.toBeNull();
@@ -160,6 +165,22 @@ describeWithDisposablePostgres(
       expect(inventories.every((item) => item.reserved <= item.quantity)).toBe(
         true,
       );
+    }
+
+    async function expectInventory(
+      productId: string,
+      expectedQuantity: number,
+      expectedReserved: number,
+    ) {
+      const inventory = await prisma.inventory.findUniqueOrThrow({
+        where: { productId },
+        select: { quantity: true, reserved: true },
+      });
+      expect(inventory).toEqual({
+        quantity: expectedQuantity,
+        reserved: expectedReserved,
+      });
+      expect(inventory.quantity).toBeGreaterThanOrEqual(inventory.reserved);
     }
 
     it('reserves multiple products from multiple sellers in one checkout', async () => {
@@ -284,6 +305,130 @@ describeWithDisposablePostgres(
       expect(deleteResult).toBe('blocked');
       await expectReservedStock(fixture.products, 0);
       await expectOrderDeletionBlocked(fixture.orderId);
+    });
+
+    it('rejects setting stock below active reservations without changing either value', async () => {
+      const fixture = await createCheckout(7);
+
+      await expect(
+        sellers.updateInventory(
+          fixture.sellerUserIds[0],
+          fixture.products[0].id,
+          {
+            quantity: 6,
+            operation: 'set',
+          },
+        ),
+      ).rejects.toThrow(
+        'Stock cannot be set below the quantity already reserved.',
+      );
+      await expectInventory(fixture.products[0].id, 10, 7);
+    });
+
+    it('rejects a decrease that would make stock lower than active reservations', async () => {
+      const fixture = await createCheckout(7);
+
+      await expect(
+        sellers.updateInventory(
+          fixture.sellerUserIds[0],
+          fixture.products[0].id,
+          {
+            quantity: 4,
+            operation: 'decrease',
+          },
+        ),
+      ).rejects.toThrow(
+        'Stock cannot be decreased below the quantity already reserved or below zero.',
+      );
+      await expectInventory(fixture.products[0].id, 10, 7);
+    });
+
+    it('allows decreasing stock exactly to the active reservation total', async () => {
+      const fixture = await createCheckout(7);
+
+      await sellers.updateInventory(
+        fixture.sellerUserIds[0],
+        fixture.products[0].id,
+        {
+          quantity: 3,
+          operation: 'decrease',
+        },
+      );
+
+      await expectInventory(fixture.products[0].id, 7, 7);
+    });
+
+    it('allows increasing stock while preserving existing reservations', async () => {
+      const fixture = await createCheckout(7);
+
+      await sellers.updateInventory(
+        fixture.sellerUserIds[0],
+        fixture.products[0].id,
+        {
+          quantity: 5,
+          operation: 'increase',
+        },
+      );
+
+      await expectInventory(fixture.products[0].id, 15, 7);
+    });
+
+    it('allows setting stock when no quantity is reserved', async () => {
+      const fixture = await createCheckout();
+      await checkout.cancelCheckout(fixture.userId, fixture.orderId);
+
+      await sellers.updateInventory(
+        fixture.sellerUserIds[0],
+        fixture.products[0].id,
+        {
+          quantity: 5,
+          operation: 'set',
+        },
+      );
+
+      await expectInventory(fixture.products[0].id, 5, 0);
+    });
+
+    it('serializes a seller stock set against a concurrent checkout reservation', async () => {
+      const fixture = await createCheckout();
+      const product = fixture.products[0];
+      const [sellerUpdate, checkoutReservation] = await Promise.allSettled([
+        sellers.updateInventory(fixture.sellerUserIds[0], product.id, {
+          quantity: 5,
+          operation: 'set',
+        }),
+        checkout.createCheckout(fixture.userId, {
+          addressId: fixture.addressId,
+          items: [{ productId: product.id, quantity: 4 }],
+        }),
+      ]);
+
+      expect(
+        [sellerUpdate, checkoutReservation].filter(
+          (result) => result.status === 'fulfilled',
+        ),
+      ).toHaveLength(1);
+      const inventory = await prisma.inventory.findUniqueOrThrow({
+        where: { productId: product.id },
+        select: { quantity: true, reserved: true },
+      });
+      expect(inventory.quantity).toBeGreaterThanOrEqual(inventory.reserved);
+    });
+
+    it('does not allow another seller to update a product inventory', async () => {
+      const fixture = await createCheckout();
+
+      await expect(
+        sellers.updateInventory(
+          fixture.sellerUserIds[0],
+          fixture.products[1].id,
+          {
+            quantity: 1,
+            operation: 'set',
+          },
+        ),
+      ).rejects.toThrow('Product was not found for this seller.');
+      await expectInventory(fixture.products[1].id, 10, 2);
     });
   },
 );

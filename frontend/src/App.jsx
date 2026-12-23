@@ -1,4 +1,4 @@
-import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -61,22 +61,49 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import sareImage from "./assets/images/sare.jpeg";
+import sareeCraftsDesktopBanner from "./assets/images/sareecrafts-desktop-landscape.jpg";
+import wyseleKisanDesktopBanner from "./assets/images/wysele-kisan-desktop-landscape.jpg";
+import sareeCraftsMobileBanner from "./assets/images/sareecrafts-mobile-banner.jpg";
+import wyseleKisanMobileBanner from "./assets/images/wysele-kisan-mobile-banner.jpg";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
+import SellerVerificationPage, { SellerVerificationErrorBoundary } from "./modules/seller/SellerVerificationPage.jsx";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
 import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundary } from "./modules/admin/AdminPortal";
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, getLicenceExpiryStatus, normalizeSellerType, sellerDocumentRequirements } from "./modules/seller/verificationConfig";
 import { sellerService } from "./services/sellerService";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
 import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
-import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
+import { apiRequest, hasApiSession, isBackendSession, resolveApiAssetUrl } from "./services/api";
+import { getProductCategories } from "./services/productService";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
 import { addCustomerCartItem, clearCustomerCart, getCustomerCart, removeCustomerCartItem, synchronizeGuestCart, updateCustomerCartItem } from "./services/cartService";
 import { cartFromApi } from "./services/cartEntryMapper";
 import { fetchAndMergeGuestCart } from "./services/guestCartSync";
 import { getSellerInventory, updateSellerInventoryItem } from "./services/sellerInventoryService";
 import { buildInventoryUpdate } from "./services/sellerInventoryState";
+import {
+  archiveSellerProduct,
+  createSellerProduct,
+  getSellerParentCategoryId,
+  getSellerProductCategories,
+  getSellerProducts,
+  getSellerProductCategoryId,
+  isSellerFashionCategory,
+  mapSellerProduct,
+  mapSellerProductCategories,
+  setSellerProductStatus,
+  updateSellerProduct,
+  uploadSellerProductImages,
+} from "./modules/seller/productService";
+import {
+  buildSellerBusinessProfilePayload,
+  createSellerBusinessProfile,
+  getSellerBusinessProfile,
+  mapSellerBusinessProfile,
+  updateSellerBusinessProfile,
+} from "./modules/seller/businessProfileService.js";
+import { mapStorefrontCategories } from "./modules/customer/storefrontCategoryMapper.js";
 import { cancelCheckout, createCheckout, getCheckout } from "./services/checkoutService";
 import { validatePasswordChange } from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
@@ -88,10 +115,13 @@ import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import ShopByBudget from "./modules/customer/components/ShopByBudget";
+import { getShopByBudgetLimit, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
 import { getSimilarProducts } from "./modules/customer/recommendationService";
 import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
 import { isDatabaseProductId, mapDatabaseProduct } from "./services/catalogueMapper";
+import { resolveCatalogueDisplay } from "./services/catalogueDisplay";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -102,6 +132,7 @@ import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
 import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
 import { orderTrackingService } from "./services/orderTrackingService";
 import Footer from "./components/navigation/Footer";
+import MobileNavigation from "./components/navigation/MobileNavigation";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, getNearestHyderabadLocality, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
@@ -147,7 +178,19 @@ import {
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
-import { getRecentSearchStorageKey, matchesSearchQuery, readRecentSearches, saveRecentSearches, searchCatalogue } from "./modules/customer/smartSearch";
+import {
+  getPriceSearchLabel,
+  getRecentSearchStorageKey,
+  getSearchProductScore,
+  matchesSearchQuery,
+  parsePriceSearchQuery,
+  readRecentSearches,
+  saveRecentSearches,
+  searchCatalogue,
+  searchPartnerStores,
+  searchPriceSuggestions,
+  searchProducts,
+} from "./modules/customer/smartSearch";
 
 const MarketplaceDemoContext = createContext(null);
 
@@ -306,6 +349,7 @@ const homeCampaigns = [
 
 const salesSlides = [
   {
+    id: "fashion-men",
     category: "Fashion - Men",
     discount: "UP TO 50% OFF",
     headline: "Upgrade Your Style",
@@ -315,6 +359,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "fashion-women",
     category: "Fashion - Women",
     discount: "UP TO 60% OFF",
     headline: "The Grand Style Sale",
@@ -324,6 +369,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kids-baby",
     category: "Kids & Baby",
     discount: "UP TO 40% OFF",
     headline: "Little Stars Sale",
@@ -333,6 +379,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "home-furniture",
     category: "Home & Furniture",
     discount: "UP TO 45% OFF",
     headline: "Home Makeover Sale",
@@ -342,6 +389,7 @@ const salesSlides = [
     imagePositionMobile: "100% 50%",
   },
   {
+    id: "kitchen",
     category: "Kitchen",
     discount: "UP TO 35% OFF",
     headline: "Kitchen Carnival",
@@ -351,6 +399,7 @@ const salesSlides = [
     imagePositionMobile: "90% 50%",
   },
   {
+    id: "beauty-personal-care",
     category: "Beauty & Personal Care",
     discount: "UP TO 50% OFF",
     headline: "Beauty Fest",
@@ -360,26 +409,32 @@ const salesSlides = [
     imagePositionMobile: "0% 50%",
   },
   {
+    id: "saree-crafts",
     category: "SareeCrafts",
     headline: "Timeless Tradition. Modern Elegance.",
     description: "Discover exquisite sarees, lehengas and designer ethnic wear.",
     supportingText: "Celebrating Indian Craftsmanship.",
     action: "Explore Collection",
-    image: sareImage,
+    image: sareeCraftsDesktopBanner,
+    imageMobile: sareeCraftsMobileBanner,
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     logo: "/images/sales/sareecrafts-logo.png",
     imagePosition: "50% 0%",
-    alt: "DailyMrt Ã— Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
+    imagePositionMobile: "50% 50%",
+    alt: "DailyMrt × Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
     link: "https://sareecrafts.com/",
     isExternal: true,
   },
   {
+    id: "wysele-kisan",
     category: "Wysele Kisan",
     headline: "From Farm to Family",
     subtitle: "Fresh Produce. Local Farmers. Smarter Farming.",
     description: "Discover fresh local produce and connect with the agricultural community through Wysele Kisan.",
-    image: "/images/sales/wysele-kisan-farm.webp",
-    imagePosition: "50% 28%",
+    image: wyseleKisanDesktopBanner,
+    imageMobile: wyseleKisanMobileBanner,
+    imagePosition: "50% 42%",
+    imagePositionMobile: "50% 50%",
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     alt: "An Indian farmer harvesting fresh cabbage in a green field.",
     link: "https://wysele-kisan.vercel.app/",
@@ -390,6 +445,14 @@ const salesSlides = [
 
 function formatSalesCategory(category) {
   return repairMojibakeText(category);
+}
+
+function SalesCarouselMobileCta() {
+  return (
+    <span className="sales-carousel-mobile-actions" aria-hidden="true">
+      <span className="sales-carousel-mobile-cta">Shop Now <span>→</span></span>
+    </span>
+  );
 }
 
 function preloadSalesImage(src) {
@@ -418,9 +481,9 @@ function SalesCarousel() {
 
   useEffect(() => {
     let cancelled = false;
-    const isMobile = window.matchMedia("(max-width: 700px)").matches;
     const images = [...new Set(salesSlides.flatMap((item) => [
-      isMobile ? item.imageMobile || item.image : item.image,
+      item.image,
+      item.imageMobile,
       item.logo,
       item.dailymrtLogo,
     ].filter(Boolean)))];
@@ -506,28 +569,38 @@ function SalesCarousel() {
             href={slide.link}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`DailyMrt Ã— Wysele Kisan. ${slide.headline}. ${slide.subtitle} ${slide.description} Explore Wysele Kisan.`}
+            aria-label={`DailyMrt × Wysele Kisan. ${slide.headline}. ${slide.subtitle} ${slide.description} Explore Wysele Kisan.`}
             {...bannerInteractionProps}
           >
             <div className="sales-carousel-kisan-copy">
               <span className="sales-carousel-kisan-brand sales-carousel-kisan-brand--desktop">
-                DailyMrt <span aria-hidden="true">Ã—</span> Wysele Kisan
+                DailyMrt <span aria-hidden="true">×</span> Wysele Kisan
               </span>
               <span className="sales-carousel-kisan-brand sales-carousel-kisan-brand--mobile">
                 <img src={slide.dailymrtLogo} alt="" loading="eager" decoding="async" />
-                <span aria-hidden="true">Ã—</span>
+                <span aria-hidden="true">×</span>
                 <strong>Wysele Kisan</strong>
               </span>
               <h3 className="sales-carousel-kisan-title">{slide.headline}</h3>
               <p className="sales-carousel-kisan-subtitle">{slide.subtitle}</p>
               <p className="sales-carousel-kisan-description">{slide.description}</p>
               <span className="sales-carousel-kisan-cta" aria-hidden="true">
-                Explore Wysele Kisan <span>â†’</span>
+                Explore Wysele Kisan <span>→</span>
               </span>
             </div>
             <div className="sales-carousel-kisan-photo">
-              <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : slide.isExternal ? (
           <a
@@ -541,22 +614,29 @@ function SalesCarousel() {
             <div className="sales-carousel-partner-copy">
               <div className="sales-carousel-partner-brand">
                 <img className="sales-carousel-partner-brand-logo" src={slide.dailymrtLogo} alt="" loading="eager" decoding="async" />
-                <span className="sales-carousel-partner-brand-separator" aria-hidden="true">Ã—</span>
+                <span className="sales-carousel-partner-brand-separator" aria-hidden="true">×</span>
                 <img className="sales-carousel-partner-brand-logo" src={slide.logo} alt="" loading="eager" decoding="async" />
               </div>
               <h3 className="sales-carousel-partner-title">{slide.headline}</h3>
               <p className="sales-carousel-partner-description">{slide.description}</p>
               <p className="sales-carousel-partner-tagline">{slide.supportingText}</p>
               <span className="sales-carousel-partner-cta" aria-hidden="true">
-                {slide.action} <span>â†’</span>
+                {slide.action} <span>→</span>
               </span>
             </div>
             <div className="sales-carousel-partner-photo">
               <picture>
-                {slide.imageMobile && <source media="(max-width: 700px)" srcSet={slide.imageMobile} />}
-                <img src={slide.image} alt="" loading="eager" decoding="async" style={{ objectPosition: slide.imagePosition }} />
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
               </picture>
             </div>
+            <SalesCarouselMobileCta />
           </a>
         ) : (
           <Link
@@ -574,14 +654,18 @@ function SalesCarousel() {
               </span>
             </div>
             <div className="sales-carousel-image" key={`sales-image-${activeIndex}`}>
-              <img
-                src={slide.image}
-                alt={slide.alt}
-                loading="eager"
-                decoding="async"
-                style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
-              />
+              <picture>
+                {slide.imageMobile && <source media="(max-width: 767.98px)" srcSet={slide.imageMobile} />}
+                <img
+                  src={slide.image}
+                  alt={slide.alt}
+                  loading="eager"
+                  decoding="async"
+                  style={{ "--sales-image-position": slide.imagePosition, "--sales-image-position-mobile": slide.imagePositionMobile }}
+                />
+              </picture>
             </div>
+            <SalesCarouselMobileCta />
           </Link>
         )}
         <div className="sales-carousel-arrows">
@@ -601,12 +685,13 @@ function SalesCarousel() {
               className={index === activeIndex ? "is-active" : ""}
               aria-label={`Show ${formatSalesCategory(item.category)}: ${item.headline}`}
               aria-current={index === activeIndex ? "true" : undefined}
-              key={item.category}
+              key={item.id}
               onClick={() => setActiveIndex(index)}
             />
           ))}
         </div>
       </div>
+      <p className="sales-carousel-mobile-disclosure">Offers shown are for demonstration purposes.</p>
     </section>
   );
 }
@@ -769,6 +854,7 @@ function Icon({ name, size = 20, className = "" }) {
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7"/></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     arrow: <><path d="M5 12h14M14 7l5 5-5 5"/></>,
+    external: <><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
     arrowLeft: <><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></>,
     spark: <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>,
@@ -786,6 +872,7 @@ function Icon({ name, size = 20, className = "" }) {
     share: <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.2"/></>,
     trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
     phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92z"/>,
+    mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></>,
     mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     star: <path d="m12 2.5 2.9 6 6.6.9-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.7 6.6-.9Z"/>,
@@ -812,6 +899,7 @@ function Icon({ name, size = 20, className = "" }) {
     chat: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></>,
     invoice: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></>,
     spark: <><path d="m12 2 1.7 5.3L19 9l-5.3 1.7L12 16l-1.7-5.3L5 9l5.3-1.7Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></>,
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
   };
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -937,18 +1025,40 @@ function Reveal({ children, className = "", style }) {
 
 function renderSearchHighlight(label, query) {
   const text = String(label || "");
-  const term = query.trim();
-  const index = term ? text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
-  if (index < 0) return text;
-  return <>{text.slice(0, index)}<mark>{text.slice(index, index + term.length)}</mark>{text.slice(index + term.length)}</>;
+  const terms = parsePriceSearchQuery(query).productQuery.split(" ").filter((term) => term.length > 1);
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const matches = [];
+  terms.forEach((term) => {
+    const word = words.find((candidate) => {
+      const normalizedWord = candidate[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+      return normalizedWord === term || normalizedWord.startsWith(term) || (term.startsWith(normalizedWord) && normalizedWord.length >= 3);
+    });
+    if (word) matches.push([word.index, word.index + word[0].length]);
+  });
+  const ranges = matches.sort((left, right) => left[0] - right[0]).reduce((merged, range) => {
+    const previous = merged[merged.length - 1];
+    if (previous && range[0] <= previous[1]) previous[1] = Math.max(previous[1], range[1]);
+    else merged.push(range);
+    return merged;
+  }, []);
+  if (!ranges.length) return text;
+  return <>{ranges.map(([start, end], index) => <Fragment key={`${start}-${end}`}>
+    {index === 0 && text.slice(0, start)}<mark>{text.slice(start, end)}</mark>
+    {text.slice(end, ranges[index + 1]?.[0] ?? text.length)}
+  </Fragment>)}</>;
 }
 
-function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false }) {
+function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false, catalogueProducts = allProducts }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [productSuggestions, setProductSuggestions] = useState([]);
+  const [partnerSuggestions, setPartnerSuggestions] = useState([]);
+  const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [searchState, setSearchState] = useState("idle");
   const [searchError, setSearchError] = useState("");
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceSearchMessage, setVoiceSearchMessage] = useState("");
   const [recentSearches, setRecentSearches] = useState(readRecentSearches);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const { deliveryLocation, deliveryLocationError, persistDeliveryLocation } = useContext(MarketplaceDemoContext);
@@ -963,6 +1073,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [profileOpen, setProfileOpen] = useState(false);
   const deliveryRef = useRef(null);
   const searchFormRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const voiceRecognitionRef = useRef(null);
   const deliveryTriggerRef = useRef(null);
   const deliveryCityInputRef = useRef(null);
   const profileRef = useRef(null);
@@ -1043,27 +1155,57 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setSearchError("");
     if (!searchText) {
       setSearchSuggestions([]);
+      setProductSuggestions([]);
+      setPartnerSuggestions([]);
+      setPriceSuggestion(null);
       setSearchState("idle");
       return undefined;
     }
+    setSearchSuggestions([]);
+    setProductSuggestions([]);
+    setPartnerSuggestions([]);
+    setPriceSuggestion(null);
     setSearchState("loading");
     const timer = window.setTimeout(() => {
       try {
-        setSearchSuggestions(searchCatalogue(searchText, { products: allProducts, categories, businesses }));
+        const intent = parsePriceSearchQuery(searchText, { categories });
+        const matchingProducts = searchProducts(searchText, { products: catalogueProducts, limit: 4 });
+        const matchingPartners = searchPartnerStores(searchText);
+        const recommendationIntent = parsePriceSearchQuery(searchText, { categories, products: matchingProducts });
+        setProductSuggestions(matchingProducts);
+        setPartnerSuggestions(matchingPartners);
+        if (intent.hasPriceConstraint || intent.hasIncompletePriceConstraint) {
+          const priceSuggestions = searchPriceSuggestions(searchText, { products: catalogueProducts, categories, limit: 5 });
+          setPriceSuggestion(priceSuggestions[0] || null);
+          setSearchSuggestions(priceSuggestions.slice(1));
+        } else {
+          setSearchSuggestions(intent.productQuery
+            ? searchCatalogue(intent.productQuery, { products: catalogueProducts, categories }).slice(0, 5)
+            : []);
+          setPriceSuggestion(intent.isPriceSearch
+            ? { type: "search", label: getPriceSearchLabel(intent), parentCategory: recommendationIntent.categoryQuery || "Suggested search" }
+            : null);
+        }
         setSearchState("ready");
       } catch {
         setSearchSuggestions([]);
+        setProductSuggestions([]);
+        setPartnerSuggestions([]);
+        setPriceSuggestion(null);
         setSearchError("Search suggestions are temporarily unavailable. Press Enter to see results.");
         setSearchState("error");
       }
-    }, 280);
+    }, 180);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, catalogueProducts]);
 
   useEffect(() => {
     if (!searchOpen) return undefined;
     function closeSearchOnOutsidePointer(event) {
-      if (!searchFormRef.current?.contains(event.target)) setSearchOpen(false);
+      if (!searchFormRef.current?.contains(event.target)) {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }
     }
     document.addEventListener("pointerdown", closeSearchOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeSearchOnOutsidePointer);
@@ -1072,6 +1214,20 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     setSearchOpen(false);
   }, [location.pathname, location.search]);
+
+  const categoryOptionOffset = priceSuggestion ? 1 : 0;
+  const productOptionOffset = categoryOptionOffset + searchSuggestions.length;
+  const partnerOptionOffset = productOptionOffset + productSuggestions.length;
+  const viewAllOptionIndex = partnerOptionOffset + partnerSuggestions.length;
+  const emptySearchPartners = searchPartnerStores();
+
+  useEffect(() => () => {
+    try {
+      voiceRecognitionRef.current?.abort();
+    } catch {
+      // The recognition service may already have stopped.
+    }
+  }, []);
 
   const activeNavigationItem = CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation);
   const activeNavigationViewAllHref = activeNavigation === "HEALTH & WELLNESS"
@@ -1325,14 +1481,101 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setRecentSearches(next);
   }
 
-  function runSearch(value = query) {
+  function buildSearchHref(value, baseHref = "/shop") {
+    const searchText = value.trim();
+    if (!searchText) return baseHref;
+    const [pathname, rawParams = ""] = baseHref.split("?");
+    const params = new URLSearchParams(rawParams);
+    const intent = parsePriceSearchQuery(searchText);
+    params.set("q", searchText);
+    params.delete("minPrice");
+    params.delete("minExclusive");
+    params.delete("maxPrice");
+    params.delete("maxExclusive");
+    if (intent.minPrice !== null) params.set("minPrice", String(intent.minPrice));
+    if (intent.minPrice !== null && intent.minPriceExclusive) params.set("minExclusive", "1");
+    if (intent.maxPrice !== null) params.set("maxPrice", String(intent.maxPrice));
+    if (intent.maxPrice !== null && intent.maxPriceExclusive) params.set("maxExclusive", "1");
+    if ((intent.sortByPrice || (intent.isPriceSearch && !intent.productQuery)) && !params.has("sort")) {
+      params.set("sort", "price-low");
+    }
+    return `${pathname}?${params.toString()}`;
+  }
+
+  function runSearch(value = query, baseHref = "/shop") {
     const searchText = value.trim();
     if (!searchText) return;
     updateRecentSearches(searchText);
     setQuery(searchText);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
-    navigate(`/shop?q=${encodeURIComponent(searchText)}`);
+    navigate(buildSearchHref(searchText, baseHref));
+  }
+
+  function toggleVoiceSearch() {
+    if (voiceListening) {
+      try {
+        voiceRecognitionRef.current?.stop();
+      } catch {
+        // The recognition service may already have stopped.
+      }
+      setVoiceSearchMessage("Voice search stopped.");
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceSearchMessage("Voice search is not supported in this browser. You can type your search instead.");
+      setSearchOpen(true);
+      searchInputRef.current?.focus();
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || "en-IN";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map((result) => result[0]?.transcript || "")
+          .join(" ")
+          .trim();
+        if (!transcript) return;
+        setQuery(transcript);
+        setSearchOpen(true);
+        setVoiceSearchMessage("Voice search captured. Press Enter to search.");
+        searchInputRef.current?.focus();
+      };
+      recognition.onerror = (event) => {
+        const messages = {
+          "not-allowed": "Microphone access was blocked. Allow microphone access in your browser to use voice search.",
+          "service-not-allowed": "Voice search is unavailable. You can type your search instead.",
+          "no-speech": "No speech was detected. Try again or type your search.",
+          "audio-capture": "No microphone was found. Connect a microphone or type your search.",
+          network: "Voice search could not connect. Check your connection or type your search.",
+        };
+        setVoiceSearchMessage(messages[event.error] || "Voice search could not start. You can type your search instead.");
+        setSearchOpen(true);
+        setVoiceListening(false);
+        voiceRecognitionRef.current = null;
+      };
+      recognition.onend = () => {
+        setVoiceListening(false);
+        if (voiceRecognitionRef.current === recognition) voiceRecognitionRef.current = null;
+      };
+      voiceRecognitionRef.current = recognition;
+      setVoiceSearchMessage("Listening… Speak now.");
+      setSearchOpen(true);
+      setVoiceListening(true);
+      recognition.start();
+    } catch {
+      voiceRecognitionRef.current = null;
+      setVoiceListening(false);
+      setVoiceSearchMessage("Voice search could not start. Check microphone access or type your search.");
+      setSearchOpen(true);
+    }
   }
 
   function selectSearchSuggestion(suggestion) {
@@ -1341,19 +1584,70 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       runSearch(suggestion.label);
       return;
     }
-    updateRecentSearches(query);
-    setSearchOpen(false);
-    setActiveSearchIndex(-1);
-    if (suggestion.type === "view-all") {
-      navigate(`/shop?q=${encodeURIComponent(query.trim())}`);
+    if (suggestion.type === "partner") {
+      window.open(suggestion.partner.url, "_blank", "noopener,noreferrer");
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
       return;
     }
-    navigate(suggestion.href);
+    if (suggestion.type === "search" || suggestion.type === "view-all") {
+      runSearch(suggestion.query || query);
+      return;
+    }
+    if (suggestion.type === "product") {
+      updateRecentSearches(query);
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
+      navigate(`/product/${encodeURIComponent(String(suggestion.product.id))}`);
+      return;
+    }
+    if (suggestion.type === "category") {
+      runSearch(query, suggestion.href);
+    }
+  }
+
+  function selectSearchOptionAt(index, isEmptyQuery) {
+    if (isEmptyQuery) {
+      if (index < recentSearches.length) {
+        selectSearchSuggestion({ type: "recent", label: recentSearches[index] });
+      } else {
+        selectSearchSuggestion({ type: "partner", partner: emptySearchPartners[index - recentSearches.length] });
+      }
+      return;
+    }
+    let optionIndex = 0;
+    if (priceSuggestion) {
+      if (index === optionIndex) {
+        selectSearchSuggestion(priceSuggestion);
+        return;
+      }
+      optionIndex += 1;
+    }
+    if (index < optionIndex + searchSuggestions.length) {
+      selectSearchSuggestion(searchSuggestions[index - optionIndex]);
+      return;
+    }
+    optionIndex += searchSuggestions.length;
+    if (index < optionIndex + productSuggestions.length) {
+      selectSearchSuggestion({ type: "product", product: productSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += productSuggestions.length;
+    if (index < optionIndex + partnerSuggestions.length) {
+      selectSearchSuggestion({ type: "partner", partner: partnerSuggestions[index - optionIndex] });
+      return;
+    }
+    optionIndex += partnerSuggestions.length;
+    if (searchState === "ready" && index === optionIndex) {
+      selectSearchSuggestion({ type: "view-all" });
+    }
   }
 
   function handleSearchKeyDown(event) {
     const isEmptyQuery = !query.trim();
-    const selectableCount = isEmptyQuery ? recentSearches.length : searchSuggestions.length + (searchState === "ready" ? 1 : 0);
+    const selectableCount = isEmptyQuery
+      ? recentSearches.length + emptySearchPartners.length
+      : (priceSuggestion ? 1 : 0) + searchSuggestions.length + productSuggestions.length + partnerSuggestions.length + (searchState === "ready" ? 1 : 0);
     if (event.key === "Escape") {
       if (searchOpen) {
         event.preventDefault();
@@ -1373,7 +1667,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     }
     if (event.key === "Enter" && searchOpen && query.trim()) {
       event.preventDefault();
-      runSearch(query);
+      if (activeSearchIndex >= 0) selectSearchOptionAt(activeSearchIndex, false);
+      else runSearch(query);
+      return;
+    }
+    if (event.key === "Enter" && searchOpen && isEmptyQuery && activeSearchIndex >= 0) {
+      event.preventDefault();
+      selectSearchOptionAt(activeSearchIndex, true);
     }
   }
 
@@ -1466,6 +1766,59 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     </button>;
   }
 
+  function renderProductSuggestion(product, index, active = false) {
+    return <button
+      key={`product-${product.id}`}
+      id={`navbar-search-option-${index}`}
+      type="button"
+      role="option"
+      aria-selected={active}
+      aria-label={`View ${product.name} for ${formatCurrency(product.price)}`}
+      className={`nav-search-suggestion nav-search-product-suggestion${active ? " is-active" : ""}`}
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => selectSearchSuggestion({ type: "product", product })}
+    >
+      <span className="nav-search-suggestion-image">
+        {product.image
+          ? <img src={product.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+          : <Icon name="search" size={17} />}
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{renderSearchHighlight(product.name, parsePriceSearchQuery(query).productQuery)}</strong>
+        <small>{product.category || product.productType || "Product"}</small>
+      </span>
+      <strong className="nav-search-product-price">{formatCurrency(product.price)}</strong>
+    </button>;
+  }
+
+  function renderPartnerSuggestion(partner, index, active = false) {
+    return <a
+      key={partner.id}
+      id={`navbar-search-option-${index}`}
+      role="option"
+      aria-selected={active}
+      aria-label={`${partner.name}: ${partner.description} (opens in a new tab)`}
+      className={`nav-search-suggestion nav-search-partner-suggestion${active ? " is-active" : ""}`}
+      href={partner.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onMouseEnter={() => setActiveSearchIndex(index)}
+      onClick={() => {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }}
+    >
+      <span className="nav-search-partner-logo">
+        <img src={partner.logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+      </span>
+      <span className="nav-search-suggestion-copy">
+        <strong>{partner.name}</strong>
+        <small>{partner.description}</small>
+      </span>
+      <Icon name="external" size={15} className="nav-search-partner-external" />
+    </a>;
+  }
+
   function detectMyLocation() {
     setDeliveryError("");
     setDeliveryInfo("");
@@ -1547,7 +1900,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setDeliveryInfo("");
     setSearchedLocation(null);
     setDeliveryOpen(false);
-    setDeliveryNotice(`Delivery location saved: ${location.city} â€“ ${location.pinCode}`);
+    setDeliveryNotice(`Delivery location saved: ${location.city} – ${location.pinCode}`);
     deliveryTriggerRef.current?.focus();
   }
 
@@ -1593,11 +1946,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           })}
         </nav>
         <form className={`nav-search${searchOpen ? " has-autocomplete" : ""}`} onSubmit={submit} ref={searchFormRef}>
-          <Icon name="search" size={18} />
+          <Icon name="search" size={21} />
           <input
+            ref={searchInputRef}
             value={query}
-            onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
+            onChange={(event) => { setQuery(event.target.value); setVoiceSearchMessage(""); setSearchOpen(true); }}
             onFocus={() => setSearchOpen(true)}
+            onClick={() => setSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}
             placeholder="Search products..."
             aria-label="Search products, brands and local stores"
@@ -1607,7 +1962,16 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             aria-activedescendant={activeSearchIndex >= 0 ? `navbar-search-option-${activeSearchIndex}` : undefined}
             autoComplete="off"
           />
+          <button
+            type="button"
+            className={`nav-mic-button${voiceListening ? " is-listening" : ""}`}
+            aria-label={voiceListening ? "Stop voice search" : "Start voice search"}
+            aria-pressed={voiceListening}
+            title={voiceListening ? "Listening… Click to stop" : "Search by voice"}
+            onClick={toggleVoiceSearch}
+          ><Icon name="mic" size={21} /></button>
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
+            {voiceSearchMessage && <div className={`nav-voice-status${voiceListening ? " is-listening" : ""}`} role="status">{voiceSearchMessage}</div>}
             {!query.trim() ? <>
               <div className="nav-search-dropdown-heading"><strong>Recent searches</strong>{recentSearches.length > 0 && <button type="button" onClick={clearRecentSearches}>Clear all</button>}</div>
               {recentSearches.length ? <div className="nav-search-recent-list">{recentSearches.map((item, index) => <div className="nav-search-recent-row" key={`${item}-${index}`}>
@@ -1619,16 +1983,28 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   setRecentSearches(next);
                   saveRecentSearches(next);
                   setActiveSearchIndex(-1);
-                }}>Ã—</button>
+                }}>×</button>
               </div>)}</div> : <p className="nav-search-empty-hint">Your recent searches will appear here.</p>}
+              <div className="nav-search-group nav-search-partners">
+                <h3>Explore Partner Stores</h3>
+                {emptySearchPartners.map((partner, index) => renderPartnerSuggestion(partner, recentSearches.length + index, activeSearchIndex === recentSearches.length + index))}
+              </div>
               <div className="nav-search-trending"><strong>Trending searches</strong><p>Trending searches will appear when marketplace search analytics are available.</p></div>
             </> : <>
-              <div className="nav-search-dropdown-heading"><strong>Categories &amp; product types</strong><span>{query.trim()}</span></div>
-              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Finding matching categories...</div>}
+              <div className="nav-search-dropdown-heading"><strong>Search recommendations</strong></div>
+              {searchState === "loading" && <div className="nav-search-status" role="status"><span className="nav-search-spinner" />Searching products and categories...</div>}
               {searchState === "error" && <div className="nav-search-status is-error" role="alert">{searchError}</div>}
-              {searchState === "ready" && !searchSuggestions.length && <div className="nav-search-status">No matching categories or product types. Press Enter to search the full catalogue.</div>}
-              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, index, activeSearchIndex === index))}
-              {searchState === "ready" && <button id={`navbar-search-option-${searchSuggestions.length}`} type="button" role="option" aria-selected={activeSearchIndex === searchSuggestions.length} className={`nav-search-view-all${activeSearchIndex === searchSuggestions.length ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(searchSuggestions.length)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
+              {searchState === "ready" && priceSuggestion && renderSearchSuggestion(priceSuggestion, 0, activeSearchIndex === 0)}
+              {searchState === "ready" && searchSuggestions.map((suggestion, index) => renderSearchSuggestion(suggestion, categoryOptionOffset + index, activeSearchIndex === categoryOptionOffset + index))}
+              {searchState === "ready" && productSuggestions.length > 0 && <div className="nav-search-group"><h3>Matching products</h3>
+                {productSuggestions.map((product, index) => renderProductSuggestion(product, productOptionOffset + index, activeSearchIndex === productOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && partnerSuggestions.length > 0 && <div className="nav-search-group nav-search-partners">
+                <h3>Partner stores</h3>
+                {partnerSuggestions.map((partner, index) => renderPartnerSuggestion(partner, partnerOptionOffset + index, activeSearchIndex === partnerOptionOffset + index))}
+              </div>}
+              {searchState === "ready" && !searchSuggestions.length && !productSuggestions.length && !priceSuggestion && !partnerSuggestions.length && <div className="nav-search-status">No matching products or categories. Press Enter to see all results.</div>}
+              {searchState === "ready" && <button id={`navbar-search-option-${viewAllOptionIndex}`} type="button" role="option" aria-selected={activeSearchIndex === viewAllOptionIndex} className={`nav-search-view-all${activeSearchIndex === viewAllOptionIndex ? " is-active" : ""}`} onMouseEnter={() => setActiveSearchIndex(viewAllOptionIndex)} onClick={() => selectSearchSuggestion({ type: "view-all" })}>
                 View all results for "{query.trim()}" <Icon name="arrow" size={16} />
               </button>}
             </>}
@@ -1686,7 +2062,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   aria-describedby={deliveryError ? "delivery-location-error" : undefined}
                 />
                 <datalist id="hyderabad-locality-options">
-                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} â€“ {code}</option>)}
+                  {HYDERABAD_LOCALITIES.map(([locality, code]) => <option key={locality} value={locality}>{locality} – {code}</option>)}
                 </datalist>
               </div>
               <div>
@@ -1721,7 +2097,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             {searchedLocation && (
               <div className="delivery-search-result" role="status">
                 <span className="delivery-search-result-icon"><Icon name="pin" size={16} /></span>
-                <span><strong>{searchedLocation.city} â€“ {searchedLocation.pinCode}</strong><small>{searchedLocation.distanceKm === undefined ? "Hyderabad service area" : `Nearest area Â· about ${searchedLocation.distanceKm} km from its center`}</small></span>
+                <span><strong>{searchedLocation.city} – {searchedLocation.pinCode}</strong><small>{searchedLocation.distanceKm === undefined ? "Hyderabad service area" : `Nearest area · about ${searchedLocation.distanceKm} km from its center`}</small></span>
                 <Icon name="check" size={17} />
               </div>
             )}
@@ -1908,7 +2284,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
-              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal todayâ€™s surprise" },
+              { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today's surprise" },
             ] : []}
             groups={activeNavigation === "HEALTH & WELLNESS"
               ? healthcareMegaMenuGroups
@@ -1949,7 +2325,7 @@ function Drawer({ open, onClose }) {
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Mobile navigation">
-        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">Ã—</button></div>
+        <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">×</button></div>
         <nav>
           <NavLink to="/" onClick={onClose}>Home</NavLink>
           <NavLink to="/shop" onClick={onClose}>Shop</NavLink>
@@ -1972,28 +2348,45 @@ function CategoryCard({ category, onSelect, selectedCategoryId }) {
       aria-expanded={selectedCategoryId === category.id}
       onClick={() => category.id === HEALTHCARE_CATEGORY_ID ? navigate("/health-wellness") : onSelect(category)}
     >
-      <span className="category-photo-wrap"><img src={category.image} alt="" loading="lazy" /></span>
+      <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
       <h3>{category.name}</h3>
     </button>
   );
 }
 
 function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus }) {
+  const marketplace = useContext(MarketplaceDemoContext);
   const allProducts = catalogueProducts;
   return (
     <>
       <main>
         <Reveal><section className="section categories-section">
-          <div className="section-head">
-            <div><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
-            <Link to="/categories" className="text-link">View All Categories <Icon name="arrow" size={17} /></Link>
+          <div className="section-head categories-section-head">
+            <div className="categories-section-intro"><span className="eyebrow">Find your next favourite</span><h2>Shop the Latest Deals</h2><p>Explore the stores and products that make your neighbourhood unique.</p></div>
+            <div className="categories-section-aside">
+              <div className="categories-section-partners">
+                <span className="categories-section-partners-label">Explore Our Partners</span>
+                <div className="categories-section-partner-list">
+                  <a className="categories-section-partner" href="https://sareecrafts.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit Saree Crafts (opens in a new tab)">
+                    <img src="/images/sales/sareecrafts-logo.png" alt="Saree Crafts" loading="lazy" decoding="async" />
+                  </a>
+                  <a className="categories-section-partner categories-section-partner--wysele" href="https://wysele-kisan.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Visit Wysele Kisan (opens in a new tab)">
+                    <img src="/images/sales/wysele-kisan-logo.png" alt="" loading="lazy" decoding="async" />
+                    <span>Wysele Kisan</span>
+                  </a>
+                </div>
+              </div>
+              <Link to="/categories" className="text-link categories-section-all-link">View All Categories <Icon name="arrow" size={17} /></Link>
+            </div>
           </div>
           <SalesCarousel />
         </section></Reveal>
 
+        <Reveal><ShopByBudget /></Reveal>
+
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
-        <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        <Reveal><FeaturedProducts categories={marketplace.storefrontCategories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
       </main>
     </>
   );
@@ -2027,23 +2420,25 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 
     <section className="healthcare-section">
       <div className="section-head"><div><span className="eyebrow">Popular wellness picks</span><h2>Everyday health essentials</h2></div><Link className="text-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore all</Link></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No health & wellness products are available yet.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No health & wellness products are available yet.</p></div>}</div>
     </section>
 
     <section className="healthcare-section">
       <div className="section-head"><div><span className="eyebrow">Local wellness storefronts</span><h2>Featured Wellness Stores</h2></div></div>
-      <div className="healthcare-store-grid">{pharmacies.map((business) => <Link key={business.id} className="healthcare-store-card" to={`/business/${business.slug}`}><img src={business.image} alt="" loading="lazy" /><span><b>{business.name}</b><small>{business.district}, Hyderabad Â· Demo storefront Â· Not verified</small></span></Link>)}</div>
+      <div className="healthcare-store-grid">{pharmacies.map((business) => <Link key={business.id} className="healthcare-store-card" to={`/business/${business.slug}`}><img src={business.image} alt="" loading="lazy" /><span><b>{business.name}</b><small>{business.district}, Hyderabad · Demo storefront · Not verified</small></span></Link>)}</div>
     </section>
 
     <section className="healthcare-section healthcare-deals">
       <div className="section-head"><div><span className="eyebrow">Current offers</span><h2>Health & Wellness Deals</h2></div></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
       <Link className="button secondary healthcare-all-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore All Health & Wellness Products <Icon name="arrow" size={17} /></Link>
     </section>
   </main>;
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = searchParams.toString();
@@ -2085,8 +2480,31 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       ? group.subcategories.flatMap((item) => getProductTypesForSubcategory(item, allProducts))
       : []))]
     : [];
-  const searchTerm = (searchParams.get("q") ?? "").trim().toLocaleLowerCase();
-  const sortOrder = searchParams.get("sort") || "recommended";
+  const searchQuery = (searchParams.get("q") ?? "").trim();
+  const searchTerm = searchQuery.toLocaleLowerCase();
+  const searchIntent = parsePriceSearchQuery(searchQuery, { categories });
+  const requestedMinPrice = searchParams.has("minPrice") ? Number(searchParams.get("minPrice")) : searchIntent.minPrice;
+  const requestedMaxPrice = searchParams.has("maxPrice") ? Number(searchParams.get("maxPrice")) : searchIntent.maxPrice;
+  const searchMinPrice = Number.isFinite(requestedMinPrice) ? requestedMinPrice : null;
+  const searchMaxPrice = Number.isFinite(requestedMaxPrice) ? requestedMaxPrice : null;
+  const minPriceExclusive = searchParams.has("minPrice")
+    ? searchParams.get("minExclusive") === "1"
+    : searchIntent.minPriceExclusive;
+  const maxPriceExclusive = searchParams.has("maxPrice")
+    ? searchParams.get("maxExclusive") === "1"
+    : searchIntent.maxPriceExclusive;
+  const sortOrder = searchParams.get("sort")
+    || (searchIntent.sortByPrice || (searchIntent.isPriceSearch && !searchIntent.productQuery) ? "price-low" : "recommended");
+  const hasSearchPriceFilter = searchMinPrice !== null || searchMaxPrice !== null;
+  const searchPriceSummary = searchMinPrice !== null && searchMaxPrice !== null
+    ? `Between ${formatCurrency(searchMinPrice)} and ${formatCurrency(searchMaxPrice)}`
+    : searchMinPrice !== null
+      ? `${minPriceExclusive ? "Above" : "From"} ${formatCurrency(searchMinPrice)}`
+      : searchMaxPrice !== null
+        ? `${maxPriceExclusive ? "Below" : "Up to"} ${formatCurrency(searchMaxPrice)}`
+        : "";
+  const budgetLimit = getShopByBudgetLimit(searchParams);
+  const isBudgetListing = budgetLimit !== null;
   const categoryProducts = (categoryId === "fashion-men"
     ? getProductsForMenCategoryPath(allProducts, categoryPath)
     : allProducts.filter((product) => category === "All" || product.category === category))
@@ -2153,19 +2571,25 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     }, { replace });
   }
 
-  function clearShopFilterParams(params) {
+  function clearShopFilterParams(params, { preserveBudget = false } = {}) {
+    const preservedBudget = preserveBudget ? getShopByBudgetLimit(params) : null;
     new Set([
       ...FORMAL_SHIRT_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...MEN_FASHION_FILTER_KEYS.map((key) => `filter_${key}`),
       ...SAREE_FILTER_SECTIONS.map((section) => `filter_${section.key}`),
       ...TOPWEAR_FILTER_KEYS.map((key) => `filter_${key}`),
-      "filter_brand", "minPrice", "maxPrice", "pricePreset",
+      "filter_brand", "minPrice", "maxPrice", "maxExclusive", "pricePreset", "budget",
+      "minExclusive",
     ]).forEach((key) => params.delete(key));
+    if (preservedBudget !== null) {
+      params.set("budget", String(preservedBudget));
+      params.set("maxPrice", String(preservedBudget));
+    }
   }
 
   function selectCategory(nextCategory) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
@@ -2186,13 +2610,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   function selectMenCategoryPath(path) {
     updateSearchParams((params) => {
-      clearShopFilterParams(params);
+      clearShopFilterParams(params, { preserveBudget: true });
       params.delete("browseGroup");
       params.delete("browseSubcategory");
       params.delete("productType");
       params.delete("filter_occasion");
       params.delete("filter_type");
-      params.set("category", "Fashion - Men");
+      params.set("category", "Fashion – Men");
       params.set("categoryId", "fashion-men");
       params.set("categoryPath", path);
     });
@@ -2211,6 +2635,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   function updatePriceRange(minimum, maximum) {
     updateSearchParams((params) => {
       params.delete("pricePreset");
+      params.delete("maxExclusive");
       if (minimum === "" || minimum == null) params.delete("minPrice");
       else params.set("minPrice", String(minimum));
       if (maximum === "" || maximum == null) params.delete("maxPrice");
@@ -2240,7 +2665,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
-  const matchingSearch = categoryProducts.filter((product) => !searchTerm || matchesSearchQuery(searchTerm, product));
+  const matchingSearch = categoryProducts.filter((product) => {
+    if (searchTerm && !matchesSearchQuery(searchIntent, product)) return false;
+    const price = Number(product.price);
+    if (searchMinPrice !== null && (!Number.isFinite(price)
+      || price < searchMinPrice || (minPriceExclusive && price === searchMinPrice))) return false;
+    if (isBudgetListing && !isProductWithinBudget(product, budgetLimit)) return false;
+    if (searchMaxPrice !== null && !isBudgetListing && (!Number.isFinite(price)
+      || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
+    return true;
+  });
+  const searchProductScores = new Map(searchIntent.productQuery
+    ? matchingSearch.map((product) => [
+      String(product.id ?? product.name),
+      getSearchProductScore(searchIntent, product),
+    ])
+    : []);
   const filteredProducts = isSareeListing
     ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
@@ -2260,6 +2700,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const visible = [...filteredProducts].sort((a, b) => {
     if (sortOrder === "price-low") return a.price - b.price;
     if (sortOrder === "price-high") return b.price - a.price;
+    if (sortOrder === "recommended" && searchIntent.productQuery) {
+      return searchProductScores.get(String(b.id ?? b.name)) - searchProductScores.get(String(a.id ?? a.name)) || a.price - b.price;
+    }
     if (sortOrder === "discount") {
       const discount = (product) => Number(product.originalPrice) > Number(product.price)
         ? (Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)
@@ -2296,7 +2739,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     filterChips.push({
       key: "price",
       value: formalFilters.pricePreset || `${formalFilters.minPrice}-${formalFilters.maxPrice}`,
-      label: preset?.label || `â‚¹${formalFilters.minPrice || "0"} â€“ â‚¹${formalFilters.maxPrice || "Any"}`,
+      label: preset?.label || `₹${formalFilters.minPrice || "0"} – ₹${formalFilters.maxPrice || "Any"}`,
     });
   }
   const categoryTitle = isFormalShirtListing
@@ -2310,7 +2753,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     : categoryId === "fashion-men" && categoryPath !== "men"
       ? categoryPathLabel || "Men's Fashion"
       : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
-  const shopHeading = requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
+  const shopHeading = isBudgetListing
+    ? `${category === "All" ? "Products" : category} Under ${formatCurrency(budgetLimit)}`
+    : requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
   const categoryBrowseBreadcrumb = browseGroup
     ? [
       { label: browseGroup.name, to: buildCategoryBrowseUrl(browseGroup.id) },
@@ -2384,19 +2829,19 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   return (
     <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
-      {catalogueDemoFallback && catalogueStatus === "success" && <p className="auth-feedback" role="status">The live catalogue is empty. Showing local demo products.</p>}
+      {catalogueDemoFallback && catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
           {categoryBrowseBreadcrumb.map((item, index) => (
             <span className="shop-breadcrumb-item" key={`${item.label}-${index}`}>
-              <span aria-hidden="true">â€º</span>
+              <span aria-hidden="true">›</span>
               {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
             </span>
           ))}
         </nav>
       )}
-      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{browseGroup ? shopHeading : "Shop Local"}</h1><p>{browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
+      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
         {categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
@@ -2415,7 +2860,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           />
         ) : (
           <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
-            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "âˆ’" : "+"}</span></button>
+            <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
             <div className="filters-list">
               <h2>Categories</h2>
               <div className="category-list" aria-label="Product categories">
@@ -2454,7 +2899,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                 if (nextSubcategory !== "all") query.set("subcategory", nextSubcategory);
                 navigate(`/shop?${query.toString()}`, { replace: true });
               }}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>}
+              {!isTopwearListing && !isSareeListing && <label className="sort-bar">Price range <select aria-label="Filter products by price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>}
               {!isTopwearListing && !isSareeListing && <label className="sort-bar">Availability <select aria-label="Filter products by availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>}
               <label className="sort-bar">Sort By
                 <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}>
@@ -2473,7 +2918,10 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
               <label className="sort-bar mobile-sort">Sort by <select aria-label="Sort products" value={sortOrder} onChange={(event) => updateSearchParams((params) => params.set("sort", event.target.value))}><option value="recommended">{isMenFashionListing ? "Relevance" : "Recommended"}</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>{isMenFashionListing && <><option value="newest" disabled={!hasListingDates}>Newest First</option><option value="rating">Customer Rating</option><option value="discount">Best Discount</option></>}</select></label>
             </div>
           </div>
-          <p className="shop-result-count">{visible.length} {visible.length === 1 ? "product" : "products"}</p>
+          <p className="shop-result-count">
+            {visible.length} {visible.length === 1 ? "product" : "products"}
+            {(searchPriceSummary || searchIntent.sortByPrice) && <span> · {searchPriceSummary || "Lowest price first"}</span>}
+          </p>
           {(isMenFashionListing || isSareeListing) && filterChips.length > 0 && (
             <div className="applied-filter-bar">
               <div className="applied-filter-chips" aria-label="Applied filters">
@@ -2487,25 +2935,24 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                       : toggleFilter(chip.key, chip.value, false)}
                     aria-label={`Remove ${chip.label} filter`}
                   >
-                    {chip.label}<span aria-hidden="true">Ã—</span>
+                    {chip.label}<span aria-hidden="true">×</span>
                   </button>
                 ))}
               </div>
               <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
-          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading productsâ€¦</p></div> : visible.length > 0 ? <>
-            {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
+          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
         </section>
       </div>
       <UiDrawer open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)} title="Filters" className="shop-filter-drawer">
         <div className="shop-filter-drawer-content">
           {availableProductTypeFilters.length > 0 && <label>Product type<select aria-label="Filter products by type" value={draftProductType} onChange={(event) => setDraftProductType(event.target.value)}><option value="all">All types</option>{draftProductType === "selected" && <option value="selected" disabled>Selected collection</option>}{availableProductTypeFilters.map((type) => <option value={type} key={type}>{type}</option>)}</select></label>}
           {category === HEALTHCARE_CATEGORY_NAME && <label>Health & Wellness type<select aria-label="Filter products by health and wellness type" value={draftHealthcareSubcategory} onChange={(event) => setDraftHealthcareSubcategory(event.target.value)}><option value="all">All health & wellness types</option>{HEALTHCARE_SUBCATEGORIES.map(({ name }) => <option key={name} value={name}>{name}</option>)}</select></label>}
-          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select></label>
+          <label>Price range<select aria-label="Filter products by price range" value={draftPriceRange} onChange={(event) => setDraftPriceRange(event.target.value)}><option value="all">Any price</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select></label>
           <label>Availability<select aria-label="Filter products by availability" value={draftAvailability} onChange={(event) => setDraftAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
         </div>
         <div className="shop-filter-drawer-actions"><Button variant="secondary" onClick={clearFilterDrawer}>Clear All</Button><Button onClick={applyFilterDrawer}>Apply Filters</Button></div>
@@ -2515,6 +2962,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 }
 
 function Categories() {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const [selectedCategory, setSelectedCategory] = useState(null);
   const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
 
@@ -2522,7 +2971,7 @@ function Categories() {
     <>
       <main className="inner-page">
         <div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div>
-        <div className="category-grid page-categories">
+        {marketplace.categoryLoading ? <div className="empty-state compact" role="status"><p>Loading categories…</p></div> : categories.length === 0 ? <div className="empty-state compact"><p>No active product categories are configured yet.</p></div> : <div className="category-grid page-categories">
           {categories.map((category) => (
             <CategoryCard
               category={category}
@@ -2531,7 +2980,7 @@ function Categories() {
               selectedCategoryId={selectedCategory?.id}
             />
           ))}
-        </div>
+        </div>}
       </main>
       {selectedCategory && selectedGroup && (
         <MegaMenu
@@ -2624,7 +3073,7 @@ function Businesses() {
               <h3>{business.name}</h3>
             </div>
             <span className="business-discovery-category">{business.categoryLabel}</span>
-            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} â€“ {business.pincode}</span>
+            <span className="business-card-locality"><Icon name="pin" size={14} /> {business.district} – {business.pincode}</span>
             <div className="business-discovery-meta">
               <span><Icon name="star" size={15} /> {business.rating} ({business.reviewCount} reviews)</span>
               <span><Icon name="package" size={15} /> {count} products</span>
@@ -2788,7 +3237,7 @@ function FashionSizeChartModal({ product, open, onClose }) {
     <Modal open={open} onClose={onClose} title="Size Chart">
       <div className="fashion-size-chart">
         <h3>{product.name}</h3>
-        <p className="fashion-size-demo-note">Sample catalogue measurements â€” not verified seller measurements.</p>
+        <p className="fashion-size-demo-note">Sample catalogue measurements — not verified seller measurements.</p>
         {chart ? (
           <>
             <div className="fashion-unit-toggle" aria-label="Measurement units"><button type="button" className={unit === "in" ? "active" : ""} onClick={() => setUnit("in")}>Inches</button><button type="button" className={unit === "cm" ? "active" : ""} onClick={() => setUnit("cm")}>Centimetres</button></div>
@@ -2846,7 +3295,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
       <main className="inner-page product-detail product-detail-unavailable">
         {productLoading
           ? <p role="status">Loading product details...</p>
-          : <p role={productError ? "alert" : "status"}>{productError ? "We couldnâ€™t load this product right now." : "This product could not be found."}</p>}
+          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn't load this product right now." : "This product could not be found."}</p>}
       </main>
     );
   }
@@ -2937,9 +3386,9 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
         <h1>{product.name}</h1>
-        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>âœ“</i>}</p>
-        <strong className="detail-price">â‚¹{product.price.toLocaleString("en-IN")}</strong>
-        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: â‚¹{(product.price * quantity).toLocaleString("en-IN")}</span>
+        <p className="detail-seller">{product.seller} {sellerProfile?.verified && <i>✓</i>}</p>
+        <strong className="detail-price">₹{product.price.toLocaleString("en-IN")}</strong>
+        <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: ₹{(product.price * quantity).toLocaleString("en-IN")}</span>
         {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on DailyMrt.</p>}
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
@@ -2952,11 +3401,11 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         ) : product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
-          <p>{deliveryLocation ? `${deliveryLocation.city} Â· ${deliveryLocation.pinCode} Â· Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
+          <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
           <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
-        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>âˆ’</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
         {isPurchaseRestricted
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
@@ -3013,7 +3462,7 @@ function CartItemRow({ item, availability, selected, onSelectionChange, onQuanti
           </select>
         </label>
       </div>
-      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} Â· Returns: {item.returnPolicy || "7-day returns"}</p>
+      <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
         <button type="button" className="cart-text-action" disabled={actionsDisabled} onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
@@ -3106,7 +3555,7 @@ function CouponEntry({ cart, couponCode, setCouponCode, user, deliveryLocation }
 function DeliveryPincode({ variant = "summary" }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   return <div className={`delivery-location${variant === "cart" ? " cart-delivery-check" : ""}`}>
-    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} Â· ${deliveryLocation.city}` : "Choose your location"}</strong></div>
+    <div><span className={variant === "cart" ? "cart-delivery-title" : "eyebrow"}>{variant === "cart" ? "Check delivery time" : "Delivering to"}</span><strong>{deliveryLocation ? `${deliveryLocation.pinCode} · ${deliveryLocation.city}` : "Choose your location"}</strong></div>
     <button type="button" className={variant === "cart" ? "cart-pincode-button" : "cart-text-action"} onClick={requestDeliveryPicker}>{deliveryLocation ? "Change" : variant === "cart" ? "Enter Pincode" : "Choose location"}</button>
   </div>;
 }
@@ -3408,9 +3857,9 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
         </div>
         <div className="wishlist-seller-rating">
           <Link className="cart-item-seller" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}><Icon name="store" size={14} />{product.seller}</Link>
-          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">â˜…</b> {rating.toFixed(1)}</span>
+          <span aria-label={`${rating} out of 5 stars`}><b aria-hidden="true">★</b> {rating.toFixed(1)}</span>
         </div>
-        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} â€“ ${product.pinCode}` : "Seller location unavailable"}</span>
+        <span className="wishlist-seller-location"><Icon name="pin" size={14} />{product.district && product.pinCode ? `${product.district} – ${product.pinCode}` : "Seller location unavailable"}</span>
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
@@ -3527,7 +3976,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
           </div>
           <span className="eyebrow">A little space for lovely things</span>
           <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
-          <p>Save the local finds you love and theyâ€™ll be here when youâ€™re ready.</p>
+          <p>Save the local finds you love and they'll be here when you're ready.</p>
           <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
         </section>
       )}
@@ -3759,8 +4208,8 @@ function OrderConfirmation({ orders, onCancelOrder }) {
     {cancelled && <p className="seller-form-success" role="status">Pending checkout cancelled. Reserved stock was released.</p>}
     {cancelError && <p className="checkout-stock-warning" role="alert">{cancelError}</p>}
     <section className="order-confirmation-details">
-      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
-      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ")}</p></div>
+      <div><h2>Items in this order</h2>{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
+      <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
     <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/orders">View order history</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
@@ -3792,7 +4241,7 @@ function OrderHistory({ user, orders, onSignOut }) {
   return <Workspace title="Order history" subtitle="Your DailyMrt purchases" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     {customerOrders.length ? <div className="order-history-list">{customerOrders.map((order) => <article className="order-history-card" key={order.id}>
       <header><div><span className="eyebrow">{order.orderNumber}</span><p>Placed {new Date(order.placedAt).toLocaleDateString("en-IN")}</p></div><span className="order-status">{order.status || "Confirmed"}</span></header>
-      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` Â· ${item.options?.label}: ${item.selectedOption}` : ""} Ã— {item.quantity}</p>)}</div>
+      <div className="order-history-items">{order.items.map((item) => <p key={`${item.id}-${item.selectedOption || ""}`}>{item.name}{item.selectedOption ? ` · ${item.options?.label}: ${item.selectedOption}` : ""} × {item.quantity}</p>)}</div>
       <OrderBreakdown summary={order.summary} />
       <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
     </article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No orders yet. Your completed purchases will appear here.</p><Link className="button primary" to="/shop">Start shopping</Link></div></section>}
@@ -3838,7 +4287,7 @@ function Coupons({ user, onSignOut }) {
             </p>
             <div className="coupon-card-actions">
               <button type="button" className="button secondary" onClick={() => copyCode(code)}>
-                {copiedCode === code ? "Copied âœ“" : "Copy code"}
+                {copiedCode === code ? "Copied ✓" : "Copy code"}
               </button>
               <Link className="button primary" to="/cart">Use in cart</Link>
             </div>
@@ -3968,8 +4417,8 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
             <p className="store-profile-category">{business.categoryLabel}</p>
             <div className="store-profile-summary">
               <span><Icon name="star" size={16} /> <b>{averageRating}</b> ({business.reviewCount} reviews)</span>
-              <span><Icon name="pin" size={16} /> {business.district}, {business.state} â€“ {business.pincode}</span>
-              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} Â· {business.openingHours.opens}â€“{business.openingHours.closes}</span>
+              <span><Icon name="pin" size={16} /> {business.district}, {business.state} – {business.pincode}</span>
+              <span className={isOpenNow() ? "profile-open" : "profile-closed"}><Icon name="clock" size={16} /> {isOpenNow() ? "Open now" : "Closed now"} · {business.openingHours.opens}–{business.openingHours.closes}</span>
             </div>
           </div>
           <button type="button" className="store-share-button" onClick={shareStore}><Icon name="share" size={17} /> Share Store</button>
@@ -3988,7 +4437,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
             <div className="store-products-toolbar">
               <label><Icon name="search" size={18} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search within this store..." /></label>
               <select aria-label="Product subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="all">All subcategories</option>{[...new Set(storeProducts.map((product) => product.subcategory).filter(Boolean))].map((value) => <option key={value}>{value}</option>)}</select>
-              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under â‚¹1,000</option><option value="1000to3000">â‚¹1,000â€“â‚¹3,000</option><option value="over3000">Over â‚¹3,000</option></select>
+              <select aria-label="Price range" value={priceRange} onChange={(event) => setPriceRange(event.target.value)}><option value="all">All prices</option><option value="under1000">Under ₹1,000</option><option value="1000to3000">₹1,000–₹3,000</option><option value="over3000">Over ₹3,000</option></select>
               <select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">Any availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               <select aria-label="Sort products by price" value={priceSort} onChange={(event) => setPriceSort(event.target.value)}><option value="recommended">Recommended</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Alphabetical</option></select>
             </div>
@@ -4013,21 +4462,21 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
               <h3>Store policies</h3><div className="store-policies">{business.policies.map((policy) => <p key={policy}>{policy}</p>)}</div>
             </article>
             <aside className="store-about-aside">
-              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery Â· " : ""}{business.deliveryOptions.pickup ? "Store pickup Â· " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
+              <h3>Business information</h3><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Established</dt><dd>{business.establishedYear}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Timings</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd><dt>Delivery & pickup</dt><dd>{business.deliveryOptions.localDelivery ? "Local delivery · " : ""}{business.deliveryOptions.pickup ? "Store pickup · " : ""}{business.deliveryOptions.shipping ? "Shipping" : ""}</dd></dl>
             </aside>
           </section>
         )}
 
         {activeTab === "reviews" && (
           <section className="store-reviews-layout">
-            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>â˜…â˜…â˜…â˜…â˜…</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}â˜…</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
-            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 â˜…</strong></div><p>{review.description}</p></article>)}</div>
+            <aside className="review-summary"><span className="eyebrow">Demo customer reviews</span><strong>{averageRating}</strong><div className="review-stars" aria-label={`${averageRating} out of 5`}>★★★★★</div><p>Based on {business.reviewCount} sample reviews</p><div className="rating-distribution">{ratingDistribution.map((item) => <div key={item.stars}><span>{item.stars}★</span><span className="rating-bar"><i style={{ width: `${item.percent}%` }} /></span><b>{item.percent}%</b></div>)}</div></aside>
+            <div className="review-list">{business.reviews.map((review) => <article className="store-review" key={`${review.customer}-${review.date}`}><div><span className="review-avatar">{review.customer[0]}</span><div><h3>{review.customer}</h3><time>{new Date(`${review.date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</time></div><strong>{review.rating}.0 ★</strong></div><p>{review.description}</p></article>)}</div>
           </section>
         )}
 
         {activeTab === "contact" && (
           <section className="store-contact-layout">
-            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}â€“{business.openingHours.closes}</dd></dl>
+            <div className="store-contact-card"><span className="eyebrow">Contact & Location</span><h2>Visit or get in touch</h2><dl><dt>Owner / representative</dt><dd>{business.ownerName}</dd><dt>Contact (masked demo number)</dt><dd>{business.phone}</dd><dt>Email (demo address)</dt><dd>{business.email}</dd><dt>Demo shop address</dt><dd>{business.address}</dd><dt>Locality</dt><dd>{business.district}</dd><dt>City</dt><dd>Hyderabad</dd><dt>State</dt><dd>Telangana</dd><dt>PIN code</dt><dd>{business.pincode}</dd><dt>Working days</dt><dd>{business.openingHours.days.join(", ")}</dd><dt>Opening hours</dt><dd>{business.openingHours.opens}–{business.openingHours.closes}</dd></dl>
               <div className="store-contact-actions">
                 <button type="button" onClick={() => demoAction("Calling is disabled for this demo listing.")}><Icon name="phone" size={17} /> Call Store</button>
                 <button type="button" onClick={() => demoAction("Email is disabled for this fictional demo listing.")}><Icon name="mail" size={17} /> Send Email</button>
@@ -4035,7 +4484,7 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts 
                 <button type="button" onClick={() => demoAction("Map directions open only for a verified configured location.")}><Icon name="navigation" size={17} /> Get Directions</button>
               </div>
             </div>
-            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} â€“ {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
+            <div className="store-map-placeholder"><Icon name="navigation" size={36} /><h3>Map preview unavailable</h3><p>{business.address}<br />{business.district}, {business.state} – {business.pincode}</p><button type="button" className="button secondary" onClick={() => demoAction("Map directions open only for a verified configured location.")}>Get Directions</button></div>
           </section>
         )}
       </div>
@@ -4114,30 +4563,32 @@ function AuthPage({ mode, onAuthenticated }) {
         await apiRequest("/sellers/me/documents", { method: "POST", body, authenticated: true });
       }
     }
-    const submission = await sellerService.submitVerification({
-      sellerId: account.id,
-      sellerName: account.name,
-      businessName: payload.account.businessName,
-      phoneNumber: payload.account.phoneNumber,
-      email: account.email,
-      sellerType: payload.sellerType,
-      gstStatus: payload.gstStatus,
-      gstNumber: payload.gstNumber,
-      gstEligibilityConfirmed: payload.gstEligibilityConfirmed,
-      healthBusinessType: payload.healthBusinessType,
-      selectedProductTypes: payload.selectedProductTypes,
-      selectedHealthTypes: payload.selectedHealthTypes,
-      healthFields: payload.healthFields,
-      healthLegalDeclaration: payload.healthLegalDeclaration,
-      restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
-      conditionalIds: payload.conditionalIds,
-      uploadedFiles: payload.uploadedFiles,
-      optionalDocuments: payload.optionalDocuments,
-      sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
-      sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
-      agreementAcceptance: payload.agreementAcceptance,
-      emailVerified: payload.emailVerified,
-    });
+    const submission = isBackendSession()
+      ? await apiRequest("/verification/me/submit", { method: "POST", authenticated: true })
+      : await sellerService.submitVerification({
+          sellerId: account.id,
+          sellerName: account.name,
+          businessName: payload.account.businessName,
+          phoneNumber: payload.account.phoneNumber,
+          email: account.email,
+          sellerType: payload.sellerType,
+          gstStatus: payload.gstStatus,
+          gstNumber: payload.gstNumber,
+          gstEligibilityConfirmed: payload.gstEligibilityConfirmed,
+          healthBusinessType: payload.healthBusinessType,
+          selectedProductTypes: payload.selectedProductTypes,
+          selectedHealthTypes: payload.selectedHealthTypes,
+          healthFields: payload.healthFields,
+          healthLegalDeclaration: payload.healthLegalDeclaration,
+          restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
+          conditionalIds: payload.conditionalIds,
+          uploadedFiles: payload.uploadedFiles,
+          optionalDocuments: payload.optionalDocuments,
+          sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
+          sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+          agreementAcceptance: payload.agreementAcceptance,
+          emailVerified: payload.emailVerified,
+        });
     const updatedAccount = { ...account, verificationStatus: submission.status };
     let draftWarning = "";
     try {
@@ -4147,7 +4598,11 @@ function AuthPage({ mode, onAuthenticated }) {
     }
     onAuthenticated({ ...updatedAccount, selectedProductTypes: payload.selectedProductTypes, draftWarning });
     navigate("/seller/verification");
-    return { message: "Application submitted. Documents are stored securely for Admin verification; seller access remains pending review." };
+    return {
+      message: isBackendSession()
+        ? "Application submitted securely for Admin verification; seller access remains pending review."
+        : "Demo preview prepared. No real documents were submitted or stored.",
+    };
   }
 
   return (
@@ -4343,7 +4798,7 @@ function ForgotPasswordPage() {
       <section className="auth-panel">
         <div className="auth-branding"><Logo /><span className="eyebrow">ACCOUNT SUPPORT</span></div>
         <h2>Reset your password</h2>
-        <p>Enter your email address and weâ€™ll help you get back into your account.</p>
+        <p>Enter your email address and we'll help you get back into your account.</p>
         {submitted ? (
           <p className="auth-feedback" role="status">Password reset is not connected to an authentication service yet.</p>
         ) : (
@@ -4465,7 +4920,7 @@ function AddressBookSection({ user, onUserUpdated }) {
                 <span className="address-label">{address.label || "Other"}</span>
                 {address.isDefault && <span className="address-default"><Icon name="check" size={14} />Default</span>}
               </div>
-              <div><strong>{user?.name || "Customer"} Â· {address.house}</strong><p>{user?.phoneNumber || "Mobile number unavailable"}<br />{address.street}{address.landmark ? ` Â· Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
+              <div><strong>{user?.name || "Customer"} · {address.house}</strong><p>{user?.phoneNumber || "Mobile number unavailable"}<br />{address.street}{address.landmark ? ` · Near ${address.landmark}` : ""}<br />{address.city}, {address.state} {address.pinCode}</p></div>
               <div className="address-actions">
                 <button type="button" className="button primary" onClick={() => openAddressForm(address)}><Icon name="edit" size={15} />Edit</button>
                 {!address.isDefault && <button type="button" onClick={() => setDefaultAddress(address)}>Set as default</button>}
@@ -4545,14 +5000,14 @@ function AccountOrdersSection({ orders, user, onAdd }) {
                 {(order.items || []).map((item) => (
                   <div className="account-order-item" key={`${item.id}-${item.selectedOption || ""}`}>
                     <ProductThumbnail product={item} placeholderClassName="product-photo product-photo-placeholder" />
-                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} Â· {item.seller || "Seller unavailable"}</small></div>
+                    <div><strong>{item.name}</strong>{item.selectedOption && <span>{item.options?.label}: {item.selectedOption}</span>}<small>Qty {item.quantity} · {item.seller || "Seller unavailable"}</small></div>
                     <b>{formatCurrency(item.price * item.quantity)}</b>
                   </div>
                 ))}
               </div>
               <footer>
                 <div><span>Delivery date</span><strong>{order.estimatedDeliveryDate || order.deliveryDate || "Not provided"}</strong></div>
-                <div><span>Order total Â· payment</span><strong>{formatCurrency(order.summary?.total ?? order.summary?.grandTotal ?? 0)} Â· {order.paymentStatus || "Status unavailable"}</strong></div>
+                <div><span>Order total · payment</span><strong>{formatCurrency(order.summary?.total ?? order.summary?.grandTotal ?? 0)} · {order.paymentStatus || "Status unavailable"}</strong></div>
                 <div className="account-order-actions">
                   <Link className="button secondary" to={`/track-order/${order.id}`}>Track Order</Link>
                   <Link className="button secondary" to={`/order-confirmation/${order.id}`}>View Details</Link>
@@ -4616,7 +5071,7 @@ function AccountCouponsSection({ setCouponCode }) {
           <h3>{code}</h3>
           <p>{coupon.kind === "percent" ? `Save up to ${formatCurrency(coupon.maximumDiscount)} on eligible orders.` : `Save ${formatCurrency(coupon.value)} on eligible orders.`}</p>
           <dl className="account-coupon-terms"><div><dt>Minimum order</dt><dd>{formatCurrency(coupon.minimumSubtotal)}</dd></div><div><dt>Expiry</dt><dd>Not provided</dd></div><div><dt>Terms</dt><dd>Cart eligibility rules apply.</dd></div></dl>
-          <button type="button" className="button secondary" onClick={() => copyCode(code)}>{copiedCode === code ? "Copied âœ“" : "Copy code"}</button>
+          <button type="button" className="button secondary" onClick={() => copyCode(code)}>{copiedCode === code ? "Copied ✓" : "Copy code"}</button>
           <button type="button" className="button primary" onClick={() => { setCouponCode(code); navigate("/cart"); }}>Apply in cart</button>
         </article>
       ))}</div>
@@ -4636,7 +5091,7 @@ function AccountReviewsSection() {
 function AccountSupportSection() {
   return (
     <section className="account-section account-support">
-      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrtâ€™s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrt's existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
       <div className="account-support-links">
         <article><Icon name="package" size={22} /><div><h3>Orders and delivery</h3><p>View order status and available tracking updates.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "orders", category: SUPPORT_CATEGORIES.orders })}>Open order assistance</Link></div></article>
         <article><Icon name="chat" size={22} /><div><h3>Help Centre</h3><p>Browse FAQs, use the support chat or create a ticket.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })}>Open Help Centre</Link></div></article>
@@ -4751,7 +5206,7 @@ function AccountSecuritySection({ user, onSignOut }) {
     try {
       const result = await deactivateCustomerAccount(deactivationPassword);
       setDeactivationPassword("");
-      setDeactivationSuccess(result.message || "Your account has been deactivated. Signing you outâ€¦");
+      setDeactivationSuccess(result.message || "Your account has been deactivated. Signing you out…");
       await new Promise((resolve) => window.setTimeout(resolve, 900));
       await onSignOut?.();
     } catch (error) {
@@ -4822,7 +5277,7 @@ function AccountSecuritySection({ user, onSignOut }) {
 
   return (
     <section className="account-section account-security">
-      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrtâ€™s current authentication service.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt's current authentication service.</p></div></div>
       <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow if you lose access to your account.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
       {hasApiSession() ? (
         <form className="account-password-form" onSubmit={submitPasswordChange}>
@@ -4864,7 +5319,7 @@ function AccountSecuritySection({ user, onSignOut }) {
             {deactivationSuccess && <p className="auth-otp-success" role="status">{deactivationSuccess}</p>}
             <div className="account-form-actions">
               <button type="button" className="button secondary" disabled={deactivationSubmitting} onClick={closeDeactivation}>Cancel</button>
-              <button type="submit" className="button secondary" disabled={deactivationSubmitting}>{deactivationSubmitting ? "Deactivatingâ€¦" : "Confirm deactivation"}</button>
+              <button type="submit" className="button secondary" disabled={deactivationSubmitting}>{deactivationSubmitting ? "Deactivating…" : "Confirm deactivation"}</button>
             </div>
           </form>
         )}
@@ -4983,8 +5438,8 @@ function AccountLocalStoresSection({ user }) {
         <div className="account-store-grid">{localStores.map((store) => {
           const isFollowed = followed.includes(store.id);
           return <article key={store.id}>
-            <div className="account-store-heading"><span className="account-store-icon" aria-hidden="true">{store.logo || <Icon name="store" size={21} />}</span><div><h3>{store.name}</h3><p>{store.district}, Hyderabad Â· {store.categoryLabel}</p></div></div>
-            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products Â· {store.description || "Explore this local DailyMrt business."}</p>
+            <div className="account-store-heading"><span className="account-store-icon" aria-hidden="true">{store.logo || <Icon name="store" size={21} />}</span><div><h3>{store.name}</h3><p>{store.district}, Hyderabad · {store.categoryLabel}</p></div></div>
+            <p>{allProducts.filter((product) => product.businessId === store.id).length} current products · {store.description || "Explore this local DailyMrt business."}</p>
             <div className="account-store-actions">
               <button type="button" className={`button ${isFollowed ? "secondary" : "primary"}`} onClick={() => toggleFollow(store.id)}>{isFollowed ? "Unfollow" : "Follow store"}</button>
               <Link className="button secondary" to={`/business/${store.slug}`}>Visit store</Link>
@@ -5044,7 +5499,7 @@ function AccountImpactSection({ orders }) {
 
 function AccountJourneySection({ orders }) {
   const timeline = orders.flatMap((order) => [
-    { id: `${order.id}-placed`, date: order.placedAt, title: "Purchase placed", text: `Order ${order.orderNumber} Â· ${formatCurrency(order.summary?.total || 0)}` },
+    { id: `${order.id}-placed`, date: order.placedAt, title: "Purchase placed", text: `Order ${order.orderNumber} · ${formatCurrency(order.summary?.total || 0)}` },
     { id: `${order.id}-delivery`, date: order.placedAt, title: "Delivery estimate", text: `Expected around ${getEstimatedDeliveryDate(5)}.` },
   ]).sort((a, b) => new Date(b.date) - new Date(a.date));
   return (
@@ -5056,6 +5511,8 @@ function AccountJourneySection({ orders }) {
 }
 
 function AccountPreferencesSection({ user }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const storageKey = `genbazaar:shopping-preferences:${user.id}`;
   const [preferences, setPreferences] = useState(() => {
     try {
@@ -5256,15 +5713,15 @@ function AccountProfileSection({
         <label className="account-profile-row"><span>First name</span><input required autoComplete="given-name" value={firstName} onChange={(event) => setName([event.target.value, lastName].filter(Boolean).join(" "))} aria-label="First name" /></label>
         <label className="account-profile-row"><span>Last name</span><input autoComplete="family-name" value={lastName} onChange={(event) => setName([firstName, event.target.value].filter(Boolean).join(" "))} aria-label="Last name" /></label>
         <label className="account-profile-row"><span>Date of birth</span><input type="date" value={dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setDateOfBirth(event.target.value)} aria-label="Date of birth" /></label>
-        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided Â· gender is not supported by the current customer profile API.</strong></div></div>
+        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided · gender is not supported by the current customer profile API.</strong></div></div>
         <div className="account-form-actions"><button type="submit" className="button primary">Save Changes</button><button type="button" className="button secondary" onClick={cancelProfileEdit}>Cancel</button></div>
       </form> : null}
       {!editingField && <div className="account-profile-rows">
         <div className="account-profile-row"><div><span>First name</span><strong>{firstName || "Not provided"}</strong></div><div><span>Last name</span><strong>{lastName || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("personal")}>Edit</button>}</div>
         <div className="account-profile-row"><div><span>Date of birth</span><strong>{formattedDateOfBirth}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("personal")}>Edit</button>}</div>
-        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided Â· profile API support unavailable</strong></div></div>
-        <div className="account-profile-row"><div><span>Email address Â· {user.emailVerified ? "Verified" : "Not verified"}</span><strong>{email || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("email")}>Edit</button>}</div>
-        <div className="account-profile-row"><div><span>Mobile number Â· verification unavailable</span><strong>{phoneDigits ? `+91 ${phoneDigits}` : "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("phone")}>Edit</button>}</div>
+        <div className="account-profile-row"><div><span>Gender</span><strong>Not provided · profile API support unavailable</strong></div></div>
+        <div className="account-profile-row"><div><span>Email address · {user.emailVerified ? "Verified" : "Not verified"}</span><strong>{email || "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("email")}>Edit</button>}</div>
+        <div className="account-profile-row"><div><span>Mobile number · verification unavailable</span><strong>{phoneDigits ? `+91 ${phoneDigits}` : "Not provided"}</strong></div>{!editingField && <button type="button" className="button primary" onClick={() => setEditingField("phone")}>Edit</button>}</div>
       </div>}
       {editingField === "email" && <form className="account-profile-rows account-profile-edit-form" onSubmit={saveProfile}>
         <label className="account-profile-row"><span>Email address</span><input required type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); if (event.target.value.trim().toLowerCase() !== verifiedEmail) setVerifiedEmail(""); }} aria-label="Email address" /></label>
@@ -5492,7 +5949,7 @@ function Workspace({ title, subtitle, role, nav, children, user, onSignOut }) {
 
   const activeUser = user?.role === role ? user : null;
   return (
-    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode Â· no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
+    <main className={`workspace ${role}`}><aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>{role === "seller" ? "Seller portal" : role === "admin" ? "Admin portal" : "My account"}</h2><nav>{nav.map(([label, path]) => <NavLink key={label} to={path}>{label}</NavLink>)}</nav></aside><section className="workspace-main"><header><div><span className="eyebrow">{role} workspace</span><h1>{title}</h1><p>{subtitle}</p></div><div className="workspace-session">{activeUser ? <><span>Signed in as <b>{activeUser.name}</b></span><button className="button secondary" onClick={onSignOut}>Sign out</button></> : <><span>Preview mode · no sign-in required</span><Link to={`/login/${role}`}>Sign in</Link></>}</div></header>{children}</section></main>
   );
 }
 
@@ -5545,7 +6002,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
                   <Bell size={20} /><span>Notifications</span>
                 </button>
                 {popover === "notifications" && <div className="seller-popover seller-notifications-popover" role="status">
-                  <strong>Notifications</strong><p>Notifications arenâ€™t connected yet. New updates will appear here when available.</p>
+                  <strong>Notifications</strong><p>Notifications aren't connected yet. New updates will appear here when available.</p>
                 </div>}
               </div>
               <div className="seller-header-popover-wrap">
@@ -5628,13 +6085,13 @@ function PrescriptionHistory({ user, requests, onSignOut }) {
   const mine = requests.filter((item) => item.customerId === user.id);
   return <Workspace title="My prescriptions" subtitle="View mock prescription requests" role="customer" nav={CUSTOMER_NAV} user={user} onSignOut={onSignOut}>
     <section className="panel prescription-demo-banner"><h2>Demo workflow only</h2><p>No real prescription files or patient information are accepted or stored. Every review status is simulated. No real medicine can be purchased or dispensed through this demo.</p></section>
-    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} Â· Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
+    {mine.length ? <div className="prescription-request-list">{mine.map((item) => <article className="panel prescription-request-card" key={item.id}><header><div><span className="eyebrow">{item.reference}</span><h2>{item.productName}</h2></div><span className="prescription-status">{item.status}</span></header><p>Submitted {new Date(item.createdAt).toLocaleString("en-IN")} · Fictional preview only</p>{item.approvedQuantity && <p>Simulated quantity: {item.approvedQuantity}</p>}{item.feedback && <p>{item.feedback}</p>}<small>Status is not an actual pharmacist decision.</small></article>)}</div> : <section className="panel"><div className="empty-state compact"><p>No mock requests submitted yet. Start from a prescription-required demo product.</p><Link className="button secondary" to="/healthcare">Browse healthcare</Link></div></section>}
   </Workspace>;
 }
 
 function SellerHealthcareDemo({ products, requests, user }) {
   const rx = products.filter((item) => item.categoryId === HEALTHCARE_CATEGORY_ID && item.prescriptionRequired);
-  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} Â· Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} Â· {item.productName} Â· {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
+  return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} · Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} · {item.productName} · {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
 }
 
 function SellerInventoryManagement({ user }) {
@@ -5753,10 +6210,10 @@ function SellerDashboard({ user, onSignOut }) {
   const setupPercent = Math.round(setupSteps.filter((step) => step.complete).length / setupSteps.length * 100);
   const nextSetupStep = setupSteps.find((step) => !step.complete) || setupSteps[0];
   const summaryCards = [
-    { label: "Todayâ€™s Sales", value: "â€”", note: "Sales data isnâ€™t connected yet", icon: Wallet, tone: "green" },
+    { label: "Today's Sales", value: "—", note: "Sales data isn't connected yet", icon: Wallet, tone: "green" },
     { label: "New Orders", value: String(newOrders.length), note: "From this browser demo", icon: ClipboardList, tone: "orange" },
     { label: "My Products", value: String(sellerProducts.length), note: "In this browser session", icon: Package, tone: "blue" },
-    { label: "Available Money", value: "â€”", note: "No settlement balance available", icon: Wallet, tone: "lavender" },
+    { label: "Available Money", value: "—", note: "No settlement balance available", icon: Wallet, tone: "lavender" },
   ];
   const quickActions = [
     { label: "Add Product", detail: "List something new", to: "/seller/products/new", icon: PackagePlus, tone: "green" },
@@ -5770,7 +6227,7 @@ function SellerDashboard({ user, onSignOut }) {
   return <Workspace title="Your dashboard" subtitle="A clear view of your shop and next steps" role="seller" user={user} onSignOut={onSignOut}>
     {licenceStatus !== "none" && licenceStatus !== "valid" && <section className="seller-licence-banner" role="status"><b>{licenceStatus === "expired" ? "Your drug licence has expired. Upload a renewed licence to resume selling." : "Your drug licence expires within 30 days. Upload a renewed licence before it expires."}</b></section>}
     <section className="seller-welcome-banner">
-      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Hereâ€™s whatâ€™s happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
+      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Here's what's happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
       <div className="seller-welcome-art" aria-hidden="true"><Store size={88} strokeWidth={1.3} /><span><Check size={18} /></span></div>
     </section>
     <section className="seller-summary-grid" aria-label="Shop summary">
@@ -5806,7 +6263,7 @@ function SellerDashboard({ user, onSignOut }) {
         <div className="seller-panel-heading"><span className="seller-panel-icon"><ClipboardList size={20} /></span><div><h2>Recent Orders</h2><p>Your latest shop activity.</p></div><Link to="/seller/orders" className="seller-view-all">View all</Link></div>
         {sellerOrders.length
           ? <div className="seller-recent-order-list">{sellerOrders.slice(0, 3).map((order) => <article className="seller-recent-order" key={order.id}>
-              <span className="seller-order-icon"><Package size={19} /></span><div className="seller-recent-order-copy"><strong>{order.orderNumber || "Order"}</strong><span>{order.items?.map((item) => item.name).filter(Boolean).slice(0, 2).join(", ") || "Order details unavailable"}</span><small>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}{order.demoOrder ? " Â· Demo order" : ""}</small></div><span className="seller-order-status">{order.status || order.fulfilmentStatus || "New"}</span>
+              <span className="seller-order-icon"><Package size={19} /></span><div className="seller-recent-order-copy"><strong>{order.orderNumber || "Order"}</strong><span>{order.items?.map((item) => item.name).filter(Boolean).slice(0, 2).join(", ") || "Order details unavailable"}</span><small>{order.placedAt ? new Date(order.placedAt).toLocaleDateString("en-IN") : "Date unavailable"}{order.demoOrder ? " · Demo order" : ""}</small></div><span className="seller-order-status">{order.status || order.fulfilmentStatus || "New"}</span>
             </article>)}</div>
           : <div className="seller-empty-orders"><span><ClipboardList size={24} /></span><strong>No orders yet</strong><p>When a customer places an order for your shop, it will appear here.</p><Link to="/seller/orders">Go to Orders<ChevronRight size={17} /></Link></div>}
       </section>
@@ -5921,13 +6378,13 @@ function SellerOrderManagement({ user }) {
 
   return <section className="seller-orders-page">
     <div className="seller-orders-demo-note" role="note"><CircleHelp size={18} /><p>These orders come from the shared customer browser demo. Status changes are demo updates and do not contact a real logistics service.</p></div>
-    {feedback && <div className="seller-orders-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>Ã—</button></div>}
+    {feedback && <div className="seller-orders-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <div className="seller-orders-summary-grid" aria-label="Order summary">
       {[["New Orders", counts.new, PackagePlus, "orange"],["Preparing Orders", counts.preparing, Package, "blue"],["Ready for Pickup", counts.ready, ClipboardList, "lavender"],["Delivered Orders", counts.delivered, CheckCircle2, "green"]].map(([label, count, SummaryIcon, tone]) => <article className={`seller-orders-summary-card tone-${tone}`} key={label}><span><SummaryIcon size={21} /></span><div><small>{label}</small><strong>{count}</strong></div></article>)}
     </div>
 
     <section className="seller-orders-list-panel">
-      <div className="seller-orders-list-heading"><div><span>Order management</span><h2>Customer orders</h2></div><Button variant="secondary" onClick={() => setFeedback(`Orders refreshed â€” ${ownOrders.length} matching order${ownOrders.length === 1 ? "" : "s"} found.`)}><RefreshCw size={16} />Refresh Orders</Button></div>
+      <div className="seller-orders-list-heading"><div><span>Order management</span><h2>Customer orders</h2></div><Button variant="secondary" onClick={() => setFeedback(`Orders refreshed — ${ownOrders.length} matching order${ownOrders.length === 1 ? "" : "s"} found.`)}><RefreshCw size={16} />Refresh Orders</Button></div>
       <div className="seller-orders-tools">
         <label className="seller-orders-search"><Search size={19} /><span className="sr-only">Search orders</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order ID, customer or product" /></label>
         <label className="seller-orders-date-filter"><span>From</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
@@ -5947,14 +6404,14 @@ function SellerOrderManagement({ user }) {
             const pickup = order.deliveryOption === "pickup";
             const firstItem = order.items?.[0];
             const itemName = firstItem?.name || "Product unavailable";
-            const sizeColour = [firstItem?.selectedOption, firstItem?.fashionAttributes?.fashionSizes ? `Size: ${firstItem.fashionAttributes.fashionSizes}` : "", firstItem?.fashionAttributes?.fashionColors ? `Colour: ${firstItem.fashionAttributes.fashionColors}` : ""].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(" Â· ");
+            const sizeColour = [firstItem?.selectedOption, firstItem?.fashionAttributes?.fashionSizes ? `Size: ${firstItem.fashionAttributes.fashionSizes}` : "", firstItem?.fashionAttributes?.fashionColors ? `Colour: ${firstItem.fashionAttributes.fashionColors}` : ""].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(" · ");
             const itemImage = firstItem?.image || firstItem?.photos?.find((photo) => photo.id === firstItem.primaryPhotoId)?.src || firstItem?.photos?.[0]?.src;
             const amount = Number(order.summary?.grandTotal ?? order.summary?.total ?? order.items?.reduce((total, item) => total + Number(item.price || 0) * Number(item.quantity || 0), 0) ?? 0);
             return <article className="seller-order-card" key={order.id}>
               <header className="seller-order-card-header"><div><span>Order ID</span><strong>{order.orderNumber || order.id}</strong></div><span className={`seller-order-status status-${status}`}>{status === "new" ? "New Order" : status === "ready" ? "Ready for Pickup" : status === "out" ? "Out for Delivery" : status === "cancelled" ? "Cancelled" : ["preparing","packed","shipped"].includes(status) ? "Preparing" : status === "delivered" ? "Delivered" : "In Progress"}</span></header>
               <div className="seller-order-card-meta"><time>{order.placedAt ? new Date(order.placedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable"}</time><span>{pickup ? "Customer pickup" : "Seller delivery"}</span></div>
               <div className="seller-order-product"><span className="seller-order-product-image">{itemImage ? <img src={itemImage} alt="" /> : <Package size={26} />}</span><div><h3>{itemName}{order.items?.length > 1 ? ` +${order.items.length - 1} more` : ""}</h3>{sizeColour && <p>{sizeColour}</p>}<small>Quantity: {order.items?.reduce((total, item) => total + Number(item.quantity || 0), 0) || 0}</small></div></div>
-              <div className="seller-order-detail-grid"><div><span>Order amount</span><strong>{amount > 0 ? formatCurrency(amount) : "Amount unavailable"}</strong></div><div><span>Payment</span><strong>{order.paymentStatus || "Status unavailable"}</strong></div><div><span>Customer</span><strong>{order.customerName || "Name unavailable"}</strong></div><div><span>Delivery locality</span><strong>{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ") || "Locality unavailable"}</strong></div></div>
+              <div className="seller-order-detail-grid"><div><span>Order amount</span><strong>{amount > 0 ? formatCurrency(amount) : "Amount unavailable"}</strong></div><div><span>Payment</span><strong>{order.paymentStatus || "Status unavailable"}</strong></div><div><span>Customer</span><strong>{order.customerName || "Name unavailable"}</strong></div><div><span>Delivery locality</span><strong>{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ") || "Locality unavailable"}</strong></div></div>
               <div className="seller-order-card-actions">
                 {status === "new" && <><Button onClick={() => setConfirmAction({ type: "accept", order })}><Check size={17} />Accept Order</Button><Button variant="secondary" onClick={() => { setRejectionReason(""); setConfirmAction({ type: "reject", order }); }}><X size={17} />Reject Order</Button></>}
                 {["preparing","packed","shipped"].includes(status) && <><Button variant="secondary" onClick={() => setPackingOpen(order)}><ClipboardList size={16} />View Packing Details</Button>{pickup ? <Button onClick={() => setConfirmAction({ type: "ready", order })}><CheckCircle2 size={16} />Mark Ready for Pickup</Button> : <Button onClick={() => setConfirmAction({ type: "packed", order })}><Boxes size={16} />Mark Packed</Button>}</>}
@@ -6017,7 +6474,7 @@ function SellerOrderDetails({ order, onBack }) {
       <div className="seller-order-details-main">
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><Package size={19} /></span><h3>Products</h3></div><div className="seller-order-details-items">{order.items?.length ? order.items.map((item, index) => {
           const image = item.image || item.photos?.find((photo) => photo.id === item.primaryPhotoId)?.src || item.photos?.[0]?.src;
-          const sizeColour = [item.selectedOption, item.fashionAttributes?.fashionSizes ? `Size: ${item.fashionAttributes.fashionSizes}` : "", item.fashionAttributes?.fashionColors ? `Colour: ${item.fashionAttributes.fashionColors}` : ""].filter(Boolean).join(" Â· ");
+          const sizeColour = [item.selectedOption, item.fashionAttributes?.fashionSizes ? `Size: ${item.fashionAttributes.fashionSizes}` : "", item.fashionAttributes?.fashionColors ? `Colour: ${item.fashionAttributes.fashionColors}` : ""].filter(Boolean).join(" · ");
           return <article key={`${item.id || item.name}-${index}`}><span className="seller-order-details-item-image">{image ? <img src={image} alt="" /> : <Package size={24} />}</span><div><strong>{item.name || "Product unavailable"}</strong>{sizeColour && <small>{sizeColour}</small>}<small>Quantity: {item.quantity || 0}</small></div><b>{formatCurrency(Number(item.price || 0) * Number(item.quantity || 0))}</b></article>;
         }) : <p className="seller-order-details-empty-copy">Product details unavailable.</p>}</div></section>
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><ClipboardList size={19} /></span><h3>Order status timeline</h3></div>{statusHistory.length ? <ol className="seller-order-timeline">{statusHistory.map((step, index) => <li key={`${step.key}-${step.at || index}`}><span>{index === statusHistory.length - 1 ? <Check size={15} /> : <Check size={12} />}</span><div><strong>{step.label || step.key}</strong>{step.at && <time>{new Date(step.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time>}{step.reason && <p>{step.reason}</p>}</div></li>)}</ol> : <p className="seller-order-details-empty-copy">No status history is available.</p>}</section>
@@ -6025,7 +6482,7 @@ function SellerOrderDetails({ order, onBack }) {
       </div>
       <aside className="seller-order-details-side">
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><IndianRupee size={19} /></span><h3>Payment and summary</h3></div><dl className="seller-order-details-facts"><div><dt>Payment method</dt><dd>{order.paymentMethod || "Not available"}</dd></div><div><dt>Payment status</dt><dd>{order.paymentStatus || "Status unavailable"}</dd></div><div><dt>Order total</dt><dd><strong>{amount > 0 ? formatCurrency(amount) : "Unavailable"}</strong></dd></div></dl></section>
-        <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><MapPin size={19} /></span><h3>Delivery information</h3></div><dl className="seller-order-details-facts"><div><dt>Customer</dt><dd>{order.customerName || "Name unavailable"}</dd></div><div><dt>Address</dt><dd>{order.address || "Address unavailable"}</dd></div><div><dt>Locality</dt><dd>{[order.deliveryCity, order.pincode].filter(Boolean).join(" Â· ") || "Unavailable"}</dd></div><div><dt>Delivery type</dt><dd>{order.deliveryOption === "pickup" ? "Customer pickup" : "Seller delivery"}</dd></div></dl></section>
+        <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><MapPin size={19} /></span><h3>Delivery information</h3></div><dl className="seller-order-details-facts"><div><dt>Customer</dt><dd>{order.customerName || "Name unavailable"}</dd></div><div><dt>Address</dt><dd>{order.address || "Address unavailable"}</dd></div><div><dt>Locality</dt><dd>{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ") || "Unavailable"}</dd></div><div><dt>Delivery type</dt><dd>{order.deliveryOption === "pickup" ? "Customer pickup" : "Seller delivery"}</dd></div></dl></section>
         <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><Truck size={19} /></span><h3>Delivery tracking</h3></div><dl className="seller-order-details-facts"><div><dt>Pickup status</dt><dd>{order.pickupStatus || "Not available"}</dd></div><div><dt>Delivery status</dt><dd>{order.deliveryStatus || "Not available"}</dd></div><div><dt>Tracking ID</dt><dd>{order.trackingId || "Not available"}</dd></div><div><dt>Estimated delivery</dt><dd>{order.estimatedDelivery || "Not available"}</dd></div><div><dt>Delivery partner</dt><dd>{order.deliveryPartner || "Not connected"}</dd></div></dl></section>
         {String(order.status || "").toLowerCase().includes("deliver") && <section className="seller-order-details-card"><div className="seller-order-details-card-heading"><span><ReceiptText size={19} /></span><h3>Invoice preview</h3></div><dl className="seller-order-details-facts"><div><dt>Invoice</dt><dd>Invoice is available only when an existing payment or billing provider supplies it.</dd></div><div><dt>Order total</dt><dd><strong>{amount > 0 ? formatCurrency(amount) : "Unavailable"}</strong></dd></div></dl><p className="seller-order-details-note">No invoice is generated or downloaded by this demo.</p></section>}
       </aside>
@@ -6128,7 +6585,7 @@ function SellerMoneyManagement({ user }) {
 
     {activeTab === "overview" && <>
       <section className="seller-money-balance-card">
-        <div><span>Available Balance</span><strong>{availableBalance === null ? "â€”" : formatCurrency(availableBalance)}</strong><p>Balance shown only when a settlement service is connected.</p></div>
+        <div><span>Available Balance</span><strong>{availableBalance === null ? "—" : formatCurrency(availableBalance)}</strong><p>Balance shown only when a settlement service is connected.</p></div>
         <Button className="seller-money-withdraw-button" onClick={() => setActiveTab("withdraw")}><Wallet size={18} />Withdraw Money</Button>
       </section>
       <div className="seller-money-summary-grid">
@@ -6138,7 +6595,7 @@ function SellerMoneyManagement({ user }) {
           ["Total Earnings", null, "blue"],
           ["Total Withdrawn", null, "lavender"],
           ["Next Weekly Payment", null, "yellow"],
-        ].map(([label, value, tone]) => <article className={`seller-money-summary-card tone-${tone}`} key={label}><span>{tone === "yellow" ? <CalendarDays size={20} /> : tone === "lavender" ? <Wallet size={20} /> : tone === "orange" ? <Clock3 size={20} /> : tone === "blue" ? <ReceiptText size={20} /> : <IndianRupee size={20} />}</span><div><small>{label}</small><strong>{value === null ? "â€”" : formatCurrency(value)}</strong></div></article>)}
+        ].map(([label, value, tone]) => <article className={`seller-money-summary-card tone-${tone}`} key={label}><span>{tone === "yellow" ? <CalendarDays size={20} /> : tone === "lavender" ? <Wallet size={20} /> : tone === "orange" ? <Clock3 size={20} /> : tone === "blue" ? <ReceiptText size={20} /> : <IndianRupee size={20} />}</span><div><small>{label}</small><strong>{value === null ? "—" : formatCurrency(value)}</strong></div></article>)}
       </div>
       <div className="seller-money-overview-grid">
         <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><Wallet size={19} /></span><div><h2>Daily withdrawal</h2><p>Check how much may be withdrawn today.</p></div></div><dl className="seller-money-facts"><div><dt>Available balance</dt><dd>{availableBalance === null ? "Not available" : formatCurrency(availableBalance)}</dd></div><div><dt>Daily limit</dt><dd>{dailyLimit === null ? "Not configured" : formatCurrency(dailyLimit)}</dd></div><div><dt>Remaining today</dt><dd>{availableBalance === null || dailyLimit === null ? "Not available" : formatCurrency(Math.max(0, Math.min(availableBalance, dailyLimit)))}</dd></div></dl><button type="button" className="seller-money-panel-link" onClick={() => setActiveTab("withdraw")}>Open Withdrawal Preview<ChevronRight size={16} /></button></section>
@@ -6159,7 +6616,7 @@ function SellerMoneyManagement({ user }) {
       <aside className="seller-money-panel seller-money-bank-summary">
         <div className="seller-money-panel-heading"><span><Building2 size={19} /></span><div><h2>Receiving bank account</h2><p>Masked bank details only.</p></div></div>
         {bankPreview
-          ? <div className="seller-money-bank-card"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span>Local preview Â· not submitted</span></div>
+          ? <div className="seller-money-bank-card"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span>Local preview · not submitted</span></div>
           : <div className="seller-money-empty-inline"><Building2 size={23} /><div><strong>No bank account connected</strong><p>Account details are unavailable.</p></div></div>}
         <button type="button" className="seller-money-panel-link" onClick={() => setActiveTab("bank")}>Manage Bank Account<ChevronRight size={16} /></button>
       </aside>
@@ -6168,13 +6625,13 @@ function SellerMoneyManagement({ user }) {
     {activeTab === "weekly" && <section className="seller-money-weekly-layout">
       <section className="seller-money-panel seller-money-weekly-next"><div className="seller-money-panel-heading"><span><CalendarDays size={19} /></span><div><h2>Next weekly payment</h2><p>Automatic weekly settlement of eligible remaining earnings.</p></div></div><div className="seller-money-weekly-empty"><CalendarDays size={30} /><strong>No settlement date available</strong><p>The approved weekly schedule and eligible amount will appear after financial settlement is configured.</p></div></section>
       <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><ReceiptText size={19} /></span><div><h2>Previous weekly payments</h2><p>No payment records are available.</p></div></div><div className="seller-money-empty-list"><History size={26} /><strong>No previous payments</strong><p>Completed settlements will appear here when available.</p></div></section>
-      <section className="seller-money-panel seller-money-breakdown"><div className="seller-money-panel-heading"><span><IndianRupee size={19} /></span><div><h2>Settlement breakdown</h2><p>Available only when settlement data is connected.</p></div></div><dl className="seller-money-facts"><div><dt>Eligible settlement amount</dt><dd>â€”</dd></div><div><dt>Settlement status</dt><dd>Not connected</dd></div></dl></section>
+      <section className="seller-money-panel seller-money-breakdown"><div className="seller-money-panel-heading"><span><IndianRupee size={19} /></span><div><h2>Settlement breakdown</h2><p>Available only when settlement data is connected.</p></div></div><dl className="seller-money-facts"><div><dt>Eligible settlement amount</dt><dd>—</dd></div><div><dt>Settlement status</dt><dd>Not connected</dd></div></dl></section>
     </section>}
 
     {activeTab === "bank" && <section className="seller-money-bank-layout">
       <section className="seller-money-panel"><div className="seller-money-panel-heading"><span><Building2 size={19} /></span><div><h2>Bank account</h2><p>Use this page to prepare masked account details.</p></div></div>
         {bankPreview
-          ? <div className="seller-money-bank-card is-large"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span><ShieldCheck size={14} />Frontend preview Â· verification pending</span></div>
+          ? <div className="seller-money-bank-card is-large"><strong>{bankPreview.holder}</strong><p>{bankPreview.bank}</p><b>{bankPreview.account}</b><small>IFSC {bankPreview.ifsc}</small><span><ShieldCheck size={14} />Frontend preview · verification pending</span></div>
           : <div className="seller-money-bank-empty"><ShieldCheck size={28} /><strong>No bank account details added</strong><p>Add a masked local preview. It will not be saved or sent to DailyMrt.</p></div>}
         <button type="button" className="seller-money-primary-action" onClick={() => { setBankDraft(bankPreview ? { holder: bankPreview.holder, bank: bankPreview.bank, account: "", ifsc: bankPreview.ifsc } : { holder: "", bank: "", account: "", ifsc: "" }); setBankError(""); setBankEditorOpen(true); }}><Pencil size={16} />{bankPreview ? "Edit Bank Details" : "Add Bank Details"}</button>
         <p className="seller-money-security-note"><LockKeyhole size={15} />Sensitive bank details are not stored in browser storage.</p>
@@ -6192,11 +6649,11 @@ function SellerMoneyManagement({ user }) {
     {activeTab === "statements" && <section className="seller-money-panel seller-money-statements">
       <div className="seller-money-panel-heading"><span><ReceiptText size={19} /></span><div><h2>Payment statement</h2><p>Choose a statement period when settlement data is available.</p></div></div>
       <label className="seller-money-statement-filter" htmlFor="seller-money-period">Statement period<select id="seller-money-period" value={statementPeriod} onChange={(event) => setStatementPeriod(event.target.value)}><option value="">Choose a period</option></select></label>
-      <dl className="seller-money-statement-list"><div><dt>Product sales</dt><dd>â€”</dd></div><div><dt>Marketplace commission</dt><dd>â€”</dd></div><div><dt>Delivery charges</dt><dd>â€”</dd></div><div><dt>Refund deductions</dt><dd>â€”</dd></div><div><dt>Applicable taxes</dt><dd>â€”</dd></div><div className="is-net"><dt>Net seller earnings</dt><dd>â€”</dd></div></dl>
+      <dl className="seller-money-statement-list"><div><dt>Product sales</dt><dd>—</dd></div><div><dt>Marketplace commission</dt><dd>—</dd></div><div><dt>Delivery charges</dt><dd>—</dd></div><div><dt>Refund deductions</dt><dd>—</dd></div><div><dt>Applicable taxes</dt><dd>—</dd></div><div className="is-net"><dt>Net seller earnings</dt><dd>—</dd></div></dl>
     </section>}
 
     <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="Withdrawal confirmation preview">
-      <div className="seller-money-confirm-preview"><p>This is a preview only. No money will be transferred.</p><dl><div><dt>Withdrawal amount</dt><dd>{withdrawAmount ? formatCurrency(Number(withdrawAmount)) : "â€”"}</dd></div><div><dt>Bank account</dt><dd>{bankPreview ? `${bankPreview.bank} Â· ${bankPreview.account}` : "Not connected"}</dd></div><div><dt>Status</dt><dd>Not submitted</dd></div></dl><div className="seller-money-modal-actions"><Button type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button><Button type="button" disabled>Submit Withdrawal</Button></div></div>
+      <div className="seller-money-confirm-preview"><p>This is a preview only. No money will be transferred.</p><dl><div><dt>Withdrawal amount</dt><dd>{withdrawAmount ? formatCurrency(Number(withdrawAmount)) : "—"}</dd></div><div><dt>Bank account</dt><dd>{bankPreview ? `${bankPreview.bank} · ${bankPreview.account}` : "Not connected"}</dd></div><div><dt>Status</dt><dd>Not submitted</dd></div></dl><div className="seller-money-modal-actions"><Button type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button><Button type="button" disabled>Submit Withdrawal</Button></div></div>
     </Modal>
 
     <Modal open={bankEditorOpen} onClose={() => setBankEditorOpen(false)} title={bankPreview ? "Edit bank account preview" : "Add bank account preview"}>
@@ -6386,7 +6843,7 @@ function SellerStockManagement({ user }) {
 
   return <section className="seller-stock-page">
     <div className="seller-stock-demo-note" role="note"><CircleHelp size={18} /><p>Stock and alert changes update your shared Products list in this browser session. They are temporary and clear when you refresh; nothing is sent to DailyMrt.</p></div>
-    {notice && <div className="seller-stock-notice" role="status"><CheckCircle2 size={18} /><p>{notice}</p><button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>Ã—</button></div>}
+    {notice && <div className="seller-stock-notice" role="status"><CheckCircle2 size={18} /><p>{notice}</p><button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
     <div className="seller-stock-summary-grid" aria-label="Stock summary">
       {[
@@ -6406,7 +6863,7 @@ function SellerStockManagement({ user }) {
           const stock = getSellerStockDetails(product);
           const photo = product.photos?.find((item) => item.id === product.primaryPhotoId) || product.photos?.[0];
           return <article className="seller-stock-alert-row" key={product.id}>
-            <div className="seller-stock-alert-product"><span className="seller-stock-small-image">{photo?.src ? <img src={photo.src} alt="" /> : <Package size={18} />}</span><div><strong>{product.name || "Untitled product"}</strong><small>{stock.quantity} left Â· alert at {stock.threshold}</small></div></div>
+            <div className="seller-stock-alert-product"><span className="seller-stock-small-image">{photo?.src ? <img src={photo.src} alt="" /> : <Package size={18} />}</span><div><strong>{product.name || "Untitled product"}</strong><small>{stock.quantity} left · alert at {stock.threshold}</small></div></div>
             <button type="button" onClick={() => openUpdateDialog(product)}><Plus size={16} />Restock</button>
           </article>;
         })}</div>
@@ -6438,10 +6895,10 @@ function SellerStockManagement({ user }) {
                 <span className={`seller-stock-status status-${stock.status}`}>{stock.statusLabel}</span>
               </div>
               <div className="seller-stock-product-copy">
-                <small>{productCategoryName(product)}{product.subcategory ? ` Â· ${product.subcategory}` : ""}</small>
+                <small>{productCategoryName(product)}{product.subcategory ? ` · ${product.subcategory}` : ""}</small>
                 <h3>{product.name || "Untitled product"}</h3>
                 {product.productCode && <span className="seller-stock-product-code">Code: {product.productCode}</span>}
-                {optionDetails.length > 0 && <p className="seller-stock-variations">{optionDetails.join(" Â· ")}</p>}
+                {optionDetails.length > 0 && <p className="seller-stock-variations">{optionDetails.join(" · ")}</p>}
               </div>
               <div className="seller-stock-quantity-row"><span>Available quantity</span><strong>{stock.quantity === null ? "Not set" : stock.quantity}</strong></div>
               <div className="seller-stock-alert-control">
@@ -6470,7 +6927,7 @@ function SellerStockManagement({ user }) {
           <span>{(() => { const photo = productBeingUpdated.photos?.find((item) => item.id === productBeingUpdated.primaryPhotoId) || productBeingUpdated.photos?.[0]; return photo?.src ? <img src={photo.src} alt="" /> : <Package size={25} />; })()}</span>
           <div><strong>{productBeingUpdated.name || "Untitled product"}</strong><small>{productCategoryName(productBeingUpdated)}</small></div>
         </div>
-        <div className="seller-stock-current-quantity"><span>Current available quantity</span><strong>{getSellerStockDetails(productBeingUpdated).quantity ?? "Not set"}{getSellerStockDetails(productBeingUpdated).quantity === null && <small> Â· calculations start at 0</small>}</strong></div>
+        <div className="seller-stock-current-quantity"><span>Current available quantity</span><strong>{getSellerStockDetails(productBeingUpdated).quantity ?? "Not set"}{getSellerStockDetails(productBeingUpdated).quantity === null && <small> · calculations start at 0</small>}</strong></div>
         <fieldset className="seller-stock-mode-options"><legend>How would you like to update the quantity?</legend>
           {[["add", "Add stock", Plus], ["reduce", "Reduce stock", Minus], ["set", "Set stock to", Package]].map(([mode, label, ModeIcon]) => <label className={updateMode === mode ? "is-selected" : ""} key={mode}><input type="radio" name="seller-stock-mode" value={mode} checked={updateMode === mode} onChange={() => { setUpdateMode(mode); setFormError(""); }} /><ModeIcon size={18} /><span>{label}</span></label>)}
         </fieldset>
@@ -6519,14 +6976,14 @@ export const SELLER_SUBSCRIPTION_PLAN_PREVIEW = [
 
 export const SELLER_LANGUAGE_OPTIONS = [
   { id: "en", label: "English" },
-  { id: "te", label: "Telugu (à°¤à±†à°²à±à°—à±)" },
-  { id: "hi", label: "Hindi (à¤¹à¤¿à¤¨à¥à¤¦à¥€)" },
+  { id: "te", label: "Telugu (తెలుగు)" },
+  { id: "hi", label: "Hindi (हिन्दी)" },
 ];
 
 export const SELLER_SELLER_NAV_LABELS = {
   en: { home: "Home", shop: "My Shop", products: "Products", stock: "Stock", orders: "Orders", money: "My Money", more: "More", settings: "Settings" },
-  te: { home: "à°¹à±‹à°®à±", shop: "à°¨à°¾ à°·à°¾à°ªà±", products: "à°‰à°¤à±à°ªà°¤à±à°¤à±à°²à±", stock: "à°¸à±à°Ÿà°¾à°•à±", orders: "à°†à°°à±à°¡à°°à±à°²à±", money: "à°¨à°¾ à°¡à°¬à±à°¬à±", more: "à°®à°°à°¿à°¨à±à°¨à°¿", settings: "à°¸à±†à°Ÿà±à°Ÿà°¿à°‚à°—à±à°¸à±" },
-  hi: { home: "à¤¹à¥‹à¤®", shop: "à¤®à¥‡à¤°à¥€ à¤¦à¥à¤•à¤¾à¤¨", products: "à¤‰à¤¤à¥à¤ªà¤¾à¤¦", stock: "à¤¸à¥à¤Ÿà¥‰à¤•", orders: "à¤‘à¤°à¥à¤¡à¤°", money: "à¤®à¥‡à¤°à¤¾ à¤ªà¥ˆà¤¸à¤¾", more: "à¤”à¤°", settings: "à¤¸à¥‡à¤Ÿà¤¿à¤‚à¤—à¥à¤¸" },
+  te: { home: "హోమ్", shop: "నా షాప్", products: "ఉత్పత్తులు", stock: "స్టాక్", orders: "ఆర్డర్లు", money: "నా డబ్బు", more: "మరిన్ని", settings: "సెట్టింగ్స్" },
+  hi: { home: "होम", shop: "मेरी दुकान", products: "उत्पाद", stock: "स्टॉक", orders: "ऑर्डर", money: "मेरा पैसा", more: "और", settings: "सेटिंग्स" },
 };
 
 function getSellerLanguage(userId) {
@@ -6576,7 +7033,7 @@ function SellerSubscriptionPage({ user }) {
     {activeTab === "overview" && <>
       <section className="seller-current-subscription-card">
         <div className="seller-current-subscription-copy"><span>CURRENT SUBSCRIPTION</span><h2>{actualSubscription?.planName || "No active paid subscription"}</h2><p>{actualSubscription ? "Connected subscription details are shown below." : "Subscription status is not connected. Essential seller tools remain available."}</p><div className="seller-current-subscription-status"><span>Status</span><strong>{actualSubscription?.status || "Preview only"}</strong></div></div>
-        <div className="seller-current-subscription-price"><span>Monthly price</span><strong>{actualSubscription?.monthlyPrice != null ? formatCurrency(actualSubscription.monthlyPrice) : "â€”"}</strong></div>
+        <div className="seller-current-subscription-price"><span>Monthly price</span><strong>{actualSubscription?.monthlyPrice != null ? formatCurrency(actualSubscription.monthlyPrice) : "—"}</strong></div>
         <div className="seller-current-subscription-dates"><div><span>Plan start</span><strong>{actualSubscription?.startDate ? new Date(actualSubscription.startDate).toLocaleDateString("en-IN") : "Not available"}</strong></div><div><span>Next renewal</span><strong>{actualSubscription?.renewalDate ? new Date(actualSubscription.renewalDate).toLocaleDateString("en-IN") : "Not available"}</strong></div></div>
         <div className="seller-current-subscription-actions"><Button onClick={() => setActiveTab("plans")}>Explore Plans</Button><Button variant="secondary" onClick={() => setActiveTab("manage")}>Manage Subscription</Button></div>
       </section>
@@ -6592,7 +7049,7 @@ function SellerSubscriptionPage({ user }) {
       <div className="seller-subscription-plan-grid">{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <article className={`seller-subscription-plan-card plan-${plan.id}`} key={plan.id}>
         {plan.id === "growth" && <span className="seller-subscription-popular">Popular preview</span>}
         <span className="seller-subscription-plan-icon"><Package size={22} /></span><h3>{plan.name}</h3><p>{plan.description}</p>
-        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "â‚¹0" : `â‚¹${plan.monthlyPrice.toLocaleString("en-IN")}` : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
+        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "₹0" : `₹${plan.monthlyPrice.toLocaleString("en-IN")}` : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
         <span className="seller-subscription-list-limit">{plan.listingLimit}</span>
         <ul>{plan.benefits.map((benefit) => <li key={benefit}><Check size={15} />{benefit}</li>)}</ul>
         <Button type="button" variant={plan.id === "starter" ? "secondary" : "primary"} onClick={() => openPlan(plan)} disabled={billingPeriod === "yearly"}>{plan.id === "starter" ? "View Plan" : "Upgrade Plan"}</Button>
@@ -6603,7 +7060,7 @@ function SellerSubscriptionPage({ user }) {
       <div className="seller-subscription-section-heading"><div><span>PLAN COMPARISON</span><h2>Compare simple plan benefits</h2><p>Choose a period to view the proposed monthly price.</p></div><div className="seller-subscription-billing-toggle" role="group" aria-label="Comparison billing period"><button type="button" aria-pressed={billingPeriod === "monthly"} className={billingPeriod === "monthly" ? "is-active" : ""} onClick={() => setBillingPeriod("monthly")}>Monthly</button><button type="button" aria-pressed={billingPeriod === "yearly"} className={billingPeriod === "yearly" ? "is-active" : ""} onClick={() => setBillingPeriod("yearly")}>Yearly</button></div></div>
       {billingPeriod === "yearly" && <p className="seller-subscription-yearly-note" role="note">Annual prices are not approved and are intentionally not displayed.</p>}
       <div className="seller-subscription-comparison" role="table" aria-label="Subscription plan comparison">
-        <div className="seller-subscription-comparison-head" role="row"><div role="columnheader">Feature</div>{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <div role="columnheader" key={plan.id}><strong>{plan.name}</strong><span>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "â‚¹0/month" : `â‚¹${plan.monthlyPrice}/month` : "Price not available"}</span></div>)}</div>
+        <div className="seller-subscription-comparison-head" role="row"><div role="columnheader">Feature</div>{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <div role="columnheader" key={plan.id}><strong>{plan.name}</strong><span>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "₹0/month" : `₹${plan.monthlyPrice}/month` : "Price not available"}</span></div>)}</div>
         {[
           ["Product listings", "50", "500", "Unlimited"],
           ["Order management", true, true, true],
@@ -6637,7 +7094,7 @@ function SellerSubscriptionPage({ user }) {
     </section>
 
     <Modal open={Boolean(selectedPlan)} onClose={() => { setSelectedPlan(null); setPreviewMessage(""); }} title="Subscription plan preview">
-      {selectedPlan && <div className="seller-subscription-confirm-preview"><p className="seller-subscription-confirm-note">Payment integration is not available. No payment will be taken and no subscription will be activated.</p><dl><div><dt>Selected plan</dt><dd>{selectedPlan.name}</dd></div><div><dt>Billing period</dt><dd>{billingPeriod === "monthly" ? "Monthly preview" : "Annual â€” price not approved"}</dd></div><div><dt>Monthly price</dt><dd>{selectedPlan.monthlyPrice === 0 ? "â‚¹0" : `â‚¹${selectedPlan.monthlyPrice.toLocaleString("en-IN")}`}</dd></div><div><dt>Applicable charges</dt><dd>{billingPeriod === "monthly" ? "Not confirmed" : "Not available"}</dd></div><div><dt>Total amount</dt><dd>{billingPeriod === "monthly" ? selectedPlan.monthlyPrice === 0 ? "â‚¹0" : "Not final / approval required" : "Not available"}</dd></div></dl><h3>Included benefits</h3><ul>{selectedPlan.benefits.map((benefit) => <li key={benefit}><Check size={14} />{benefit}</li>)}</ul>{previewMessage && <p className="seller-subscription-preview-message" role="status">{previewMessage}</p>}<div className="seller-subscription-modal-actions"><Button type="button" variant="secondary" onClick={() => { setSelectedPlan(null); setPreviewMessage(""); }}>Cancel</Button><Button type="button" onClick={continuePlanPreview} disabled={Boolean(previewMessage)}>Continue Preview</Button></div></div>}
+      {selectedPlan && <div className="seller-subscription-confirm-preview"><p className="seller-subscription-confirm-note">Payment integration is not available. No payment will be taken and no subscription will be activated.</p><dl><div><dt>Selected plan</dt><dd>{selectedPlan.name}</dd></div><div><dt>Billing period</dt><dd>{billingPeriod === "monthly" ? "Monthly preview" : "Annual — price not approved"}</dd></div><div><dt>Monthly price</dt><dd>{selectedPlan.monthlyPrice === 0 ? "₹0" : `₹${selectedPlan.monthlyPrice.toLocaleString("en-IN")}`}</dd></div><div><dt>Applicable charges</dt><dd>{billingPeriod === "monthly" ? "Not confirmed" : "Not available"}</dd></div><div><dt>Total amount</dt><dd>{billingPeriod === "monthly" ? selectedPlan.monthlyPrice === 0 ? "₹0" : "Not final / approval required" : "Not available"}</dd></div></dl><h3>Included benefits</h3><ul>{selectedPlan.benefits.map((benefit) => <li key={benefit}><Check size={14} />{benefit}</li>)}</ul>{previewMessage && <p className="seller-subscription-preview-message" role="status">{previewMessage}</p>}<div className="seller-subscription-modal-actions"><Button type="button" variant="secondary" onClick={() => { setSelectedPlan(null); setPreviewMessage(""); }}>Cancel</Button><Button type="button" onClick={continuePlanPreview} disabled={Boolean(previewMessage)}>Continue Preview</Button></div></div>}
     </Modal>
 
     <Modal open={cancelPreviewOpen} onClose={() => setCancelPreviewOpen(false)} title="Cancellation preview">
@@ -6844,7 +7301,7 @@ function SellerSettingsPage({ user, onSignOut }) {
       <button type="button" className="seller-settings-edit-profile" onClick={() => { setActiveSection("profile"); setProfileEditing(true); }}><Pencil size={16} />Edit Profile</button>
     </article>
 
-    {profileNotice && <div className="seller-settings-notice" role="status"><CheckCircle2 size={17} /><p>{profileNotice}</p><button type="button" aria-label="Dismiss message" onClick={() => setProfileNotice("")}>Ã—</button></div>}
+    {profileNotice && <div className="seller-settings-notice" role="status"><CheckCircle2 size={17} /><p>{profileNotice}</p><button type="button" aria-label="Dismiss message" onClick={() => setProfileNotice("")}>×</button></div>}
 
     <div className="seller-settings-layout">
       <nav className="seller-settings-menu" aria-label="Settings sections">
@@ -6852,11 +7309,11 @@ function SellerSettingsPage({ user, onSignOut }) {
       </nav>
 
       <div className="seller-settings-content">
-        {activeSection === "profile" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><UserRound size={20} /></span><div><h2>Personal information</h2><p>Your seller account details.</p></div></div>{profileEditing ? <form className="seller-settings-profile-form" onSubmit={saveProfile}><label>Full name<input value={profile.name} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} required maxLength={100} /></label><label>Profile photo<span className="seller-settings-photo-actions"><input type="file" accept="image/*" onChange={selectProfilePhoto} /><small>Preview only Â· maximum 5 MB</small></span></label><label>Mobile number<input value={profile.phone} readOnly /><small>Phone changes require the existing authorized verification process.</small></label><label>Email address<input type="email" value={profile.email} readOnly /><small>Email changes require the existing authorized verification process.</small></label>{profileError && <p className="seller-settings-error" role="alert">{profileError}</p>}<div className="seller-settings-form-actions"><Button type="button" variant="secondary" onClick={() => { setProfileEditing(false); setProfileError(""); setProfile({ name: user?.name || "", email: user?.email || "", phone: user?.phoneNumber || "" }); }}>Cancel</Button><Button type="submit">Save Changes</Button></div></form> : <div className="seller-settings-info-grid"><div><span>Full name</span><strong>{profile.name || "Not provided"}</strong></div><div><span>Email address</span><strong>{profile.email || "Not provided"}</strong></div><div><span>Mobile number</span><strong>{profile.phone || "Not provided"}</strong></div></div>}</section>}
+        {activeSection === "profile" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><UserRound size={20} /></span><div><h2>Personal information</h2><p>Your seller account details.</p></div></div>{profileEditing ? <form className="seller-settings-profile-form" onSubmit={saveProfile}><label>Full name<input value={profile.name} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} required maxLength={100} /></label><label>Profile photo<span className="seller-settings-photo-actions"><input type="file" accept="image/*" onChange={selectProfilePhoto} /><small>Preview only · maximum 5 MB</small></span></label><label>Mobile number<input value={profile.phone} readOnly /><small>Phone changes require the existing authorized verification process.</small></label><label>Email address<input type="email" value={profile.email} readOnly /><small>Email changes require the existing authorized verification process.</small></label>{profileError && <p className="seller-settings-error" role="alert">{profileError}</p>}<div className="seller-settings-form-actions"><Button type="button" variant="secondary" onClick={() => { setProfileEditing(false); setProfileError(""); setProfile({ name: user?.name || "", email: user?.email || "", phone: user?.phoneNumber || "" }); }}>Cancel</Button><Button type="submit">Save Changes</Button></div></form> : <div className="seller-settings-info-grid"><div><span>Full name</span><strong>{profile.name || "Not provided"}</strong></div><div><span>Email address</span><strong>{profile.email || "Not provided"}</strong></div><div><span>Mobile number</span><strong>{profile.phone || "Not provided"}</strong></div></div>}</section>}
 
         {activeSection === "security" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><LockKeyhole size={20} /></span><div><h2>Password and security</h2><p>Use existing account security services.</p></div></div><div className="seller-settings-action-list"><Link to="/forgot-password"><span><LockKeyhole size={18} /></span><div><strong>Change Password</strong><small>Open the existing password recovery and account security flow.</small></div><ChevronRight size={17} /></Link><Link to="/forgot-password"><span><Mail size={18} /></span><div><strong>Forgot Password</strong><small>Request account recovery through the existing sign-in process.</small></div><ChevronRight size={17} /></Link><button type="button" disabled><span><ShieldCheck size={18} /></span><div><strong>Two-step verification</strong><small>Not connected. No fake verification status is shown.</small></div><ChevronRight size={17} /></button><button type="button" disabled><span><History size={18} /></span><div><strong>Active login sessions</strong><small>Session management is not available in this seller frontend.</small></div><ChevronRight size={17} /></button><button type="button" onClick={onSignOut}><span><Power size={18} /></span><div><strong>Sign Out</strong><small>End this seller session using existing authentication.</small></div><ChevronRight size={17} /></button></div></section>}
 
-        {activeSection === "language" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><AtSign size={20} /></span><div><h2>Language</h2><p>Choose the seller interface language. Translation is currently partial.</p></div></div><div className="seller-settings-language-grid">{SELLER_LANGUAGE_OPTIONS.map((option) => <button type="button" key={option.id} className={language === option.id ? "is-active" : ""} aria-pressed={language === option.id} onClick={() => selectLanguage(option.id)}><span>{option.id === "en" ? "A" : option.id === "te" ? "à°¤" : "à¤…"}</span><div><strong>{option.label}</strong><small>{option.id === "en" ? "English seller interface" : option.id === "te" ? "à°¤à±†à°²à±à°—à± à°•à±‹à°¸à°‚ à°­à°¾à°—à°¿à°• à°®à°¦à±à°¦à°¤à±" : "à¤¹à¤¿à¤¨à¥à¤¦à¥€ à¤•à¥‡ à¤²à¤¿à¤ à¤†à¤‚à¤¶à¤¿à¤• à¤¸à¤®à¤°à¥à¤¥à¤¨"}</small></div>{language === option.id && <Check size={17} />}</button>)}</div><p className="seller-settings-field-note"><CircleHelp size={16} />Core seller navigation uses your selected language where translations are available. Existing screens may continue to display English until translations are completed.</p></section>}
+        {activeSection === "language" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><AtSign size={20} /></span><div><h2>Language</h2><p>Choose the seller interface language. Translation is currently partial.</p></div></div><div className="seller-settings-language-grid">{SELLER_LANGUAGE_OPTIONS.map((option) => <button type="button" key={option.id} className={language === option.id ? "is-active" : ""} aria-pressed={language === option.id} onClick={() => selectLanguage(option.id)}><span>{option.id === "en" ? "A" : option.id === "te" ? "తె" : "हि"}</span><div><strong>{option.label}</strong><small>{option.id === "en" ? "English seller interface" : option.id === "te" ? "తెలుగు కోసం భాగిక మద్దతు" : "हिन्दी के लिए आंशिक समर्थन"}</small></div>{language === option.id && <Check size={17} />}</button>)}</div><p className="seller-settings-field-note"><CircleHelp size={16} />Core seller navigation uses your selected language where translations are available. Existing screens may continue to display English until translations are completed.</p></section>}
 
         {activeSection === "accessibility" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><Eye size={20} /></span><div><h2>Easy Reading Mode</h2><p>Preview and save supported appearance preferences.</p></div></div><fieldset className="seller-settings-fieldset"><legend>Text size</legend><div>{[["normal","Normal"],["large","Large"],["extra","Extra-large"]].map(([id,label]) => <button type="button" key={id} className={textSize === id ? "is-active" : ""} aria-pressed={textSize === id} onClick={() => { setTextSize(id); saveDisplayPreference(id, highContrast, reduceMotion); }}>{label}</button>)}</div></fieldset><div className="seller-settings-toggle-list"><label><div><strong>High contrast mode</strong><small>Use stronger borders and colours.</small></div><input type="checkbox" checked={highContrast} onChange={(event) => { setHighContrast(event.target.checked); saveDisplayPreference(textSize, event.target.checked, reduceMotion); }} /></label><label><div><strong>Reduce animations</strong><small>Reduce hover and movement effects.</small></div><input type="checkbox" checked={reduceMotion} onChange={(event) => { setReduceMotion(event.target.checked); saveDisplayPreference(textSize, highContrast, event.target.checked); }} /></label></div><div className={`seller-settings-appearance-preview text-${textSize}${highContrast ? " is-high-contrast" : ""}`}><span>Live appearance preview</span><strong>Manage your shop with clear, readable text.</strong><p>Buttons, cards and important actions remain easy to see.</p></div><button type="button" className="seller-settings-reset" onClick={resetAppearance}>Reset to Default</button></section>}
 
@@ -6918,8 +7375,6 @@ function SellerPage({ view, user, onSignOut, productMode = "list", productId }) 
       ? <SellerInventoryManagement user={user} />
     : view === "products"
     ? <SellerProductManagement user={user} mode={productMode} productId={productId} />
-    : view === "inventory"
-      ? <SellerStockManagement user={user} />
     : view === "money"
       ? <SellerMoneyManagement user={user} />
     : view === "subscription"
@@ -6931,7 +7386,9 @@ function SellerPage({ view, user, onSignOut, productMode = "list", productId }) 
     : view === "healthcare"
       ? <SellerHealthcareDemo products={healthcareState?.healthcareProducts || []} requests={healthcareState?.prescriptionRequests || []} user={user} />
       : view === "verification"
-      ? <SellerVerificationStatusPage user={user} />
+      ? isBackendSession()
+        ? <SellerVerificationErrorBoundary><SellerVerificationPage /></SellerVerificationErrorBoundary>
+        : <SellerVerificationStatusPage user={user} />
       : <section className="seller-feature-unavailable">
           <span><CircleHelp size={24} /></span><h2>{title}</h2>
           <p>{({
@@ -6959,95 +7416,98 @@ const SELLER_PROFILE_PHOTOS = [
   ["interior", "Shop interior"],
 ];
 
-function createSellerShopProfile(user, submission) {
-  const selectedProductTypes = Array.isArray(submission?.selectedProductTypes)
-    ? submission.selectedProductTypes
-    : Array.isArray(user?.selectedProductTypes) ? user.selectedProductTypes : [];
-  return {
-    shopName: submission?.businessName || user?.businessName || "",
-    ownerName: submission?.sellerName || user?.name || "",
-    categoryIds: selectedProductTypes.filter((id) => Object.prototype.hasOwnProperty.call(PRODUCT_TYPES, id)),
-    subcategory: submission?.businessSubcategory || user?.businessSubcategory || "",
-    businessType: normalizeSellerType(submission?.sellerType || user?.sellerType || ""),
-    description: submission?.description || user?.businessDescription || "",
-    yearEstablished: submission?.yearEstablished || user?.yearEstablished || "",
-    addressLine: submission?.businessAddress || user?.businessAddress || "",
-    area: user?.businessArea || "",
-    city: user?.businessCity || "",
-    district: user?.businessDistrict || "",
-    state: user?.businessState || "",
-    postalCode: user?.businessPostalCode || "",
-    pickupAddress: user?.pickupAddress || "",
-    landmark: user?.businessLandmark || "",
-    ownerPhone: user?.phoneNumber || submission?.phoneNumber || "",
-    businessPhone: user?.businessPhoneNumber || "",
-    email: user?.businessEmail || user?.email || submission?.email || "",
-    whatsapp: user?.whatsappNumber || "",
-    hours: Object.fromEntries(SELLER_PROFILE_DAYS.map(([day]) => [day, {
-      closed: Boolean(user?.openingHours?.[day]?.closed),
-      open: user?.openingHours?.[day]?.open || "",
-      close: user?.openingHours?.[day]?.close || "",
-    }])),
-    photos: Object.fromEntries(SELLER_PROFILE_PHOTOS.map(([key]) => [key, ""])),
-  };
-}
-
-function getSellerVerificationDocuments(user, submission) {
-  const sellerType = normalizeSellerType(submission?.sellerType || user?.sellerType || "");
-  if (!SELLER_TYPES[sellerType]) return [];
-  const selectedProductTypes = submission?.selectedProductTypes || user?.selectedProductTypes || [];
-  const selectedHealthTypes = submission?.selectedHealthTypes || user?.selectedHealthTypes || [];
-  const conditionalIds = submission?.conditionalIds || [];
-  const gstStatus = conditionalIds.find((id) => id === "gst_registered" || id === "gst_enrolment");
-  const definitions = sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes, {
-    gstStatus,
-    healthBusinessType: submission?.healthBusinessType || user?.healthBusinessType,
-  });
-  const existing = submission?.documents || [];
-  const byId = new Map(definitions.map((document) => [document.id, document]));
-  existing.forEach((document) => {
-    if (!byId.has(document.id)) {
-      byId.set(document.id, {
-        id: document.id,
-        label: document.documentName || document.label || "Additional document",
-        required: Boolean(document.required),
-      });
-    }
-  });
-  return [...byId.values()].map((definition) => ({
-    ...definition,
-    record: existing.find((document) => document.id === definition.id) || null,
-  }));
-}
-
 function SellerBusinessProfile({ user }) {
-  const submissions = useSellerSubmissions();
-  const submission = submissions.find((item) => item.sellerId === user?.id) || null;
-  const [profile, setProfile] = useState(() => createSellerShopProfile(user, submission));
-  const [savedProfile, setSavedProfile] = useState(() => createSellerShopProfile(user, submission));
+  const backendSession = isBackendSession();
+  const [profile, setProfile] = useState(() => mapSellerBusinessProfile(null, user));
+  const [savedProfile, setSavedProfile] = useState(() => mapSellerBusinessProfile(null, user));
+  const [categoryOptions, setCategoryOptions] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [categoryLoadError, setCategoryLoadError] = useState("");
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
+  const [categoryLoadAttempt, setCategoryLoadAttempt] = useState(0);
+  const [categoriesChanged, setCategoriesChanged] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState({});
   const [activeSection, setActiveSection] = useState("overview");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [formError, setFormError] = useState("");
   const [photoErrors, setPhotoErrors] = useState({});
   const photoInputs = useRef({});
-  const verificationStatus = submission?.status || user?.verificationStatus || "not_submitted";
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !backendSession) {
+      setProfileLoading(false);
+      return () => { active = false; };
+    }
+
+    setProfileLoading(true);
+    setProfileLoadError("");
+    getSellerBusinessProfile()
+      .then((result) => {
+        if (!active) return;
+        const nextProfile = mapSellerBusinessProfile(result, user);
+        setProfile(nextProfile);
+        setSavedProfile(nextProfile);
+      })
+      .catch((error) => {
+        if (active) setProfileLoadError(error instanceof Error ? error.message : "Could not load your business profile.");
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [
+    backendSession,
+    profileLoadAttempt,
+    user?.id,
+    user?.role,
+    user?.businessName,
+    user?.name,
+    user?.email,
+    user?.phoneNumber,
+    user?.sellerType,
+  ]);
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !backendSession) {
+      setCategoriesLoading(false);
+      return () => { active = false; };
+    }
+    setCategoriesLoading(true);
+    setCategoryLoadError("");
+    getSellerProductCategories()
+      .then((result) => {
+        if (!active) return;
+        if (!Array.isArray(result)) throw new Error("The category service returned an invalid response.");
+        setCategoryOptions(result);
+      })
+      .catch((error) => {
+        if (active) setCategoryLoadError(error instanceof Error ? error.message : "Could not load business categories.");
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false);
+      });
+    return () => { active = false; };
+  }, [backendSession, categoryLoadAttempt, user?.id, user?.role]);
+  const verificationStatus = String(user?.verificationStatus || "not_submitted").toLowerCase();
   const verificationLabel = VERIFICATION_STATUSES[verificationStatus] || (verificationStatus === "suspended" ? "Suspended" : "Status unavailable");
-  const verificationDocuments = getSellerVerificationDocuments(user, submission);
-  const categories = profile.categoryIds.map((id) => PRODUCT_TYPES[id]?.label).filter(Boolean);
+  const verificationDocuments = [];
+  const categoryById = new Map([
+    ...profile.categories.map((category) => [category.id, category]),
+    ...categoryOptions.map((category) => [category.id, category]),
+  ]);
+  const categories = profile.categoryIds.map((id) => categoryById.get(id)?.name).filter(Boolean);
   const addressSummary = [profile.addressLine, profile.area, profile.city].filter(Boolean).join(", ") || "Shop address not added";
   const contactSummary = profile.businessPhone || profile.ownerPhone || profile.email || "Contact details not added";
   const photoCount = Object.values(profile.photos).filter(Boolean).length;
-  const setupItems = [
-    Boolean(profile.shopName.trim()),
-    profile.categoryIds.length > 0,
-    Boolean(profile.addressLine.trim() && profile.city.trim() && profile.postalCode.trim()),
-    Boolean(profile.ownerPhone.trim() || profile.businessPhone.trim()),
-    Boolean(profile.description.trim()),
-  ];
-  const setupComplete = setupItems.filter(Boolean).length;
-  const setupPercent = Math.round(setupComplete / setupItems.length * 100);
-  const setupLabel = setupComplete === 0 ? "Not started" : setupComplete === setupItems.length ? "Profile ready" : "In progress";
+  const setupComplete = profile.completion.completed;
+  const setupTotal = profile.completion.total;
+  const setupPercent = profile.completion.percent;
+  const setupLabel = profile.completion.isComplete ? "Profile ready" : setupComplete === 0 ? "Not started" : "In progress";
 
   function updateProfile(key, value) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -7071,6 +7531,7 @@ function SellerBusinessProfile({ user }) {
         ? [...new Set([...current.categoryIds, categoryId])]
         : current.categoryIds.filter((id) => id !== categoryId),
     }));
+    setCategoriesChanged(true);
     setFeedback("");
   }
 
@@ -7079,20 +7540,24 @@ function SellerBusinessProfile({ user }) {
     event.currentTarget.value = "";
     if (!file) return;
     setPhotoErrors((current) => ({ ...current, [key]: "" }));
-    if (!file.type.startsWith("image/")) {
-      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image file." }));
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setPhotoErrors((current) => ({ ...current, [key]: "Choose a JPG, PNG or WEBP image." }));
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image smaller than 8 MB." }));
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image smaller than 5 MB." }));
       return;
     }
+    setPhotoUploading((current) => ({ ...current, [key]: true }));
     try {
-      const photo = await readSellerImage(file);
-      setProfile((current) => ({ ...current, photos: { ...current.photos, [key]: photo.src } }));
+      const [photo] = await uploadSellerProductImages([file]);
+      if (!photo?.url) throw new Error("The image upload did not return a URL.");
+      setProfile((current) => ({ ...current, photos: { ...current.photos, [key]: photo.url } }));
       setFeedback("");
     } catch (error) {
-      setPhotoErrors((current) => ({ ...current, [key]: error instanceof Error ? error.message : "Could not read this photo." }));
+      setPhotoErrors((current) => ({ ...current, [key]: error instanceof Error ? error.message : "Could not upload this photo." }));
+    } finally {
+      setPhotoUploading((current) => ({ ...current, [key]: false }));
     }
   }
 
@@ -7101,7 +7566,7 @@ function SellerBusinessProfile({ user }) {
     setFeedback("");
   }
 
-  function saveDraft(event) {
+  async function saveDraft(event) {
     event.preventDefault();
     setFormError("");
     if (activeSection === "hours") {
@@ -7114,13 +7579,35 @@ function SellerBusinessProfile({ user }) {
         return;
       }
     }
-    setSavedProfile(profile);
-    setActiveSection("overview");
-    setFeedback("Draft saved on this page only. Refreshing will clear it; nothing was sent to DailyMrt.");
+    setSaving(true);
+    try {
+      const activeCategoryIds = categoryOptions
+        .filter((category) => category.active !== false)
+        .map((category) => category.id);
+      const payload = buildSellerBusinessProfilePayload(profile, activeSection, {
+        categoriesChanged,
+        create: !profile.id,
+        activeCategoryIds,
+      });
+      const result = profile.id
+        ? await updateSellerBusinessProfile(payload)
+        : await createSellerBusinessProfile(payload);
+      const nextProfile = mapSellerBusinessProfile(result, user);
+      setProfile(nextProfile);
+      setSavedProfile(nextProfile);
+      setCategoriesChanged(false);
+      setActiveSection("overview");
+      setFeedback("Business profile saved.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not save your business profile. Your changes are still here.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function cancelEdit() {
     setProfile(savedProfile);
+    setCategoriesChanged(false);
     setFormError("");
     setPhotoErrors({});
     setActiveSection("overview");
@@ -7128,6 +7615,7 @@ function SellerBusinessProfile({ user }) {
 
   function editSection(section) {
     setPreviewOpen(false);
+    setCategoriesChanged(false);
     setFormError("");
     setActiveSection(section);
   }
@@ -7141,7 +7629,43 @@ function SellerBusinessProfile({ user }) {
     </section>;
   }
 
-  const availableCategories = Object.entries(PRODUCT_TYPES);
+  if (!backendSession) {
+    return <section className="seller-profile-access">
+      <span><Store size={27} /></span>
+      <h2>Connect your seller account</h2>
+      <p>Business profile editing requires a backend-connected seller account so changes can be saved securely.</p>
+      <Link to="/login/seller" className="seller-profile-primary-button">Seller sign in</Link>
+    </section>;
+  }
+
+  if (profileLoading) {
+    return <section className="seller-profile-access" role="status"><p>Loading your saved business profile…</p></section>;
+  }
+
+  if (profileLoadError) {
+    return <section className="seller-profile-access" role="alert">
+      <h2>Could not load your business profile</h2>
+      <p>{profileLoadError}</p>
+      <Button onClick={() => setProfileLoadAttempt((attempt) => attempt + 1)}>Try again</Button>
+    </section>;
+  }
+
+  const activeCategories = categoryOptions.filter((category) => category.active !== false);
+  const parentCategoryById = new Map(categoryOptions.map((category) => [category.id, category]));
+  const unavailableSelectedCategories = profile.categories.filter((category) =>
+    !category.active && profile.categoryIds.includes(category.id));
+  const availableCategories = [
+    ...activeCategories.map((category) => ({
+      ...category,
+      label: category.parentId
+        ? `${category.parentName || parentCategoryById.get(category.parentId)?.name || "Category"} / ${category.name}`
+        : category.name,
+    })),
+    ...unavailableSelectedCategories.map((category) => ({
+      ...category,
+      label: `${category.parentName ? `${category.parentName} / ` : ""}${category.name} (inactive — deselect to remove)`,
+    })),
+  ];
   const activeSectionLabel = {
     details: "Shop details",
     address: "Shop address",
@@ -7153,14 +7677,14 @@ function SellerBusinessProfile({ user }) {
 
   if (previewOpen) {
     return <section className="seller-business-profile">
-      <div className="seller-profile-private-preview" role="note"><Eye size={18} /><p>This is a private preview of your current page draft. It is not published to customers.</p><Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close preview</Button></div>
+      <div className="seller-profile-private-preview" role="note"><Eye size={18} /><p>This is a private preview of your business profile. It is not published to customers.</p><Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close preview</Button></div>
       <article className="seller-profile-preview-card">
         <div className="seller-profile-preview-cover">
-          {profile.photos.cover && <img src={profile.photos.cover} alt="" />}
+          {profile.photos.cover && <img src={resolveApiAssetUrl(profile.photos.cover)} alt="" />}
           {!profile.photos.cover && <span><ImagePlus size={25} />Cover photo not added</span>}
         </div>
         <div className="seller-profile-preview-body">
-          <div className="seller-profile-preview-logo">{profile.photos.logo ? <img src={profile.photos.logo} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={27} />}</span>}</div>
+          <div className="seller-profile-preview-logo">{profile.photos.logo ? <img src={resolveApiAssetUrl(profile.photos.logo)} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={27} />}</span>}</div>
           <h2>{profile.shopName || "Shop name not added"}</h2>
           <p>{categories.join(", ") || "Business category not added"}</p>
           <p className="seller-profile-preview-address"><MapPin size={16} />{addressSummary}</p>
@@ -7175,10 +7699,10 @@ function SellerBusinessProfile({ user }) {
     return <section className="seller-business-profile">
       <div className="seller-profile-editor-heading">
         <button type="button" className="seller-profile-back-button" onClick={cancelEdit}><ArrowLeft size={17} />Back to Business Profile</button>
-        <span>Changes are a local draft</span>
+        <span>Changes save to your business profile</span>
       </div>
       <div className="seller-profile-edit-card">
-        <div className="seller-profile-edit-title"><span>{activeSection === "details" ? <Building2 size={21} /> : activeSection === "address" ? <MapPin size={21} /> : activeSection === "contact" ? <Phone size={21} /> : activeSection === "hours" ? <Clock3 size={21} /> : <ImagePlus size={21} />}</span><div><h2>{activeSectionLabel}</h2><p>Update the information for your shop. These changes are not sent to DailyMrt.</p></div></div>
+        <div className="seller-profile-edit-title"><span>{activeSection === "details" ? <Building2 size={21} /> : activeSection === "address" ? <MapPin size={21} /> : activeSection === "contact" ? <Phone size={21} /> : activeSection === "hours" ? <Clock3 size={21} /> : <ImagePlus size={21} />}</span><div><h2>{activeSectionLabel}</h2><p>Update the information for your shop. Changes are saved to your business profile.</p></div></div>
         <form className="seller-profile-form" onSubmit={saveDraft}>
           {activeSection === "details" && <>
             <div className="seller-profile-form-grid">
@@ -7189,7 +7713,7 @@ function SellerBusinessProfile({ user }) {
               <label className="seller-profile-field" htmlFor="shop-established">Year established<input id="shop-established" type="number" min="1800" max={new Date().getFullYear()} value={profile.yearEstablished} onChange={(event) => updateProfile("yearEstablished", event.target.value)} placeholder="Example: 2018" /></label>
               <label className="seller-profile-field seller-profile-wide" htmlFor="shop-description">Shop description<textarea id="shop-description" rows={4} maxLength={800} value={profile.description} onChange={(event) => updateProfile("description", event.target.value)} placeholder="Tell people what makes your shop special." /></label>
             </div>
-            <fieldset className="seller-profile-category-options"><legend>Business categories</legend><p>Choose the product types your shop sells.</p><div>{availableCategories.map(([id, item]) => <label key={id}><input type="checkbox" checked={profile.categoryIds.includes(id)} onChange={(event) => updateCategory(id, event.target.checked)} /><span>{item.label}</span></label>)}</div></fieldset>
+            <fieldset className="seller-profile-category-options"><legend>Business categories</legend><p>Choose the categories your shop sells.</p>{categoriesLoading && <p role="status">Loading active categories…</p>}{categoryLoadError && <p className="seller-profile-error" role="alert">{categoryLoadError} <button type="button" onClick={() => setCategoryLoadAttempt((attempt) => attempt + 1)}>Retry</button></p>}{!categoriesLoading && availableCategories.length === 0 && !categoryLoadError && <p>No active product categories are available yet.</p>}<div>{availableCategories.map((category) => <label key={category.id}><input type="checkbox" checked={profile.categoryIds.includes(category.id)} onChange={(event) => updateCategory(category.id, event.target.checked)} /><span>{category.label}</span></label>)}</div></fieldset>
           </>}
 
           {activeSection === "address" && <div className="seller-profile-form-grid">
@@ -7204,14 +7728,14 @@ function SellerBusinessProfile({ user }) {
           </div>}
 
           {activeSection === "contact" && <div className="seller-profile-form-grid">
-            <label className="seller-profile-field" htmlFor="shop-owner-phone">Owner phone number<input id="shop-owner-phone" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.ownerPhone} onChange={(event) => updateProfile("ownerPhone", event.target.value)} placeholder="Phone number with area code" /></label>
-            <label className="seller-profile-field" htmlFor="shop-business-phone">Business phone number<input id="shop-business-phone" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.businessPhone} onChange={(event) => updateProfile("businessPhone", event.target.value)} placeholder="Shop phone number" /></label>
+            <label className="seller-profile-field" htmlFor="shop-owner-phone">Owner phone number<input id="shop-owner-phone" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.ownerPhone} onChange={(event) => updateProfile("ownerPhone", event.target.value)} placeholder="Phone number with area code" /></label>
+            <label className="seller-profile-field" htmlFor="shop-business-phone">Business phone number<input id="shop-business-phone" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.businessPhone} onChange={(event) => updateProfile("businessPhone", event.target.value)} placeholder="Shop phone number" /></label>
             <label className="seller-profile-field" htmlFor="shop-email">Business email<input id="shop-email" type="email" maxLength={150} value={profile.email} onChange={(event) => updateProfile("email", event.target.value)} placeholder="shop@example.com" /></label>
-            <label className="seller-profile-field" htmlFor="shop-whatsapp">WhatsApp business number<input id="shop-whatsapp" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.whatsapp} onChange={(event) => updateProfile("whatsapp", event.target.value)} placeholder="WhatsApp number" /></label>
+            <label className="seller-profile-field" htmlFor="shop-whatsapp">WhatsApp business number<input id="shop-whatsapp" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.whatsapp} onChange={(event) => updateProfile("whatsapp", event.target.value)} placeholder="WhatsApp number" /></label>
           </div>}
 
           {activeSection === "hours" && <div className="seller-profile-hours">
-            <p>Set your usual hours. Choose â€œClosedâ€ for days when the shop does not open.</p>
+            <p>Set your usual hours. Choose "Closed" for days when the shop does not open.</p>
             {SELLER_PROFILE_DAYS.map(([day, label]) => {
               const hours = profile.hours[day];
               return <div className={`seller-profile-hours-row${hours.closed ? " is-closed" : ""}`} key={day}>
@@ -7225,41 +7749,40 @@ function SellerBusinessProfile({ user }) {
 
           {activeSection === "photos" && <div className="seller-profile-photo-grid">
             {SELLER_PROFILE_PHOTOS.map(([key, label]) => <article className="seller-profile-photo-card" key={key}>
-              <div className={`seller-profile-photo-preview is-${key}`}>{profile.photos[key] ? <img src={profile.photos[key]} alt={`${label} preview`} /> : <span><ImagePlus size={27} />No {label.toLowerCase()} added</span>}</div>
-              <div className="seller-profile-photo-copy"><h3>{label}</h3><p>Images stay on this page only and clear when you refresh.</p></div>
-              <input ref={(element) => { photoInputs.current[key] = element; }} className="seller-profile-file-input" type="file" accept="image/*" aria-label={`${profile.photos[key] ? "Replace" : "Upload"} ${label.toLowerCase()}`} onChange={(event) => updateShopPhoto(key, event)} />
+              <div className={`seller-profile-photo-preview is-${key}`}>{profile.photos[key] ? <img src={resolveApiAssetUrl(profile.photos[key])} alt={`${label} preview`} /> : <span><ImagePlus size={27} />No {label.toLowerCase()} added</span>}</div>
+              <div className="seller-profile-photo-copy"><h3>{label}</h3><p>Upload an image, then save this section to attach it to your business profile.</p></div>
+              <input ref={(element) => { photoInputs.current[key] = element; }} className="seller-profile-file-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label={`${profile.photos[key] ? "Replace" : "Upload"} ${label.toLowerCase()}`} onChange={(event) => updateShopPhoto(key, event)} />
               {photoErrors[key] && <p className="seller-profile-error" role="alert">{photoErrors[key]}</p>}
-              <div className="seller-profile-photo-actions"><Button type="button" variant="secondary" onClick={() => photoInputs.current[key]?.click()}><Camera size={16} />{profile.photos[key] ? "Replace photo" : "Upload photo"}</Button>{profile.photos[key] && <Button type="button" variant="secondary" onClick={() => removeShopPhoto(key)}><X size={16} />Remove</Button>}</div>
+              <div className="seller-profile-photo-actions"><Button type="button" variant="secondary" disabled={photoUploading[key]} onClick={() => photoInputs.current[key]?.click()}><Camera size={16} />{photoUploading[key] ? "Uploading…" : profile.photos[key] ? "Replace photo" : "Upload photo"}</Button>{profile.photos[key] && <Button type="button" variant="secondary" onClick={() => removeShopPhoto(key)}><X size={16} />Remove</Button>}</div>
             </article>)}
           </div>}
 
           {formError && <p className="seller-profile-error" role="alert">{formError}</p>}
-          <div className="seller-profile-form-actions"><Button type="button" variant="secondary" onClick={cancelEdit}>Cancel</Button><Button type="submit"><Check size={17} />Save Draft</Button></div>
+          <div className="seller-profile-form-actions"><Button type="button" variant="secondary" onClick={cancelEdit} disabled={saving}>Cancel</Button><Button type="submit" disabled={saving || Object.values(photoUploading).some(Boolean)}><Check size={17} />{saving ? "Saving…" : "Save Changes"}</Button></div>
         </form>
       </div>
     </section>;
   }
 
   return <section className="seller-business-profile">
-    <div className="seller-profile-demo-notice" role="note"><CircleHelp size={18} /><p>Profile edits and photos are local drafts on this page. They are not sent to DailyMrt and clear if you refresh.</p></div>
-    {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>Ã—</button></div>}
+    {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <article className="seller-business-hero">
       <div className="seller-business-cover">
-        {profile.photos.cover ? <img src={profile.photos.cover} alt="" /> : <div className="seller-business-cover-empty"><ImagePlus size={25} /><span>Cover photo not added</span></div>}
+        {profile.photos.cover ? <img src={resolveApiAssetUrl(profile.photos.cover)} alt="" /> : <div className="seller-business-cover-empty"><ImagePlus size={25} /><span>Cover photo not added</span></div>}
         <button type="button" onClick={() => editSection("photos")}><Camera size={16} />Add cover photo</button>
       </div>
       <div className="seller-business-identity">
-        <div className="seller-business-logo">{profile.photos.logo ? <img src={profile.photos.logo} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={29} />}</span>}</div>
+        <div className="seller-business-logo">{profile.photos.logo ? <img src={resolveApiAssetUrl(profile.photos.logo)} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={29} />}</span>}</div>
         <button type="button" className="seller-business-logo-edit" onClick={() => editSection("photos")}><Camera size={15} />{profile.photos.logo ? "Change logo" : "Upload logo"}</button>
         <div className="seller-business-title">
           <h2>{profile.shopName || "Shop name not added"}</h2>
           <p>{categories.join(", ") || "Business category not added"}</p>
-          <span className={`seller-profile-setup-status${setupComplete === setupItems.length ? " is-ready" : ""}`}>{setupLabel}</span>
+          <span className={`seller-profile-setup-status${profile.completion.isComplete ? " is-ready" : ""}`}>{setupLabel}</span>
         </div>
         <div className="seller-business-hero-actions"><Button onClick={() => editSection("details")}><Pencil size={16} />Edit Shop</Button><Button variant="secondary" onClick={() => setPreviewOpen(true)}><Eye size={17} />Preview Shop</Button></div>
       </div>
-      <div className="seller-business-meta"><span><MapPin size={17} />{addressSummary}</span><span><Building2 size={17} />{profile.businessType ? SELLER_TYPES[profile.businessType]?.label || "Business type" : "Business type not selected"}</span><span><CalendarDays size={17} />{profile.yearEstablished ? `Established ${profile.yearEstablished}` : "Year not added"}</span></div>
-      <div className="seller-profile-completion"><div><strong>Shop setup</strong><span>{setupComplete} of {setupItems.length} details added</span></div><div className="seller-profile-progress" role="progressbar" aria-label="Shop profile completeness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setupPercent}><span style={{ width: `${setupPercent}%` }} /></div><strong>{setupPercent}%</strong></div>
+      <div className="seller-business-meta"><span><MapPin size={17} />{addressSummary}</span><span><Building2 size={17} />{profile.businessType ? SELLER_TYPES[normalizeSellerType(profile.businessType)]?.label || "Business type" : "Business type not selected"}</span><span><CalendarDays size={17} />{profile.yearEstablished ? `Established ${profile.yearEstablished}` : "Year not added"}</span></div>
+      <div className="seller-profile-completion"><div><strong>Shop setup</strong><span>{profile.id ? `${setupComplete} of ${setupTotal} details added` : "Save your profile to calculate setup progress"}</span>{profile.completion.missingRequiredFields.length > 0 && <span>Missing: {profile.completion.missingRequiredFields.join(", ")}</span>}</div><div className="seller-profile-progress" role="progressbar" aria-label="Shop profile completeness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setupPercent}><span style={{ width: `${setupPercent}%` }} /></div><strong>{setupPercent}%</strong></div>
     </article>
 
     <div className="seller-profile-section-heading"><div><span>Manage your shop</span><h2>Business profile</h2><p>Choose a card to update that part of your shop profile.</p></div></div>
@@ -7274,7 +7797,7 @@ function SellerBusinessProfile({ user }) {
         <span className="seller-profile-management-icon"><SectionIcon size={21} /></span><span className="seller-profile-management-copy"><strong>{label}</strong><small>{value}</small></span><ChevronRight size={19} />
       </button>)}
       <Link to="/seller/verification" className="seller-profile-management-card seller-profile-verification-link">
-        <span className="seller-profile-management-icon"><ShieldCheck size={21} /></span><span className="seller-profile-management-copy"><strong>Business verification</strong><small>{verificationLabel} Â· View requirements</small></span><ChevronRight size={19} />
+        <span className="seller-profile-management-icon"><ShieldCheck size={21} /></span><span className="seller-profile-management-copy"><strong>Business verification</strong><small>{verificationLabel} · View requirements</small></span><ChevronRight size={19} />
       </Link>
     </div>
 
@@ -7293,7 +7816,6 @@ function SellerBusinessProfile({ user }) {
           return <li key={id}><span><FileCheck2 size={17} /><strong>{label}</strong>{required && <small>Required</small>}</span><b className={`seller-profile-document-status doc-${record?.status || "not_uploaded"}`}>{docStatus}</b></li>;
         })}</ul>
         : <div className="seller-profile-no-documents"><p>Choose your business type and product categories in Seller Verification to see the documents that apply.</p></div>}
-      {submission?.reviewReason && <p className="seller-profile-review-reason"><strong>Review note:</strong> {submission.reviewReason}</p>}
       <Link to="/seller/verification" className="seller-profile-verification-action"><ShieldCheck size={17} />Open Seller Verification<ChevronRight size={17} /></Link>
     </section>
   </section>;
@@ -7482,8 +8004,8 @@ function SellerVerificationStatusPage({ user }) {
                 {existing?.adminRemarks && <p className="seller-verification-reason">{existing.adminRemarks}</p>}
                 {existing?.requestReason && <p className="seller-verification-reason">{existing.requestReason}</p>}
                 {files.length
-                  ? <div className="seller-verification-file-preview"><div>{files[0].preview ? <img src={files[0].preview} alt={`${document.label} preview`} /> : <span><FileText size={28} /></span>}<div><strong>{files[0].name}</strong><small>{files[0].size ? `${Math.round(files[0].size / 1024)} KB Â· ` : ""}Page-local sample preview</small></div></div><div><label><Camera size={15} />Replace<input type="file" accept=".pdf,.jpg,.jpeg,.png" capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label><button type="button" onClick={() => removeDocument(document.id)}><Trash2 size={15} />Remove</button></div></div>
-                  : <label className="seller-verification-upload"><Upload size={23} /><strong>Upload Document</strong><span>PDF, JPG or PNG Â· maximum 5 MB</span><span>Camera or gallery may be available</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple={Boolean(document.multiple)} capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label>}
+                  ? <div className="seller-verification-file-preview"><div>{files[0].preview ? <img src={files[0].preview} alt={`${document.label} preview`} /> : <span><FileText size={28} /></span>}<div><strong>{files[0].name}</strong><small>{files[0].size ? `${Math.round(files[0].size / 1024)} KB · ` : ""}Page-local sample preview</small></div></div><div><label><Camera size={15} />Replace<input type="file" accept=".pdf,.jpg,.jpeg,.png" capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label><button type="button" onClick={() => removeDocument(document.id)}><Trash2 size={15} />Remove</button></div></div>
+                  : <label className="seller-verification-upload"><Upload size={23} /><strong>Upload Document</strong><span>PDF, JPG or PNG · maximum 5 MB</span><span>Camera or gallery may be available</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple={Boolean(document.multiple)} capture="environment" onChange={(event) => handleDocumentUpload(document.id, event)} /></label>}
                 {documentErrors[document.id] && <p className="seller-verification-error" role="alert">{documentErrors[document.id]}</p>}
               </article>;
             })}</div>
@@ -7689,17 +8211,20 @@ function AdminProductModeration({ user }) {
 }
 
 const SELLER_PRODUCT_STEPS = ["Product photos", "Product details", "Price and stock", "Review product"];
-const SELLER_FASHION_CATEGORIES = ["fashion-men", "fashion-women", "kids-baby"];
 
 function getSellerProductAvailability(product) {
   const status = String(product.status || "").toLowerCase();
   if (status === "draft") return { key: "draft", label: "Draft" };
-  if (product.quantity !== undefined && product.quantity !== null && product.quantity !== "" && Number(product.quantity) <= 0) {
-    return { key: "out", label: "Out of stock" };
-  }
+  if (status === "archived") return { key: "archived", label: "Archived" };
   if (status === "paused" || status === "inactive") return { key: "inactive", label: "Inactive" };
-  if (status === "pending" || status.includes("moderation")) return { key: "pending", label: "Pending review (demo)" };
-  if (status === "active") return { key: "active", label: "Active (demo)" };
+  if (status === "rejected") return { key: "rejected", label: "Rejected" };
+  if (status === "pending") return { key: "pending", label: "Pending review" };
+  if (status === "approved" || status === "active") {
+    if (Number(product.availableQuantity ?? product.quantity) <= 0) {
+      return { key: "out", label: "Out of stock" };
+    }
+    return { key: "active", label: "Active" };
+  }
   return { key: "pending", label: "Not published" };
 }
 
@@ -7710,6 +8235,7 @@ function readSellerImage(file) {
       id: crypto.randomUUID(),
       name: file.name,
       src: String(reader.result || ""),
+      uploading: true,
     });
     reader.onerror = () => reject(reader.error || new Error(`Could not read ${file.name}.`));
     reader.readAsDataURL(file);
@@ -7720,6 +8246,13 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const location = useLocation();
+  const [categories, setCategories] = useState([]);
+  const [hasBackendCategories, setHasBackendCategories] = useState(false);
+  const [categoriesReady, setCategoriesReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [actionBusy, setActionBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -7727,7 +8260,43 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   const [confirmAction, setConfirmAction] = useState(null);
   const [productMessage, setProductMessage] = useState(() => location.state?.sellerProductMessage || "");
   const productsForSeller = marketplace.sellerProducts.filter((product) => product.sellerId === user?.id);
-  const ownsSellerAccount = user?.role === "seller";
+  const ownsSellerAccount = user?.role === "seller" && hasApiSession();
+
+  useEffect(() => {
+    let active = true;
+    if (!ownsSellerAccount) {
+      setLoading(false);
+      setLoadError("Sign in with a backend seller account to manage products.");
+      return undefined;
+    }
+    setLoading(true);
+    setLoadError("");
+    marketplace.setSellerProducts([]);
+    Promise.all([getSellerProducts(), getSellerProductCategories()])
+      .then(([products, availableCategories]) => {
+        if (!active) return;
+        marketplace.setSellerProducts(
+          Array.isArray(products) ? products.map(mapSellerProduct) : [],
+        );
+        const backendCategories = mapSellerProductCategories(
+          Array.isArray(availableCategories) ? availableCategories : [],
+        );
+        setCategories(backendCategories);
+        setHasBackendCategories(backendCategories.length > 0);
+        setCategoriesReady(true);
+      })
+      .catch((error) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Could not load your products.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, ownsSellerAccount, loadAttempt, marketplace.setSellerProducts]);
 
   function updateProduct(productIdToUpdate, updater) {
     marketplace.setSellerProducts((current) => current.map((product) => {
@@ -7740,54 +8309,95 @@ function SellerProductManagement({ user, mode = "list", productId }) {
     navigate("/seller/products", { state: { sellerProductMessage: message } });
   }
 
-  function performProductAction(action, product) {
+  async function performProductAction(action, product) {
     setOpenActionsId("");
     if (action === "duplicate") {
-      const copy = {
-        ...product,
-        id: crypto.randomUUID(),
-        name: `${product.name} (copy)`,
-        productCode: "",
-        status: "Draft",
-        restricted: false,
-        restrictionReason: "",
-      };
-      marketplace.setSellerProducts((current) => [...current, copy]);
-      setProductMessage("A draft copy was added to this open page only. It was not sent to DailyMrt.");
+      const selectedCategory = categories.find((category) => category.id === product.categoryId);
+      const childCategory = selectedCategory?.childCategories?.find(
+        (category) => category.name === product.subcategory,
+      );
+      setActionBusy(true);
+      setLoadError("");
+      try {
+        const copy = await createSellerProduct({
+          name: `${product.name} (copy)`.slice(0, 180),
+          description: product.description,
+          categoryId: childCategory?.id || selectedCategory?.id || product.categoryId,
+          price: Number(product.sellingPrice) || 0,
+          quantity: 0,
+          productCode: null,
+          brand: product.brand || null,
+          mrp: product.mrp === "" ? null : Number(product.mrp),
+          lowStockAlert: product.lowStockAlert === "" ? null : Number(product.lowStockAlert),
+          productAttributes: product.productAttributes || null,
+          fashionAttributes: product.fashionAttributes || {},
+          images: product.photos.map((photo) => ({ url: photo.url, altText: photo.name })),
+          submitForReview: false,
+        });
+        const savedCopy = mapSellerProduct(copy);
+        marketplace.setSellerProducts((current) => [savedCopy, ...current]);
+        const refreshed = await marketplace.refreshCatalogue();
+        setProductMessage(refreshed
+          ? "A draft copy was saved to your products."
+          : "The draft copy was saved, but the storefront could not be refreshed.");
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : "Could not duplicate this product.");
+      } finally {
+        setActionBusy(false);
+      }
       return;
     }
     setConfirmAction({ action, product });
   }
 
-  function confirmProductAction() {
+  async function confirmProductAction() {
     if (!confirmAction) return;
     const { action, product } = confirmAction;
-    if (action === "delete") {
-      marketplace.setSellerProducts((current) => current.filter((item) => item.id !== product.id));
-      setProductMessage(`${product.name} was removed from this page only.`);
-    } else {
-      updateProduct(product.id, { status: action === "activate" ? "Active" : "Paused" });
-      setProductMessage(`Product marked ${action === "activate" ? "active" : "inactive"} on this page only. This does not change the live catalogue.`);
+    setActionBusy(true);
+    setLoadError("");
+    try {
+      const updated = action === "archive"
+        ? await archiveSellerProduct(product.id)
+        : await setSellerProductStatus(product.id, action === "activate" ? "active" : "inactive");
+      const savedProduct = mapSellerProduct(updated);
+      updateProduct(product.id, savedProduct);
+      const refreshed = await marketplace.refreshCatalogue();
+      const message = action === "archive"
+        ? `${product.name} was archived. Its order history is preserved.`
+        : `${product.name} is now ${action === "activate" ? "active" : "inactive"}.`;
+      setProductMessage(refreshed ? message : `${message} The storefront could not be refreshed.`);
+      setConfirmAction(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not update this product.");
+    } finally {
+      setActionBusy(false);
     }
-    setConfirmAction(null);
   }
 
   if (!ownsSellerAccount) {
     return <section className="seller-product-access panel">
       <span className="seller-product-empty-icon"><PackageOpen size={28} /></span>
       <h2>Sign in to manage products</h2>
-      <p>Use your seller account to add or update products for your shop.</p>
+      <p>Use your backend seller account to add or update products for your shop.</p>
       <Link className="button primary" to="/login/seller">Seller sign in</Link>
     </section>;
   }
 
   if (mode !== "list") {
     const product = mode === "edit" ? productsForSeller.find((item) => item.id === productId) : null;
+    if (loading) return <section className="seller-product-access panel" role="status"><p>Loading your products…</p></section>;
+    if (loadError) return <section className="seller-product-access panel" role="alert">
+      <h2>Could not load product management</h2>
+      <p>{loadError}</p>
+      <Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button>
+      <Link className="button primary" to="/seller/products">Back to My Products</Link>
+    </section>;
+    if (!categoriesReady) return <section className="seller-product-access panel" role="status"><p>Loading product categories…</p></section>;
     if (mode === "edit" && !product) {
       return <section className="seller-product-access panel">
         <span className="seller-product-empty-icon"><PackageOpen size={28} /></span>
         <h2>Product not found</h2>
-        <p>This product is not available in the current browser session.</p>
+        <p>{loadError || "This product is not available in your seller account."}</p>
         <Link className="button primary" to="/seller/products">Back to My Products</Link>
       </section>;
     }
@@ -7795,19 +8405,21 @@ function SellerProductManagement({ user, mode = "list", productId }) {
       key={`${mode}-${product?.id || "new"}`}
       product={product}
       user={user}
-      categories={marketplace.categories}
+      categories={categories}
+      hasBackendCategories={hasBackendCategories}
       onCancel={() => navigate("/seller/products")}
-      onSave={(nextProduct, message) => {
+      onSave={async (nextProduct, message) => {
         marketplace.setSellerProducts((current) => product
           ? current.map((item) => item.id === product.id ? nextProduct : item)
-          : [...current, nextProduct]);
-        saveMessage(message);
+          : [nextProduct, ...current]);
+        const refreshed = await marketplace.refreshCatalogue();
+        saveMessage(refreshed ? message : `${message} Refresh the storefront to see current catalogue data.`);
       }}
     />;
   }
 
   const filteredProducts = productsForSeller.filter((product) => {
-    const categoryName = marketplace.categories.find((category) => category.id === product.categoryId)?.name || "";
+    const categoryName = categories.find((category) => category.id === product.categoryId)?.name || "";
     const availability = getSellerProductAvailability(product);
     const query = search.trim().toLowerCase();
     const matchesQuery = !query || [product.name, product.productCode, product.subcategory, categoryName].some((value) => String(value || "").toLowerCase().includes(query));
@@ -7829,11 +8441,8 @@ function SellerProductManagement({ user, mode = "list", productId }) {
         <div><h2>My Products</h2><p>Keep your product details and stock up to date.</p></div>
         <Link to="/seller/products/new" className="seller-product-add-button"><PackagePlus size={19} />Add Product</Link>
       </div>
-      <div className="seller-product-demo-note" role="note">
-        <span><CircleHelp size={20} /></span>
-        <p>Demo only: product changes stay on this open page and are cleared if you refresh. They are not sent to DailyMrt or shown to customers.</p>
-      </div>
-      {productMessage && <div className="seller-product-feedback" role="status"><CheckCircle2 size={19} /><p>{productMessage}</p><button type="button" aria-label="Dismiss message" onClick={() => setProductMessage("")}>Ã—</button></div>}
+      {productMessage && <div className="seller-product-feedback" role="status"><CheckCircle2 size={19} /><p>{productMessage}</p><button type="button" aria-label="Dismiss message" onClick={() => setProductMessage("")}>×</button></div>}
+      {loadError && <div className="seller-product-form-error" role="alert">{loadError}<Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button></div>}
 
       <div className="seller-product-summary">
         {counts.map(({ key, label, count, icon: SummaryIcon, tone }) => (
@@ -7848,7 +8457,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
           <label className="seller-product-search"><Search size={19} /><span className="sr-only">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products by name or code" /></label>
           <label className="seller-product-category-filter"><span>Category</span><select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
             <option value="">All categories</option>
-            {marketplace.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select></label>
         </div>
         <div className="seller-product-tabs" role="group" aria-label="Filter products by status">
@@ -7857,7 +8466,11 @@ function SellerProductManagement({ user, mode = "list", productId }) {
           ))}
         </div>
 
-        {productsForSeller.length === 0 ? (
+        {loading ? (
+          <div className="seller-products-empty" role="status"><h3>Loading your products</h3><p>Your saved products are being retrieved.</p></div>
+        ) : loadError ? (
+          <div className="seller-products-empty" role="alert"><h3>Products could not be loaded</h3><p>Retry to retrieve your saved listings.</p><Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button></div>
+        ) : productsForSeller.length === 0 ? (
           <div className="seller-products-empty">
             <span className="seller-product-empty-icon"><PackageOpen size={32} /></span>
             <h3>Your product list is empty</h3>
@@ -7874,7 +8487,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
         ) : (
           <div className="seller-product-grid">
             {filteredProducts.map((product) => {
-              const category = marketplace.categories.find((item) => item.id === product.categoryId);
+              const category = categories.find((item) => item.id === product.categoryId);
               const availability = getSellerProductAvailability(product);
               const photos = Array.isArray(product.photos) ? product.photos : [];
               const primaryPhoto = photos.find((photo) => photo.id === product.primaryPhotoId) || photos[0];
@@ -7891,7 +8504,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   <span className={`seller-product-status status-${availability.key}`}>{availability.label}</span>
                 </div>
                 <div className="seller-product-card-copy">
-                  <span className="seller-product-category">{category?.name || "Category unavailable"}{product.subcategory ? ` Â· ${product.subcategory}` : ""}</span>
+                  <span className="seller-product-category">{category?.name || "Category unavailable"}{product.subcategory ? ` · ${product.subcategory}` : ""}</span>
                   <h3>{product.name || "Untitled product"}</h3>
                   {product.brand && <p className="seller-product-brand">{product.brand}</p>}
                   <div className="seller-product-price-row">
@@ -7900,7 +8513,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   </div>
                   <div className="seller-product-stock-row">
                     <span><Boxes size={16} />Stock</span>
-                    <strong>{product.quantity === undefined || product.quantity === null || product.quantity === "" ? "Not added" : `${product.quantity} available`}</strong>
+                    <strong>{product.availableQuantity === undefined || product.availableQuantity === null ? "Not added" : `${product.availableQuantity} available`}</strong>
                   </div>
                   {product.restricted && <p className="seller-product-restriction">Restricted: {product.restrictionReason || "Flagged for review"}</p>}
                 </div>
@@ -7909,9 +8522,14 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   <div className="seller-product-more-wrap">
                     <button type="button" className="seller-product-more-button" aria-label={`More actions for ${product.name}`} aria-expanded={openActionsId === product.id} onClick={() => setOpenActionsId((current) => current === product.id ? "" : product.id)}><MoreVertical size={19} /><span>More actions</span></button>
                     {openActionsId === product.id && <div className="seller-product-action-menu" role="group" aria-label={`Actions for ${product.name}`}>
-                      <button type="button" onClick={() => performProductAction("duplicate", product)}><Copy size={16} />Duplicate</button>
-                      <button type="button" onClick={() => performProductAction(String(product.status || "").toLowerCase() === "active" ? "deactivate" : "activate", product)}><Power size={16} />{String(product.status || "").toLowerCase() === "active" ? "Deactivate" : "Activate"}</button>
-                      <button type="button" className="is-danger" onClick={() => performProductAction("delete", product)}><Trash2 size={16} />Delete</button>
+                      <button type="button" disabled={actionBusy} onClick={() => performProductAction("duplicate", product)}><Copy size={16} />Duplicate</button>
+                      {(() => {
+                        const status = String(product.status || "").toLowerCase();
+                        const canDeactivate = status === "approved";
+                        const canActivate = status === "paused";
+                        return <button type="button" disabled={actionBusy || (!canDeactivate && !canActivate)} title={!canDeactivate && !canActivate ? "Only approved or seller-paused products can be changed here." : undefined} onClick={() => performProductAction(canDeactivate ? "deactivate" : "activate", product)}><Power size={16} />{canDeactivate ? "Deactivate" : "Activate"}</button>;
+                      })()}
+                      <button type="button" className="is-danger" disabled={actionBusy} onClick={() => performProductAction("archive", product)}><Trash2 size={16} />Archive</button>
                     </div>}
                   </div>
                 </div>
@@ -7923,15 +8541,15 @@ function SellerProductManagement({ user, mode = "list", productId }) {
       <Modal
         open={Boolean(confirmAction)}
         onClose={() => setConfirmAction(null)}
-        title={confirmAction?.action === "delete" ? "Delete this product?" : `${confirmAction?.action === "deactivate" ? "Deactivate" : "Activate"} this product?`}
+        title={confirmAction?.action === "archive" ? "Archive this product?" : `${confirmAction?.action === "deactivate" ? "Deactivate" : "Activate"} this product?`}
       >
         <div className="seller-product-delete-confirm">
-          <p><strong>{confirmAction?.product.name}</strong> {confirmAction?.action === "delete"
-            ? "will be removed from this page only. This does not delete anything from DailyMrt."
-            : `will be marked ${confirmAction?.action === "deactivate" ? "inactive" : "active"} on this page only. This does not change the live catalogue.`}</p>
+          <p><strong>{confirmAction?.product.name}</strong> {confirmAction?.action === "archive"
+            ? "will be archived. Its product record and historical order references will be retained."
+            : `will be ${confirmAction?.action === "deactivate" ? "deactivated" : "activated"} in the catalogue.`}</p>
           <div>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>Cancel</Button>
-            <Button variant={confirmAction?.action === "delete" || confirmAction?.action === "deactivate" ? "danger" : "primary"} onClick={confirmProductAction}>{confirmAction?.action === "delete" ? "Delete Product" : confirmAction?.action === "deactivate" ? "Deactivate Product" : "Activate Product"}</Button>
+            <Button variant={confirmAction?.action === "archive" || confirmAction?.action === "deactivate" ? "danger" : "primary"} disabled={actionBusy} onClick={confirmProductAction}>{actionBusy ? "Saving…" : confirmAction?.action === "archive" ? "Archive Product" : confirmAction?.action === "deactivate" ? "Deactivate Product" : "Activate Product"}</Button>
           </div>
         </div>
       </Modal>
@@ -7939,10 +8557,11 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   );
 }
 
-function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
+function SellerProductEditor({ product, user, categories, hasBackendCategories, onCancel, onSave }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
     name: product?.name || "",
     description: product?.description || "",
@@ -7963,7 +8582,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
   const galleryInput = useRef(null);
   const cameraInput = useRef(null);
   const category = categories.find((item) => item.id === form.categoryId);
-  const isFashion = SELLER_FASHION_CATEGORIES.includes(form.categoryId);
+  const isFashion = isSellerFashionCategory(category);
   const discount = form.mrp !== "" && form.sellingPrice !== "" && Number(form.mrp) > 0 && Number(form.sellingPrice) < Number(form.mrp)
     ? Math.round((Number(form.mrp) - Number(form.sellingPrice)) / Number(form.mrp) * 100)
     : 0;
@@ -7982,15 +8601,24 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
     event.currentTarget.value = "";
     if (!files.length) return;
     setPhotoError("");
+    if (files.length > 5 - form.photos.length) {
+      setPhotoError("You can add up to 5 product photos.");
+      return;
+    }
     try {
-      const nextPhotos = await Promise.all(files.map(readSellerImage));
+      const uploaded = await uploadSellerProductImages(files);
+      const nextPhotos = uploaded.map((photo, index) => ({
+        ...photo,
+        id: photo.url,
+        name: files[index].name,
+      }));
       setForm((current) => ({
         ...current,
         photos: [...current.photos, ...nextPhotos],
         primaryPhotoId: current.primaryPhotoId || nextPhotos[0]?.id || "",
       }));
-    } catch (readError) {
-      setPhotoError(readError instanceof Error ? readError.message : "Could not read the selected photo.");
+    } catch (uploadError) {
+      setPhotoError(uploadError instanceof Error ? uploadError.message : "Could not upload the selected photos.");
     }
   }
 
@@ -8012,10 +8640,15 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
     setStep((current) => Math.min(current + 1, SELLER_PRODUCT_STEPS.length - 1));
   }
 
-  function saveProduct(intent) {
+  async function saveProduct(intent) {
     const name = form.name.trim();
     const description = form.description.trim();
     const selectedCategory = categories.find((item) => item.id === form.categoryId);
+    if (!hasBackendCategories) {
+      setStep(1);
+      setError("No active backend categories are available. Product creation is unavailable until categories are configured in the backend.");
+      return;
+    }
     if (!name || !description || !selectedCategory || (selectedCategory.subcategories?.length && !form.subcategory)) {
       setStep(1);
       setError("Add the product name, category, subcategory (if shown) and description before saving.");
@@ -8036,49 +8669,55 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
       setError("Enter a whole number of zero or more for the low-stock alert.");
       return;
     }
-    const verification = sellerService.getSubmissionBySellerId(user.id);
-    const healthcareApproved = verification?.status === "approved";
-    if (selectedCategory.requiresHealthcareReview && !healthcareApproved) {
-      setStep(1);
-      setError("Your Health & Wellness compliance review must be approved before saving products in this category.");
-      return;
-    }
     if (selectedCategory.requiresHealthcareReview && !selectedCategory.subcategories?.includes(form.subcategory)) {
       setStep(1);
       setError("Choose a Health & Wellness subcategory. Listings remain subject to review.");
       return;
     }
-    const hasApprovedFssai = sellerService.hasApprovedDocument(user.id, FSSAI_DOCUMENT_ID);
-    const missingFssai = selectedCategory.requiresFssai && !hasApprovedFssai;
-    const status = intent === "draft" ? "Draft" : missingFssai ? "Pending" : "Pending moderation";
-    const savedProduct = {
-      ...product,
-      id: product?.id || crypto.randomUUID(),
-      sellerId: user.id,
-      sellerName: user.name,
+    if (intent === "publish" && !form.photos.length) {
+      setStep(0);
+      setError("Add at least one product photo before requesting review.");
+      return;
+    }
+    const orderedPhotos = [...form.photos].sort(
+      (left, right) =>
+        Number(right.id === form.primaryPhotoId) -
+        Number(left.id === form.primaryPhotoId),
+    );
+    const input = {
       name,
       description,
-      categoryId: selectedCategory.id,
-      subcategory: form.subcategory,
-      brand: form.brand.trim(),
-      photos: form.photos,
-      primaryPhotoId: form.primaryPhotoId || form.photos[0]?.id || "",
+      categoryId: getSellerProductCategoryId(selectedCategory, form.subcategory),
+      parentCategoryId: getSellerParentCategoryId(selectedCategory, form.subcategory),
+      price: form.sellingPrice === "" ? 0 : Number(form.sellingPrice),
+      quantity: form.quantity === "" ? 0 : Number(form.quantity),
+      productCode: form.productCode.trim() || null,
+      brand: form.brand.trim() || null,
       mrp: form.mrp === "" ? null : Number(form.mrp),
-      sellingPrice: form.sellingPrice === "" ? null : Number(form.sellingPrice),
-      quantity: form.quantity === "" ? null : Number(form.quantity),
       lowStockAlert: form.lowStockAlert === "" ? null : Number(form.lowStockAlert),
-      productCode: form.productCode.trim(),
-      productAttributes: form.productAttributes.trim(),
-      ...(Object.keys(form.fashionAttributes).length ? { fashionAttributes: form.fashionAttributes } : {}),
-      restricted: product?.restricted || false,
-      status,
+      productAttributes: form.productAttributes.trim() || null,
+      fashionAttributes: form.fashionAttributes,
+      images: orderedPhotos.map((photo) => ({
+        url: photo.url,
+        altText: photo.name || name,
+      })),
+      submitForReview: intent === "publish",
     };
-    const message = intent === "draft"
-      ? "Draft saved on this page only. Refreshing will clear it; nothing was sent to DailyMrt."
-      : missingFssai
-        ? "Saved as pending on this page only. Upload your FSSAI before publishing; nothing was sent to DailyMrt."
-        : "Saved for review on this page only. It is not live and was not sent to DailyMrt.";
-    onSave(savedProduct, message);
+    setSaving(true);
+    setError("");
+    try {
+      const saved = product
+        ? await updateSellerProduct(product.id, input)
+        : await createSellerProduct(input);
+      const message = intent === "draft"
+        ? "Draft saved to your products."
+        : "Product submitted for approval. It will appear in the customer catalogue after approval.";
+      await onSave(mapSellerProduct(saved), message);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save this product.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -8087,7 +8726,6 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
         <Link to="/seller/products" onClick={(event) => { event.preventDefault(); onCancel(); }}><ArrowLeft size={17} />Back to My Products</Link>
         <span>{product ? "Editing existing product" : "New product"}</span>
       </div>
-      <div className="seller-product-demo-note" role="note"><span><CircleHelp size={20} /></span><p>This is a browser demo. Product photos and details stay on this open page and are cleared on refresh. They are not sent to DailyMrt.</p></div>
       <div className="seller-product-stepper" aria-label="Product setup progress">
         {SELLER_PRODUCT_STEPS.map((label, index) => (
           <button type="button" key={label} className={`${index === step ? "is-current" : ""}${index < step ? " is-complete" : ""}`} aria-current={index === step ? "step" : undefined} disabled={index > step} onClick={() => { setError(""); setStep(index); }}>
@@ -8104,8 +8742,8 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
               <strong>Choose photos of your product</strong>
               <span>You can add more than one photo. Choose one as the main photo.</span>
               <div className="seller-product-upload-actions">
-                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/*" multiple onChange={addPhotos} aria-label="Choose photos from gallery" />
-                <input ref={cameraInput} className="seller-product-file-input" type="file" accept="image/*" capture="environment" onChange={addPhotos} aria-label="Take a product photo" />
+                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={addPhotos} aria-label="Choose photos from gallery" />
+                <input ref={cameraInput} className="seller-product-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={addPhotos} aria-label="Take a product photo" />
                 <Button type="button" variant="secondary" onClick={() => cameraInput.current?.click()}><Camera size={17} />Take a photo</Button>
                 <Button type="button" onClick={() => galleryInput.current?.click()}><ImagePlus size={17} />Choose from gallery</Button>
               </div>
@@ -8131,8 +8769,9 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 ...current,
                 categoryId: event.target.value,
                 subcategory: "",
-                ...(SELLER_FASHION_CATEGORIES.includes(event.target.value) ? { productAttributes: "" } : { fashionAttributes: {} }),
-              }))} options={[{ value: "", label: "Choose a category" }, ...categories.map((item) => ({ value: item.id, label: `${item.name}${item.requiresFssai ? " â€” Requires FSSAI" : ""}` }))]} required />
+                ...(isSellerFashionCategory(categories.find((item) => item.id === event.target.value)) ? { productAttributes: "" } : { fashionAttributes: {} }),
+              }))} options={[{ value: "", label: hasBackendCategories ? "Choose a category" : "No active categories available" }, ...categories.map((item) => ({ value: item.id, label: item.name }))]} required />
+              {!hasBackendCategories && <p className="seller-product-field-note" role="status">No active backend categories are available. Product creation is unavailable until categories are configured in the backend.</p>}
               {category?.subcategories?.length > 0 && <Select id="seller-product-subcategory" label="Subcategory" value={form.subcategory} onChange={(event) => updateField("subcategory", event.target.value)} options={[{ value: "", label: "Choose a subcategory" }, ...category.subcategories.map((item) => ({ value: item, label: item }))]} required />}
               <Input id="seller-product-brand" label="Brand name (optional)" value={form.brand} onChange={(event) => updateField("brand", event.target.value)} placeholder="Example: DailyMrt Local" maxLength={80} />
               <label className="ui-field seller-product-description" htmlFor="seller-product-description">Product description <span className="ui-required">Required</span><textarea id="seller-product-description" value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Describe the product in a few simple sentences." rows={4} required maxLength={1200} /></label>
@@ -8158,7 +8797,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 <label className="ui-field seller-product-description" htmlFor="seller-product-package">Package contents<textarea id="seller-product-package" value={form.fashionAttributes.fashionPackageContents || ""} onChange={(event) => updateFashionField("fashionPackageContents", event.target.value)} rows={2} placeholder="What comes with this product?" /></label>
               </div>
               <p className="seller-product-field-note"><Palette size={16} />Add sizes and colours separated by commas.</p>
-            </fieldset> : <label className="ui-field seller-product-variations" htmlFor="seller-product-attributes">Product options or details (optional)<textarea id="seller-product-attributes" value={form.productAttributes} onChange={(event) => updateField("productAttributes", event.target.value)} placeholder="Example: Pack of 2, 1 litre, or available model names" rows={3} /></label>}
+            </fieldset> : <label className="ui-field seller-product-variations" htmlFor="seller-product-attributes">Product options or details (optional)<textarea id="seller-product-attributes" value={form.productAttributes} onChange={(event) => updateField("productAttributes", event.target.value)} placeholder="Example: Pack of 2, 1 litre, or available model names" rows={3} maxLength={4000} /></label>}
             {category?.requiresHealthcareReview && <p className="seller-product-field-note"><CircleHelp size={16} />Health & Wellness products require approved seller compliance information before saving.</p>}
             {category?.requiresFssai && <p className="seller-product-field-note"><CircleHelp size={16} />Food products need an approved FSSAI document before they can be published.</p>}
           </>}
@@ -8169,22 +8808,21 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
             <div className="seller-product-form-grid">
               <label className="ui-field" htmlFor="seller-product-mrp">MRP<input id="seller-product-mrp" type="number" step="any" value={form.mrp} onChange={(event) => updateField("mrp", event.target.value)} placeholder="Example: 499" /><small>Maximum retail price in rupees.</small></label>
               <label className="ui-field" htmlFor="seller-product-price">Selling price<input id="seller-product-price" type="number" step="any" value={form.sellingPrice} onChange={(event) => updateField("sellingPrice", event.target.value)} placeholder="Example: 399" /><small>{discount ? `${discount}% discount calculated automatically.` : "Selling price should not be higher than MRP."}</small></label>
-              <label className="ui-field" htmlFor="seller-product-quantity">Available quantity<input id="seller-product-quantity" type="number" step="any" value={form.quantity} onChange={(event) => updateField("quantity", event.target.value)} placeholder="Example: 20" /></label>
-              <label className="ui-field" htmlFor="seller-product-low-stock">Low-stock alert quantity<input id="seller-product-low-stock" type="number" step="any" value={form.lowStockAlert} onChange={(event) => updateField("lowStockAlert", event.target.value)} placeholder="Example: 5" /><small>We will flag the item in this browser demo at this quantity.</small></label>
+              <label className="ui-field" htmlFor="seller-product-quantity">Available quantity<input id="seller-product-quantity" type="number" step="1" min="0" value={form.quantity} onChange={(event) => updateField("quantity", event.target.value)} placeholder="Example: 20" /></label>
+              <label className="ui-field" htmlFor="seller-product-low-stock">Low-stock alert quantity<input id="seller-product-low-stock" type="number" step="1" value={form.lowStockAlert} onChange={(event) => updateField("lowStockAlert", event.target.value)} placeholder="Example: 5" /><small>Saved with this product's inventory details.</small></label>
               <Input id="seller-product-code" label="Product code (optional)" value={form.productCode} onChange={(event) => updateField("productCode", event.target.value)} placeholder="Example: SHIRT-001" maxLength={60} />
             </div>
             <div className="seller-product-price-preview"><span><BadgePercent size={18} />Discount</span><strong>{discount}%</strong></div>
-            <p className="seller-product-field-note"><CircleHelp size={16} />Tax and shipping settings are not connected for seller products in this frontend demo.</p>
           </>}
 
           {step === 3 && <>
-            <div className="seller-product-step-heading"><span className="seller-product-step-icon"><CheckCircle2 size={22} /></span><div><h2>Review product</h2><p>Check the details before saving this browser-demo listing.</p></div></div>
+            <div className="seller-product-step-heading"><span className="seller-product-step-icon"><CheckCircle2 size={22} /></span><div><h2>Review product</h2><p>Check the details before saving this product to your shop.</p></div></div>
             <div className="seller-product-review-card">
               <div className="seller-product-review-image">
                 {form.photos.length ? <img src={(form.photos.find((photo) => photo.id === form.primaryPhotoId) || form.photos[0]).src} alt={`Main photo of ${form.name || "your product"}`} /> : <span><ImagePlus size={28} />No photo added</span>}
               </div>
               <div className="seller-product-review-details">
-                <span>{category?.name || "Category not selected"}{form.subcategory ? ` Â· ${form.subcategory}` : ""}</span>
+                <span>{category?.name || "Category not selected"}{form.subcategory ? ` · ${form.subcategory}` : ""}</span>
                 <h3>{form.name || "Product name not added"}</h3>
                 <p>{form.description || "Product description not added"}</p>
                 <div className="seller-product-review-price"><strong>{form.sellingPrice ? formatCurrency(Number(form.sellingPrice)) : "Selling price not added"}</strong>{form.mrp && Number(form.mrp) > Number(form.sellingPrice) && <del>{formatCurrency(Number(form.mrp))}</del>}{discount > 0 && <span>{discount}% off</span>}</div>
@@ -8197,15 +8835,15 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 <Button type="button" variant="secondary" onClick={() => setStep(2)}>Edit price and stock</Button>
               </div>
             </div>
-            <p className="seller-product-review-note"><CircleHelp size={17} />Saving here does not publish to customers. Product data stays on this page and is cleared on refresh.</p>
+            <p className="seller-product-review-note"><CircleHelp size={17} />New and edited products are sent for approval before they appear in the customer catalogue.</p>
           </>}
         </div>
         {error && <p className="seller-product-form-error" role="alert">{error}</p>}
         <div className="seller-product-form-actions">
-          <Button type="button" variant="secondary" onClick={() => step === 0 ? onCancel() : setStep((current) => Math.max(0, current - 1))}>{step === 0 ? "Cancel" : "Back"}</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => step === 0 ? onCancel() : setStep((current) => Math.max(0, current - 1))}>{step === 0 ? "Cancel" : "Back"}</Button>
           {step < SELLER_PRODUCT_STEPS.length - 1
             ? <Button type="button" onClick={advanceStep}>Next Step<ArrowRight size={17} /></Button>
-            : <div className="seller-product-save-actions"><Button type="button" variant="secondary" onClick={() => saveProduct("draft")}>Save as Draft</Button><Button type="button" onClick={() => saveProduct("publish")}>Publish Product</Button></div>}
+            : <div className="seller-product-save-actions"><Button type="button" variant="secondary" disabled={saving} onClick={() => saveProduct("draft")}>{saving ? "Saving…" : "Save as Draft"}</Button><Button type="button" disabled={saving} onClick={() => saveProduct("publish")}>{saving ? "Saving…" : "Submit for Review"}</Button></div>}
         </div>
       </form>
     </section>
@@ -8273,6 +8911,24 @@ function usePersistentArray(key, label) {
   return [state.items, updateItems, state.error];
 }
 
+function MobileBottomNavigation({ cartCount, wishlistCount }) {
+  const location = useLocation();
+  const hiddenRoutes = ["/seller", "/admin", "/login", "/register", "/checkout", "/cart"];
+  if (hiddenRoutes.some((route) => location.pathname.startsWith(route))) return null;
+  return (
+    <>
+      {cartCount > 0 && <NavLink className="mobile-floating-cart" to="/cart"><span className="mobile-floating-cart-count">{cartCount}</span><span>View Cart</span><Icon name="arrow" size={18} /></NavLink>}
+      <nav className="mobile-bottom-navigation" aria-label="Mobile navigation">
+        <NavLink to="/" end><Icon name="home" size={21} /><span>Home</span></NavLink>
+        <NavLink to="/categories"><Icon name="grid" size={21} /><span>Categories</span></NavLink>
+        <NavLink to="/wishlist"><span className="mobile-bottom-badge-wrap"><Icon name="heart" size={21} />{wishlistCount > 0 && <b>{wishlistCount}</b>}</span><span>Wishlist</span></NavLink>
+        <NavLink to="/orders"><Icon name="package" size={21} /><span>Orders</span></NavLink>
+        <NavLink to="/account"><Icon name="user" size={21} /><span>Profile</span></NavLink>
+      </nav>
+    </>
+  );
+}
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [guestCart, setGuestCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
@@ -8290,7 +8946,10 @@ export default function App() {
   const [actionToast, setActionToast] = useState("");
   const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
   const [deliveryPickerRequest, setDeliveryPickerRequest] = useState(0);
-  const [managedCategories, setManagedCategories] = useState(categories);
+  const [managedCategories, setManagedCategories] = useState([]);
+  const [storefrontCategories, setStorefrontCategories] = useState([]);
+  const [categoryLoading, setCategoryLoading] = useState(true);
+  const [categoryLoadError, setCategoryLoadError] = useState("");
   const [sellerProducts, setSellerProducts] = useState([]);
   const [prescriptionRequests, setPrescriptionRequests] = useState([]);
   const actionToastTimer = useRef(null);
@@ -8301,6 +8960,34 @@ export default function App() {
       return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
     }
   });
+  useEffect(() => {
+    let active = true;
+    getProductCategories()
+      .then((records) => {
+        if (!Array.isArray(records)) {
+          throw new Error("The category service returned an invalid response.");
+        }
+        if (!active) return;
+        setManagedCategories(mapSellerProductCategories(records));
+        setStorefrontCategories(mapStorefrontCategories(records, categories));
+        setCategoryLoadError("");
+      })
+      .catch((error) => {
+        if (active) {
+          setManagedCategories([]);
+          setStorefrontCategories([]);
+          setCategoryLoadError(
+            error instanceof Error ? error.message : "Could not load product categories.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCategoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const apiCartSession = isBackendSession() && authState.user?.role === "customer";
   const apiCartReady = apiCartSession && cartSyncStatus === "ready";
   const cart = apiCartReady
@@ -8432,7 +9119,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!apiWishlistSession) {
@@ -8738,7 +9425,7 @@ export default function App() {
     const request = createPendingMockPrescription({ id: crypto.randomUUID(), reference: `RX-DEMO-${Math.floor(100000 + Math.random() * 900000)}`, product, customer: authState.user, createdAt });
     if (!request) return;
     setPrescriptionRequests((items) => [...items, { ...request, requestedQuantity }]);
-    showActionToast("Pending Verification Â· demo only. No pharmacist review occurs.");
+    showActionToast("Pending Verification · demo only. No pharmacist review occurs.");
   }
 
   function simulatePrescriptionStatus(requestId, status) {
@@ -8790,6 +9477,21 @@ export default function App() {
       : [...items, createWishlistEntry(product)]);
     showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
     return true;
+  }
+
+  async function refreshCatalogue() {
+    try {
+      const response = await getProducts({ page: 1, limit: 100 });
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setCatalogueState({ status: "success", items: items.map(mapDatabaseProduct), error: "" });
+      return true;
+    } catch (error) {
+      setCatalogueState((current) => ({
+        ...current,
+        error: error instanceof Error ? error.message : "Could not refresh the database catalogue.",
+      }));
+      return false;
+    }
   }
 
   async function refreshCartAvailability(productIds) {
@@ -8850,25 +9552,26 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
-  const isLocalDemoMode = import.meta.env.DEV;
-  const useDemoCatalogue = catalogueState.status === "error"
-    || (catalogueState.status === "success" && catalogueState.items.length === 0 && isLocalDemoMode);
-  const catalogueProducts = catalogueState.status === "loading"
-    ? []
-    : useDemoCatalogue
-      ? allProducts
-      : catalogueState.items;
+  const catalogueDisplay = resolveCatalogueDisplay(catalogueState, allProducts);
+  const useDemoCatalogue = catalogueDisplay.isDemoFallback;
+  const catalogueProducts = catalogueDisplay.products;
   const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
+  const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
+      storefrontCategories,
+      categoryLoading,
+      categoryLoadError,
       setCategories: setManagedCategories,
       sellerProducts,
       setSellerProducts,
+      refreshCatalogue,
       healthcareProducts: allProducts.filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID),
       deliveryLocation: deliveryState.location,
       deliveryLocationError: deliveryState.error,
@@ -8877,13 +9580,14 @@ export default function App() {
     }}>
     <>
       {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
+      {isMarketplacePortal && categoryLoadError && <div className="session-error" role="alert">{categoryLoadError}</div>}
       {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
-        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly /></>
-        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} />}
+        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
+        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
       {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && !isSellerRoute && <IntroSplash />}
-      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">Ã¢Å“â€œ</span>{actionToast}</div>}
+      {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
@@ -8951,6 +9655,8 @@ export default function App() {
       </div>
       </CartQuantityContext.Provider>
       {isMarketplacePortal && <Footer />}
+      {showMobileBottomNav && <div className="mobile-bottom-nav-spacer" aria-hidden="true" />}
+      {showMobileBottomNav && <MobileNavigation cartCount={cartCount} user={authState.user} />}
     </>
     </MarketplaceDemoContext.Provider>
   );

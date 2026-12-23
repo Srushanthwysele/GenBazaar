@@ -5,8 +5,7 @@ Base URL: `/api/v1`
 ## Public
 
 - `GET /health`
-- `GET /categories`
-- `GET /categories/:slug`
+- `GET /products/categories` (active main categories and subcategories, ordered by display order)
 - `GET /businesses`
 - `GET /businesses/:slug`
 - `GET /products`
@@ -39,18 +38,28 @@ Login/register/refresh responses include `accessToken`, `refreshToken`, `tokenTy
 
 ## Seller
 
-- `POST/PATCH /businesses`
+- `GET /businesses/me/profile` (authenticated seller’s primary business profile and server-calculated completion)
+- `POST /businesses/me/profile` (creates a profile only when the seller does not already have a business)
+- `PATCH /businesses/me/profile` (partial owner-scoped update; does not change business or verification status)
+- `GET /seller/products` (products owned by the authenticated seller)
+- `POST /seller/products` (creates a draft or submits a product for moderation)
+- `PATCH /seller/products/:productId` (updates owned product data and guarded inventory)
+- `PATCH /seller/products/:productId/status` (`active` or `inactive`; activation requires a seller-paused, approved product and an approved business)
+- `PATCH /seller/products/:productId/archive` (soft archive; preserves order history)
+- `POST /media/products` (authenticated multipart upload, field `files`, up to five JPEG/PNG/WEBP images, 5 MB each; MIME type and file signature must match)
+- `GET /media/products/:sellerId/:fileName` (public product image stream; use the API base URL including `/api/v1`)
 - `POST /verification/submissions`
 - `PATCH /verification/submissions/:id`
-- `GET/POST/PATCH/DELETE /products`
-- `GET/PATCH /inventory`
-- `POST /media/upload`
+- `GET /seller/inventory`
+- `GET/PATCH /seller/inventory/:productId`
 - `GET /seller-orders`
 - `GET /seller-orders/:id`
 - `PATCH /seller-orders/:id/status`
 - `GET /subscriptions/me`
 - `POST /subscriptions`
 - `GET /delivery/options`
+
+Business profile categories must be active. Seller profile photos reuse `POST /media/products`; only URLs belonging to the authenticated seller are accepted. Profile completion is calculated from persisted business details and applicable GST registration status.
 
 ## Admin
 
@@ -59,7 +68,9 @@ Login/register/refresh responses include `accessToken`, `refreshToken`, `tokenTy
 - `GET/PATCH /admin/sellers`
 - `GET/PATCH /admin/verifications`
 - `GET/PATCH /admin/products`
-- `GET/POST/PATCH/DELETE /admin/categories`
+- `GET/POST/PATCH /admin/categories` (list, create and edit; `super_admin` and `operations_admin`)
+- `PATCH /admin/categories/:id/status` (activate or deactivate without deleting records)
+- `PATCH /admin/categories/reorder` (reorder all siblings under one parent)
 - `GET /admin/orders`
 - `GET/PATCH /admin/subscriptions`
 - `GET/PATCH /admin/complaints`
@@ -67,3 +78,5 @@ Login/register/refresh responses include `accessToken`, `refreshToken`, `tokenTy
 - `GET /admin/reports`
 - `POST/GET /admin/admins`
 - `GET /admin/audit`
+
+New seller product listings are drafts or pending review; customer catalogue endpoints continue to return only approved products from active, approved sellers and active categories. Product changes that affect an approved listing return it to moderation. Category changes use the additive `20261222140000_category_display_order` migration. Apply it only after explicit database-owner approval and before deploying this API. The approved initial categories can be inserted separately with `npx ts-node prisma/seed-initial-categories.ts --confirm-initial-categories`; do not run this command against production without explicit approval.

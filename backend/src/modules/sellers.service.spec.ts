@@ -1,9 +1,10 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { validate } from 'class-validator';
 import { SellersService } from './sellers.service';
 import { PrismaService } from '../database/prisma.service';
 import { InventoryUpdateDto } from './dto/inventory-update.dto';
+import { VerificationDocumentStorageService } from './verification-document-storage.service';
 
 describe('SellersService', () => {
   let service: SellersService;
@@ -13,10 +14,9 @@ describe('SellersService', () => {
       findFirst: jest.fn(),
     },
     inventory: {
-      upsert: jest.fn(),
-      updateMany: jest.fn(),
-      create: jest.fn(),
+      findUnique: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     $transaction: jest.fn(),
   };
   const fullProduct = {
@@ -25,7 +25,14 @@ describe('SellersService', () => {
     description: 'Synthetic description',
     price: 100,
     updatedAt: new Date('2026-12-21T00:00:00Z'),
-    images: [{ id: '00000000-0000-4000-8000-000000000011', url: '/synthetic.jpg', altText: 'Synthetic', sortOrder: 0 }],
+    images: [
+      {
+        id: '00000000-0000-4000-8000-000000000011',
+        url: '/synthetic.jpg',
+        altText: 'Synthetic',
+        sortOrder: 0,
+      },
+    ],
     inventory: { quantity: 5, reserved: 1 },
     business: { name: 'Synthetic Seller', slug: 'synthetic-seller' },
   };
@@ -36,7 +43,14 @@ describe('SellersService', () => {
       (callback: (tx: typeof prisma) => unknown) => callback(prisma),
     );
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SellersService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        SellersService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: VerificationDocumentStorageService,
+          useValue: { save: jest.fn(), remove: jest.fn(), stream: jest.fn() },
+        },
+      ],
     }).compile();
 
     service = module.get<SellersService>(SellersService);
@@ -81,10 +95,9 @@ describe('SellersService', () => {
     prisma.product.findFirst
       .mockResolvedValueOnce({
         id: fullProduct.id,
-        inventory: { id: 'inventory-id', quantity: 5 },
       })
       .mockResolvedValueOnce(fullProduct);
-    prisma.inventory.upsert.mockResolvedValue({});
+    prisma.$queryRaw.mockResolvedValue([{ id: 'inventory-id' }]);
 
     await expect(
       service.updateInventory('seller-user-id', fullProduct.id, {
@@ -92,21 +105,28 @@ describe('SellersService', () => {
         operation: 'set',
       }),
     ).resolves.toMatchObject({ productId: fullProduct.id });
-    expect(prisma.inventory.upsert).toHaveBeenCalledWith({
-      where: { productId: fullProduct.id },
-      create: { productId: fullProduct.id, quantity: 25 },
-      update: { quantity: 25 },
-    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
-  it('uses an atomic guarded decrement for reducing stock', async () => {
+  it('rejects setting quantity below existing reservations', async () => {
+    prisma.product.findFirst.mockResolvedValueOnce({ id: fullProduct.id });
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await expect(
+      service.updateInventory('seller-user-id', fullProduct.id, {
+        quantity: 0,
+        operation: 'set',
+      }),
+    ).rejects.toThrow(
+      'Stock cannot be set below the quantity already reserved.',
+    );
+  });
+
+  it('uses an atomic guarded update for reducing stock', async () => {
     prisma.product.findFirst
-      .mockResolvedValueOnce({
-        id: fullProduct.id,
-        inventory: { id: 'inventory-id', quantity: 5 },
-      })
+      .mockResolvedValueOnce({ id: fullProduct.id })
       .mockResolvedValueOnce(fullProduct);
-    prisma.inventory.updateMany.mockResolvedValue({ count: 1 });
+    prisma.$queryRaw.mockResolvedValue([{ id: 'inventory-id' }]);
 
     await expect(
       service.updateInventory('seller-user-id', fullProduct.id, {
@@ -114,29 +134,52 @@ describe('SellersService', () => {
         operation: 'decrease',
       }),
     ).resolves.toMatchObject({ productId: fullProduct.id });
-    expect(prisma.inventory.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: 'inventory-id',
-        productId: fullProduct.id,
-        quantity: { gte: 2 },
-      },
-      data: { quantity: { decrement: 2 } },
-    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects a decrease that cannot be satisfied', async () => {
-    prisma.product.findFirst.mockResolvedValueOnce({
-      id: fullProduct.id,
-      inventory: { id: 'inventory-id', quantity: 1 },
+  it('rejects a decrease that would reduce stock below reservations', async () => {
+    prisma.product.findFirst.mockResolvedValueOnce({ id: fullProduct.id });
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await expect(
+      service.updateInventory('seller-user-id', fullProduct.id, {
+        quantity: 4,
+        operation: 'decrease',
+      }),
+    ).rejects.toThrow(
+      'Stock cannot be decreased below the quantity already reserved or below zero.',
+    );
+  });
+
+  it('increments inventory atomically without violating reservation or integer limits', async () => {
+    prisma.product.findFirst
+      .mockResolvedValueOnce({ id: fullProduct.id })
+      .mockResolvedValueOnce(fullProduct);
+    prisma.$queryRaw.mockResolvedValue([{ id: 'inventory-id' }]);
+
+    await expect(
+      service.updateInventory('seller-user-id', fullProduct.id, {
+        quantity: 5,
+        operation: 'increase',
+      }),
+    ).resolves.toMatchObject({ productId: fullProduct.id });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an increase that would exceed the integer limit', async () => {
+    prisma.product.findFirst.mockResolvedValueOnce({ id: fullProduct.id });
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.inventory.findUnique.mockResolvedValue({
+      quantity: 2_147_483_646,
+      reserved: 1,
     });
-    prisma.inventory.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
       service.updateInventory('seller-user-id', fullProduct.id, {
         quantity: 2,
-        operation: 'decrease',
+        operation: 'increase',
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toThrow('The stock quantity exceeds the supported maximum.');
   });
 
   it('rejects cross-seller product access', async () => {
@@ -145,6 +188,18 @@ describe('SellersService', () => {
     await expect(
       service.getInventory('seller-user-id', fullProduct.id),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rejects cross-seller inventory updates', async () => {
+    prisma.product.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.updateInventory('another-seller-user-id', fullProduct.id, {
+        quantity: 1,
+        operation: 'increase',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects negative inventory quantities through DTO validation', async () => {

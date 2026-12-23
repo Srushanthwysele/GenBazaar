@@ -285,7 +285,7 @@ export class AuthService {
                       agreementVersion: input.agreementAcceptance?.version,
                       agreementAcceptedAt:
                         input.agreementAcceptance?.acceptedAt,
-                      verificationStatus: 'PENDING',
+                      verificationStatus: 'DRAFT',
                       businesses: {
                         create: {
                           name: input.businessName!.trim(),

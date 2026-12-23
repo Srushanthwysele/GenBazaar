@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "../../components/Ui";
 import Logo from "../../components/Logo";
@@ -7,11 +7,16 @@ import { ADMIN_NAVIGATION, ADMIN_ROLE_LABELS, adminService, CUSTOMER_SUSPENSION_
 import {
   getAdminDashboard,
   getAdminReports,
+  createAdminCategory,
+  listAdminCategories,
   listAdminAuditLogs,
   listAdminCustomers,
   listAdminOrders,
   listAdminProducts,
   listAdminSellers,
+  reorderAdminCategories,
+  updateAdminCategory,
+  updateAdminCategoryStatus,
   updateAdminCustomerStatus,
   updateAdminProductStatus,
   updateAdminSellerStatus,
@@ -22,6 +27,12 @@ import { supportTicketService } from "../../services/supportTicketService";
 import { apiRequest, isBackendSession, saveApiSession } from "../../services/api";
 import VirtualTryOnAnalytics from "./VirtualTryOnAnalytics";
 import { HEALTH_TYPES, PRODUCT_TYPES, SELLER_TYPES, normalizeSellerType } from "../seller/verificationConfig";
+import {
+  getAdminVerificationDocument,
+  listAdminVerificationSubmissions,
+  reviewAdminVerificationDocument,
+  reviewAdminVerificationSubmission,
+} from "../seller/verificationApi.js";
 
 const TITLES = {
   overview: "Marketplace overview",
@@ -449,7 +460,9 @@ function SellerManagement({ actor, run, revision }) {
         { label: "Rating", render: (row) => row.rating == null ? "—" : `${row.rating} / 5` },
         { label: "Status", render: (row) => <div className="customer-status-stack"><Status value={statusLabels[row.status] || row.status} />{row.statusReason && <button type="button" className="customer-suspension-reason" onClick={() => setDetailsSellerId(row.id)}>{row.statusReason.reason}</button>}</div> },
         { label: "Action", render: (row) => <div className="admin-actions seller-row-actions">
-          {row.status === "pending" && <><Button onClick={() => requestAction(row, "approve")}>Approve</Button><Button variant="danger" onClick={() => requestAction(row, "reject")}>Reject</Button></>}
+          {row.status === "pending" && (live
+            ? <Link to={`/admin/verification?seller=${encodeURIComponent(row.id)}`}>Review verification documents</Link>
+            : <><Button onClick={() => requestAction(row, "approve")}>Approve</Button><Button variant="danger" onClick={() => requestAction(row, "reject")}>Reject</Button></>)}
           {row.status === "approved" && <Button variant="secondary" onClick={() => requestAction(row, "suspend")}>Suspend</Button>}
           {row.status === "suspended" && <Button variant="secondary" onClick={() => requestAction(row, "reactivate")}>Reactivate</Button>}
           {row.status === "rejected" && <Link to={`/admin/verification?seller=${row.id}`}>View verification</Link>}
@@ -509,10 +522,173 @@ function SellerManagement({ actor, run, revision }) {
   </>;
 }
 
+function LiveVerificationQueue({ run, revision }) {
+  const { records, loading, error } = useAdminDirectory(
+    listAdminVerificationSubmissions,
+    true,
+    revision,
+  );
+  const location = useLocation();
+  const requestedSellerId = new URLSearchParams(location.search).get("seller") || "";
+  const [selectedId, setSelectedId] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [documentReasons, setDocumentReasons] = useState({});
+  const [decisionReason, setDecisionReason] = useState("");
+  const [documentError, setDocumentError] = useState("");
+  const [previewUrls, setPreviewUrls] = useState({});
+  const previewUrlRefs = useRef(new Set());
+
+  useEffect(() => () => {
+    previewUrlRefs.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlRefs.current.clear();
+  }, []);
+
+  const visibleSubmissions = records.filter((submission) => {
+    const matchesSearch = [
+      submission.seller?.name,
+      submission.seller?.email,
+      submission.business?.name,
+    ].some((value) => String(value || "").toLowerCase().includes(search.trim().toLowerCase()));
+    return matchesSearch && (statusFilter === "all" || submission.status === statusFilter);
+  });
+  const selected = records.find((item) => item.id === selectedId)
+    || records.find((item) => item.seller?.id === requestedSellerId)
+    || visibleSubmissions[0]
+    || records[0]
+    || null;
+
+  const latestDocuments = useMemo(() => {
+    const latest = new Map();
+    for (const document of selected?.documents || []) {
+      const current = latest.get(document.type);
+      if (!current || document.version > current.version) latest.set(document.type, document);
+    }
+    return latest;
+  }, [selected]);
+  const canApprove = Boolean(selected?.requirements?.length)
+    && selected.requirements.every((item) => latestDocuments.get(item.type)?.status === "approved");
+
+  async function openDocument(document, sellerId) {
+    setDocumentError("");
+    try {
+      const blob = await getAdminVerificationDocument(sellerId, document.id);
+      const url = URL.createObjectURL(blob);
+      previewUrlRefs.current.add(url);
+      setPreviewUrls((current) => ({ ...current, [document.id]: url }));
+    } catch (previewError) {
+      setDocumentError(previewError instanceof Error ? previewError.message : "Could not open this private document.");
+    }
+  }
+
+  function reviewDocument(document, status) {
+    const reason = documentReasons[document.id] || "";
+    run(() => reviewAdminVerificationDocument(document.id, status, reason));
+  }
+
+  function reviewSubmission(status) {
+    run(
+      () => reviewAdminVerificationSubmission(selected.id, status, decisionReason),
+      () => setDecisionReason(""),
+    );
+  }
+
+  if (loading) return <section className="panel"><h2>Seller verification queue</h2><p role="status">Loading verification submissions…</p></section>;
+  if (error) return <section className="panel"><h2>Seller verification queue</h2><p className="admin-error" role="alert">{error}</p></section>;
+
+  return <div className="admin-stack">
+    <section className="panel">
+      <div className="panel-head"><h2>Seller verification queue</h2><Button type="button" variant="secondary" onClick={() => run(async () => {}, undefined)}>Refresh</Button></div>
+      <div className="customer-management-controls">
+        <input type="search" aria-label="Search verification submissions" placeholder="Search business, seller or email" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <select aria-label="Filter verification submissions" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="changes_requested">Changes requested</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <span role="status">{visibleSubmissions.length} submissions</span>
+      </div>
+      {records.length === 0
+        ? <p className="admin-help">No real verification submissions are available.</p>
+        : visibleSubmissions.length === 0
+          ? <p className="admin-help">No submissions match the selected search and status.</p>
+          : <div className="responsive-table"><table>
+            <thead><tr><th>Business</th><th>Seller</th><th>Submitted</th><th>Status</th><th>Review</th></tr></thead>
+            <tbody>{visibleSubmissions.map((submission) => <tr key={submission.id}>
+              <td>{submission.business?.name || "Business profile missing"}</td>
+              <td>{submission.seller?.name}<small className="admin-cell-subtitle">{submission.seller?.email}</small></td>
+              <td>{submission.submittedAt ? new Date(submission.submittedAt).toLocaleString() : "—"}</td>
+              <td><Status value={submission.status.replaceAll("_", " ")} /></td>
+              <td><Button type="button" variant="secondary" onClick={() => setSelectedId(submission.id)}>{selected?.id === submission.id ? "Selected" : "Review"}</Button></td>
+            </tr>)}</tbody>
+          </table></div>}
+    </section>
+
+    {selected && <section className="panel">
+      <div className="panel-head"><h2>{selected.business?.name || "Seller verification"}</h2><Status value={selected.status.replaceAll("_", " ")} /></div>
+      <div className="admin-record-summary">
+        <div><span>Seller</span><b>{selected.seller?.name || "—"}</b></div>
+        <div><span>Email</span><b>{selected.seller?.email || "—"}</b></div>
+        <div><span>Phone</span><b>{selected.seller?.phone || "Not provided"}</b></div>
+        <div><span>Business address</span><b>{[selected.business?.address, selected.business?.city, selected.business?.state].filter(Boolean).join(", ") || "Not provided"}</b></div>
+        <div><span>Submitted</span><b>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : "—"}</b></div>
+        <div><span>Previous decision</span><b>{selected.reviewer ? `${selected.reviewer} · ${selected.reviewedAt ? new Date(selected.reviewedAt).toLocaleString() : ""}` : "No review yet"}</b></div>
+      </div>
+      {selected.reason && <p className="admin-reason">{selected.reason}</p>}
+      {documentError && <p className="admin-error" role="alert">{documentError}</p>}
+      <h3>Submitted documents</h3>
+      {selected.documents.length
+        ? <div className="admin-document-list">{selected.documents.map((document) => {
+          const previewUrl = previewUrls[document.id];
+          const isCurrentSubmission = document.submissionId === selected.id;
+          const canReview = isCurrentSubmission && document.status === "pending" && selected.status === "pending";
+          return <article className="admin-document" key={document.id}>
+            <div className="admin-document-heading">
+              <div><h3>{document.label}{document.required ? " · Required" : ""} · v{document.version}</h3>
+                <span>{document.originalFilename || "Filename unavailable"}{document.fileSize ? ` · ${Math.ceil(document.fileSize / 1024)} KB` : ""}</span></div>
+              <Status value={document.status.replaceAll("_", " ")} />
+            </div>
+            <p className="admin-help">Uploaded: {document.uploadedAt ? new Date(document.uploadedAt).toLocaleString() : "—"}{document.reviewerName ? ` · Reviewed by ${document.reviewerName}` : ""}{document.reviewedAt ? ` · ${new Date(document.reviewedAt).toLocaleString()}` : ""}</p>
+            {document.reason && <p className="admin-reason">{document.reason}</p>}
+            <div className="admin-actions">
+              {previewUrl
+                ? <a className="button secondary" href={previewUrl} target="_blank" rel="noopener noreferrer">Open private document</a>
+                : <Button type="button" variant="secondary" onClick={() => openDocument(document, selected.seller.id)}>View private document</Button>}
+              {canReview && <>
+                <Button type="button" onClick={() => reviewDocument(document, "approved")}>Approve document</Button>
+                <Button type="button" variant="secondary" disabled={!documentReasons[document.id]?.trim()} onClick={() => reviewDocument(document, "changes_requested")}>Request changes</Button>
+                <Button type="button" variant="danger" disabled={!documentReasons[document.id]?.trim()} onClick={() => reviewDocument(document, "rejected")}>Reject</Button>
+              </>}
+            </div>
+            {canReview && <label className="admin-field">Reason (required for rejection or requested changes)<textarea value={documentReasons[document.id] || ""} onChange={(event) => setDocumentReasons((current) => ({ ...current, [document.id]: event.target.value }))} /></label>}
+          </article>;
+        })}</div>
+        : <p className="admin-help">No document versions were submitted with this verification.</p>}
+      {selected.status === "pending" && <>
+        <label className="admin-field">Reason for rejection or requested changes<textarea value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} /></label>
+        <div className="admin-actions">
+          <Button type="button" disabled={!canApprove} onClick={() => reviewSubmission("approved")}>Approve seller verification</Button>
+          <Button type="button" variant="secondary" disabled={!decisionReason.trim()} onClick={() => reviewSubmission("changes_requested")}>Request resubmission</Button>
+          <Button type="button" variant="danger" disabled={!decisionReason.trim()} onClick={() => reviewSubmission("rejected")}>Reject verification</Button>
+        </div>
+        {!canApprove && <p className="admin-help">Approve each latest required document before final seller approval.</p>}
+      </>}
+    </section>}
+  </div>;
+}
+
 function Verification({ actor, run, revision }) {
+  if (isBackendSession()) {
+    return <LiveVerificationQueue run={run} revision={revision} />;
+  }
+  return <DemoVerification actor={actor} run={run} revision={revision} />;
+}
+
+function DemoVerification({ actor, run, revision }) {
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
-  const live = isBackendSession();
-  const { records, loading, error } = useAdminDirectory(listAdminSellers, live, revision);
+  const { records, loading, error } = useAdminDirectory(listAdminSellers, false, revision);
   const location = useLocation();
   const requestedSellerId = new URLSearchParams(location.search).get("seller") || "";
   const sellers = live ? records : adminService.getSellers(actor);
@@ -536,28 +712,6 @@ function Verification({ actor, run, revision }) {
     rejected: "Rejected",
     suspended: "Suspended",
   };
-  if (live) {
-    return <section className="panel">
-      <div className="panel-head"><h2>Seller verification queue</h2><span>{seller?.status ? statusLabels[seller.status] || seller.status : "Live records"}</span></div>
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      {loading && <p role="status">Loading seller accounts…</p>}
-      {!loading && !error && sellers.length === 0 && <p className="admin-help">No seller accounts are available.</p>}
-      {!loading && !error && sellers.length > 0 && <>
-        <Select id="admin-seller-select" label="Select seller" value={sellerId} onChange={(event) => setSellerId(event.target.value)} options={sellers.map((item) => ({ value: item.id, label: `${item.businessName} · ${statusLabels[item.status] || item.status}` }))} />
-        {seller && <div className="admin-record-summary">
-          <div><span>Seller</span><b>{seller.name}</b></div>
-          <div><span>Business</span><b>{seller.businessName || "Not provided"}</b></div>
-          <div><span>Email</span><b>{seller.email}</b></div>
-          <div><span>Mobile</span><b>{seller.phoneNumber || "Not provided"}</b></div>
-          <div><span>Seller type</span><b>{SELLER_TYPES[normalizeSellerType(seller.sellerType)]?.label || seller.type}</b></div>
-          <div><span>Product categories</span><b>{seller.selectedProductTypes.map((id) => PRODUCT_TYPES[id]?.label || id).join(", ") || "None"}</b></div>
-          <div><span>Verification status</span><b>{statusLabels[seller.status] || seller.status}</b></div>
-          <div><span>Registered</span><b>{seller.submittedAt ? new Date(seller.submittedAt).toLocaleString() : "—"}</b></div>
-        </div>}
-      </>}
-      <p className="admin-help">Seller documents are not yet stored by this application, so document-level review is unavailable. Use Seller management to approve, reject, suspend, or reactivate accounts.</p>
-    </section>;
-  }
   return <div className="admin-stack">
     <section className="panel"><div className="panel-head"><h2>Seller verification queue</h2><Status value={statusLabels[seller?.status] || seller?.status || "None"} /></div>
       <Select id="admin-seller-select" label="Select seller" value={sellerId} onChange={(event) => setSellerId(event.target.value)} options={sellers.map((item) => ({ value: item.id, label: `${item.businessName} · ${statusLabels[item.status] || item.status}` }))} />
@@ -641,17 +795,27 @@ function ProductModeration({ actor, run }) {
   }, []);
   if (loading) return <p role="status">Loading products…</p>;
   if (error) return <p className="admin-error" role="alert">{error}</p>;
-  return <section className="panel"><h2>Product review</h2><p className="admin-help">Products in categories requiring food-safety approval cannot be published until the seller's FSSAI document is approved.</p>
+  return <section className="panel"><h2>Product review</h2><p className="admin-help">Product approval does not publish a listing by itself. The customer catalogue also requires an active business, approved seller verification, an active seller account and an active category. Category assignment does not verify seller compliance documents.</p>
     <Table columns={[
       { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
       { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` },
       { label: "Status", render: (row) => <Status value={row.status} /> },
+      { label: "Catalogue eligibility", render: (row) => row.catalogueEligible
+        ? <span>Eligible for catalogue</span>
+        : <div><b>Not visible to customers</b><small className="admin-cell-subtitle">{row.publicationBlockers.join(" ")}</small>{row.sellerId && (row.businessStatus !== "active" || row.sellerVerificationStatus !== "approved" || row.sellerAccountStatus !== "active") && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller eligibility</Link>}</div> },
       { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "approved"))}>Approve</Button><Button variant="danger" onClick={() => run(() => updateAdminProductStatus(row.id, "rejected"))}>Reject</Button><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "inactive"))}>Deactivate</Button></div> },
     ]} rows={products} />
   </section>;
 }
 
 function CategoryManagement({ actor, run }) {
+  if (isBackendSession()) {
+    return <PersistentCategoryManagement />;
+  }
+  return <DemoCategoryManagement actor={actor} run={run} />;
+}
+
+function DemoCategoryManagement({ actor, run }) {
   const categories = adminService.getCategories(actor);
   const blank = { name: "", description: "", requiresFssai: false, image: "", status: "active" };
   const [form, setForm] = useState(blank);
@@ -678,6 +842,186 @@ function CategoryManagement({ actor, run }) {
     { label: "Food safety", render: (row) => row.requiresFssai ? "Approved FSSAI required" : "Not required" }, { label: "Status", render: (row) => <Status value={row.status} /> },
     { label: "Actions", render: (row) => <div className="admin-actions"><Button variant="secondary" onClick={() => { setEditing(row.id); setForm({ ...row }); }}>Edit</Button><Button variant="secondary" onClick={() => run(() => adminService.updateCategoryStatus(row.id, row.status === "active" ? "inactive" : "active", actor))}>{row.status === "active" ? "Deactivate" : "Activate"}</Button><Button variant="danger" onClick={() => run(() => adminService.deleteCategory(row.id, actor))}>Delete</Button></div> },
   ]} rows={categories} /></section></div>;
+}
+
+function PersistentCategoryManagement() {
+  const [categories, setCategories] = useState([]);
+  const [form, setForm] = useState({
+    name: "",
+    slug: "",
+    description: "",
+    imageUrl: "",
+    parentId: "",
+    displayOrder: "",
+    active: true,
+  });
+  const [editing, setEditing] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadCategories() {
+    setLoading(true);
+    setError("");
+    try {
+      const rows = await listAdminCategories();
+      if (!Array.isArray(rows)) {
+        throw new Error("The category service returned an invalid response.");
+      }
+      setCategories(rows);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function refreshCategories() {
+    loadCategories().catch((loadError) => {
+      setError(loadError instanceof Error ? loadError.message : "Could not load categories.");
+    });
+  }
+
+  useEffect(() => {
+    refreshCategories();
+  }, []);
+
+  const mainCategories = categories
+    .filter((category) => !category.parentId)
+    .sort((left, right) => left.displayOrder - right.displayOrder || left.name.localeCompare(right.name));
+  const rows = mainCategories.flatMap((mainCategory) => [
+    mainCategory,
+    ...categories
+      .filter((category) => category.parentId === mainCategory.id)
+      .sort((left, right) => left.displayOrder - right.displayOrder || left.name.localeCompare(right.name)),
+  ]);
+  const editingCategory = categories.find((category) => category.id === editing);
+  const editingHasChildren = Boolean(
+    editingCategory && categories.some((category) => category.parentId === editingCategory.id),
+  );
+
+  function resetForm() {
+    setForm({
+      name: "",
+      slug: "",
+      description: "",
+      imageUrl: "",
+      parentId: "",
+      displayOrder: "",
+      active: true,
+    });
+    setEditing("");
+  }
+
+  function beginEdit(category) {
+    setEditing(category.id);
+    setForm({
+      name: category.name,
+      slug: category.slug,
+      description: category.description || "",
+      imageUrl: category.imageUrl || "",
+      parentId: category.parentId || "",
+      displayOrder: String(category.displayOrder),
+      active: category.active,
+    });
+    setError("");
+    setMessage("");
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const input = {
+        name: form.name.trim(),
+        ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
+        description: form.description.trim() || null,
+        imageUrl: form.imageUrl.trim() || null,
+        parentId: form.parentId || null,
+        ...(form.displayOrder === "" ? {} : { displayOrder: Number(form.displayOrder) }),
+        active: form.active,
+      };
+      if (editing) await updateAdminCategory(editing, input);
+      else await createAdminCategory(input);
+      resetForm();
+      await loadCategories();
+      setMessage(editing ? "Category updated." : "Category created.");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save this category.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleActive(category) {
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await updateAdminCategoryStatus(category.id, !category.active);
+      await loadCategories();
+      setMessage(category.active ? "Category deactivated." : "Category activated.");
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : "Could not update category status.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function moveCategory(category, direction) {
+    const siblings = rows.filter((item) => item.parentId === category.parentId);
+    const currentIndex = siblings.findIndex((item) => item.id === category.id);
+    const nextIndex = currentIndex + direction;
+    if (nextIndex < 0 || nextIndex >= siblings.length) return;
+    const nextOrder = [...siblings];
+    [nextOrder[currentIndex], nextOrder[nextIndex]] = [nextOrder[nextIndex], nextOrder[currentIndex]];
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await reorderAdminCategories(category.parentId || null, nextOrder.map((item) => item.id));
+      await loadCategories();
+      setMessage("Category order updated.");
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : "Could not reorder categories.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="admin-stack">
+    <section className="panel">
+      <h2>{editing ? "Edit category" : "Add category or subcategory"}</h2>
+      <form className="admin-category-form" onSubmit={submit}>
+        <Input id="admin-category-name" label="Category name" required maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+        <Input id="admin-category-slug" label="Slug (optional)" maxLength={120} value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} placeholder="Generated from the category name" />
+        <label className="admin-field">Description (optional)<textarea maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+        <Input id="admin-category-image" label="Image URL (optional)" type="url" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} />
+        <Select id="admin-category-parent" label="Parent category" value={form.parentId} disabled={Boolean(editing && editingHasChildren)} onChange={(event) => setForm({ ...form, parentId: event.target.value })} options={[{ value: "", label: "Main category" }, ...mainCategories.filter((category) => category.id !== editing).map((category) => ({ value: category.id, label: category.name }))]} />
+        <Input id="admin-category-order" label="Display order" type="number" min={0} step={1} value={form.displayOrder} onChange={(event) => setForm({ ...form, displayOrder: event.target.value })} placeholder="Appended automatically when blank" />
+        <label className="admin-checkbox"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />Active</label>
+        <p className="admin-help">Category assignment does not verify seller compliance documents.</p>
+        <div className="admin-actions"><Button type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save category" : "Create category"}</Button>{editing && <Button type="button" variant="secondary" disabled={saving} onClick={resetForm}>Cancel</Button>}</div>
+        {error && <p className="admin-error" role="alert">{error}</p>}
+        {message && <p className="auth-otp-success" role="status">{message}</p>}
+      </form>
+    </section>
+    <section className="panel">
+      <div className="panel-head"><h2>Marketplace categories</h2><Button variant="secondary" disabled={loading || saving} onClick={refreshCategories}>Refresh</Button></div>
+      {loading ? <p role="status">Loading categories…</p> : error && categories.length === 0 ? null : rows.length === 0 ? <div className="empty-state compact"><p>No categories are configured. Create a main category to get started.</p></div> : <Table columns={[
+        { label: "Category", render: (row) => <><b>{row.parentId ? `↳ ${row.name}` : row.name}</b>{row.parent && <small className="admin-cell-subtitle">Under {row.parent.name}</small>}<small className="admin-cell-subtitle">{row.slug}</small>{row.description && <small className="admin-cell-subtitle">{row.description}</small>}</> },
+        { label: "Display order", key: "displayOrder" },
+        { label: "Status", render: (row) => <Status value={row.active ? "active" : "inactive"} /> },
+        { label: "Actions", render: (row) => {
+          const siblings = rows.filter((item) => item.parentId === row.parentId);
+          const index = siblings.findIndex((item) => item.id === row.id);
+          return <div className="admin-actions"><Button variant="secondary" disabled={saving} onClick={() => beginEdit(row)}>Edit</Button><Button variant="secondary" disabled={saving} onClick={() => toggleActive(row)}>{row.active ? "Deactivate" : "Activate"}</Button><Button variant="secondary" disabled={saving || index === 0} onClick={() => moveCategory(row, -1)} aria-label={`Move ${row.name} up`}>Move up</Button><Button variant="secondary" disabled={saving || index === siblings.length - 1} onClick={() => moveCategory(row, 1)} aria-label={`Move ${row.name} down`}>Move down</Button></div>;
+        } },
+      ]} rows={rows} />}
+    </section>
+  </div>;
 }
 
 function Orders({ actor }) {
@@ -948,7 +1292,7 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
   return <main className="workspace admin">
     <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
     <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>{isBackendSession() ? "Live customer and seller records · remaining modules are demo-only" : "Marketplace operations · mock adapter"}</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
-      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Dashboard, customer/seller directories, product moderation, orders, reports and audit logs use live backend data. Category editing, subscriptions, complaints, reviews and Admin settings still require dedicated backend workflows." : "This local Admin session uses sample data. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
+      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Dashboard, customer/seller directories, product moderation, category management, orders, reports and audit logs use live backend data. Subscriptions, complaints, reviews and Admin settings still require dedicated backend workflows." : "This local Admin session uses sample data. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
       {feedback && <p className="admin-error" role="alert">{feedback}</p>}
       {content}
     </section>

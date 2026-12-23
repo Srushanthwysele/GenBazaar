@@ -116,6 +116,17 @@ describe('ProductsService', () => {
         }),
       }),
     );
+    const filter = prisma.product.findMany.mock.calls[0][0].where.category.is.OR;
+    expect(filter).toEqual(
+      expect.arrayContaining([
+        { parent: { is: { slug: 'fashion' } } },
+        {
+          parent: {
+            is: { name: { equals: 'fashion', mode: 'insensitive' } },
+          },
+        },
+      ]),
+    );
   });
 
   it('returns available stock after subtracting reserved inventory', async () => {
