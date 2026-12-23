@@ -136,17 +136,17 @@ import { FashionControls, FashionSummary } from "./modules/customer/components/F
 import SearchFilters from "./modules/customer/components/SearchFilters";
 import { matchesSearchFacets } from "./modules/customer/searchFacets";
 import ShopByBudget from "./modules/customer/components/ShopByBudget";
-import { getShopByBudgetLimit, isProductWithinBudget } from "./modules/customer/shopByBudget";
+import { getShopByBudgetLimit, getShopByBudgetUrl, SHOP_BY_BUDGET_LIMITS, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
 import RecentlyViewedProducts from "./modules/customer/components/RecentlyViewedProducts";
 import MyOrders from "./modules/customer/pages/MyOrders";
 import ProductReviews from "./modules/customer/components/ProductReviews";
 import { clearRecentlyViewed, getRecentlyViewedIds, recordRecentlyViewed, RECENTLY_VIEWED_EVENT } from "./modules/customer/recentlyViewed";
 import { getSimilarProducts } from "./modules/customer/recommendationService";
-import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
-import { isDatabaseProductId, mapDatabaseProduct } from "./services/catalogueMapper";
+import { getProductById, getProductRecommendations, getCatalogue } from "./services/productService";
+import { isDatabaseProductId } from "./services/catalogueMapper";
 import { MarketplaceDemoContext } from "./marketplaceContext";
-import { resolveCatalogueDisplay } from "./services/catalogueDisplay";
+import { categoryCounts, resolveCatalogueDisplay } from "./services/catalogueDisplay";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -191,11 +191,11 @@ import {
   CATEGORY_NAVIGATION,
   buildCategoryBrowseUrl,
   getCategoryGroup,
-  getCategoryGroupForCanonicalCategory,
   getCategoryGroupsForNavigation,
   getCategorySubcategory,
   getProductTypesForSubcategory,
   expandProductTypeFilters,
+  matchesProductTypes,
   matchesCategoryGroupProduct,
   matchesCategorySubcategoryProduct,
 } from "./modules/customer/categoryNavigation";
@@ -303,7 +303,7 @@ const categories = [
 
 function getCategoryHref(category) {
   if (category?.id === HEALTHCARE_CATEGORY_ID || category?.name === HEALTHCARE_CATEGORY_NAME) return "/health-wellness";
-  return `/shop?category=${encodeURIComponent(category?.name || "")}`;
+  return category?.id ? `/shop?categoryId=${encodeURIComponent(category.id)}` : "/shop";
 }
 
 const products = [
@@ -317,7 +317,10 @@ const businesses = createMarketplaceBusinesses(categories);
 const demoFeaturedSellers = createDemoSellerProfiles(categories, businesses);
 const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
 const allProducts = createBusinessCatalog(businesses, products, demoFeaturedProducts);
-const getCatalogProduct = (product) => allProducts.find((entry) => entry.id === product.id) || product;
+const demoStoreCounts = new Map();
+for (const product of allProducts) {
+  demoStoreCounts.set(product.businessId, (demoStoreCounts.get(product.businessId) || 0) + 1);
+}
 const productImage = (product) => product?.image || allProducts.find((entry) => entry.id === product?.id)?.image || null;
 
 function ProductThumbnail({ product, placeholderClassName, imageClassName, loading = "lazy" }) {
@@ -928,7 +931,7 @@ function FeaturedSellers({ sellers, user }) {
   );
 }
 
-function ShopNearMe({ user, products }) {
+function ShopNearMe({ user }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   const followState = useFollowedStores(user?.role === "customer" ? user.id : null);
   const localBusinesses = deliveryLocation
@@ -936,12 +939,12 @@ function ShopNearMe({ user, products }) {
     : [];
   const displayBusinesses = localBusinesses.slice(0, 6);
   const discoveryCategories = [
-    { id: "fashion-women", label: "Fashion", image: "/images/business-categories/fashion-women.jpg", href: "/categories" },
+    { id: "fashion-women", label: "Fashion", image: "/images/business-categories/fashion-women.jpg", href: buildCategoryBrowseUrl(["mens-fashion", "womens-fashion"]) },
     { id: "grocery-essentials", label: "Grocery", image: "/images/business-categories/grocery-essentials.png" },
     { id: "electronics", label: "Electronics", image: "/images/business-categories/electronics.jpg" },
     { id: "beauty-personal-care", label: "Beauty", image: "/images/business-categories/beauty-personal-care.jpg" },
     { id: "footwear", label: "Footwear", image: "/images/business-categories/footwear.jpg" },
-    { id: "home-furniture", label: "Home & Kitchen", image: "/images/business-categories/home-furniture.jpg" },
+    { id: "home-furniture", label: "Home & Kitchen", image: "/images/business-categories/home-furniture.jpg", href: buildCategoryBrowseUrl("home-kitchen-furniture") },
   ].map((item) => {
     const category = categories.find((entry) => entry.id === item.id);
     return { ...item, href: item.href || getCategoryHref(category) };
@@ -987,7 +990,7 @@ function ShopNearMe({ user, products }) {
           </div>
           <div className="shop-near-me-grid">
             {displayBusinesses.map((business) => {
-              const count = products.filter((product) => product.businessId === business.id).length;
+              const count = demoStoreCounts.get(business.id) || 0;
               const isFollowed = followState.followed.includes(business.id);
               return <article className="shop-near-me-card" key={business.id}>
                 <Link className="shop-near-me-card-image" to={`/business/${business.slug}`} aria-label={`Visit ${business.name}`}>
@@ -1313,7 +1316,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         : source.subcategories).filter((subcategory) => !includedSubcategoryKeys.has(`${groupId}:${subcategory.id}`));
       if (!subcategories.length) return;
       subcategories.forEach((subcategory) => includedSubcategoryKeys.add(`${groupId}:${subcategory.id}`));
-      groups.push({ ...source, id: desktopMore ? source.id : `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
+      groups.push({ ...source, name: name || source.name, subcategories });
     };
     const overflowGroups = overflowNavigationLabels.flatMap((label) => {
       if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
@@ -2494,7 +2497,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
               : activeNavigation === "MORE"
                 ? moreMegaMenuGroups
                 : getCategoryGroupsForNavigation(CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation))}
-            products={allProducts}
+            products={catalogueProducts}
             viewAllHref={activeNavigationViewAllHref}
             viewAllLabel={activeNavigation === "HEALTH & WELLNESS" ? "View All Health & Wellness Products" : undefined}
             onClose={() => setActiveNavigation("")}
@@ -2541,19 +2544,13 @@ function Drawer({ open, onClose }) {
   );
 }
 
-function CategoryCard({ category, onSelect, selectedCategoryId }) {
-  const navigate = useNavigate();
+function CategoryCard({ category }) {
 
   return (
-    <button
-      type="button"
-      className={`category-card${selectedCategoryId === category.id ? " is-selected" : ""}`}
-      aria-expanded={selectedCategoryId === category.id}
-      onClick={() => category.id === HEALTHCARE_CATEGORY_ID ? navigate("/health-wellness") : onSelect(category)}
-    >
+    <Link className="category-card" to={`/shop?categoryId=${encodeURIComponent(category.id)}`}>
       <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
       <h3>{category.name}</h3>
-    </button>
+    </Link>
   );
 }
 
@@ -2591,15 +2588,24 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
         <Reveal><RecentlyViewedProducts products={allProducts} userId={cartState?.user?.id} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} user={cartState?.user} /></Reveal>
-        <Reveal><ShopNearMe user={cartState?.user} products={allProducts} /></Reveal>
+        <Reveal><ShopNearMe user={cartState?.user} /></Reveal>
 
-        <Reveal><FeaturedProducts categories={marketplace.storefrontCategories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        {marketplace.categoryLoadError || catalogueStatus === "error" ? <CatalogueError /> : catalogueStatus === "success" && !allProducts.length ? <EmptyCatalogue /> :
+        <Reveal><FeaturedProducts categories={marketplace.storefrontCategories} products={allProducts} demoProducts={[]} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>}
       </main>
     </>
   );
 }
 
-function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueDemoFallback = false }) {
+function CatalogueError() {
+  return <div className="empty-state compact" role="alert"><p>Products are temporarily unavailable. Please try again later.</p></div>;
+}
+
+function EmptyCatalogue({ demo = false }) {
+  return <div className="empty-state compact" role="status"><h2>{demo ? "No matching demo products" : "No products available"}</h2><p>Explore other categories or check back later.</p><Link className="button primary" to="/categories">Browse categories</Link></div>;
+}
+
+function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success" }) {
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const healthcareProducts = allProducts.filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID);
   const healthcareDeals = healthcareProducts.filter((product) => product.originalPrice > product.price);
@@ -2611,7 +2617,6 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
       <h1>Health & Wellness</h1>
       <p>Shop practical health monitoring, hygiene, fitness, mobility and daily-care accessories from local storefronts.</p>
       <p className="healthcare-demo-notice" role="note">General wellness accessories only. Medicines, prescription products and pharmaceutical goods are not sold on DailyMrt.</p>
-      {catalogueDemoFallback && <p className="auth-feedback" role="status">Showing local demo products because no live product listings are available.</p>}
       <Link className="button primary" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore Health & Wellness</Link>
     </section>
 
@@ -2627,7 +2632,7 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 
     <section className="healthcare-section">
       <div className="section-head"><div><span className="eyebrow">Popular wellness picks</span><h2>Everyday health essentials</h2></div><Link className="text-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore all</Link></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No health & wellness products are available yet.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "error" ? <CatalogueError /> : catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareProducts.length ? healthcareProducts.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <EmptyCatalogue />}</div>
     </section>
 
     <section className="healthcare-section">
@@ -2637,13 +2642,13 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 
     <section className="healthcare-section healthcare-deals">
       <div className="section-head"><div><span className="eyebrow">Current offers</span><h2>Health & Wellness Deals</h2></div></div>
-      <div className="healthcare-product-grid">{catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
+      <div className="healthcare-product-grid">{catalogueStatus === "error" ? <CatalogueError /> : catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : healthcareDeals.length ? healthcareDeals.slice(0, 4).map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />) : <div className="empty-state compact"><p>No current health & wellness deals are available.</p></div>}</div>
       <Link className="button secondary healthcare-all-link" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore All Health & Wellness Products <Icon name="arrow" size={17} /></Link>
     </section>
   </main>;
 }
 
-function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
+function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success" }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const categories = marketplace.storefrontCategories;
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
@@ -2653,12 +2658,15 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const searchKey = searchParams.toString();
   const [selectedSubcategory, setSelectedSubcategory] = useState(searchParams.get("subcategory") || "all");
   const requestedCategory = repairMojibakeText(searchParams.get("category") || "");
-  const requestedId = searchParams.get("categoryId");
-  const categoryItem = categories.find((item) => item.id === requestedId)
-    || categories.find((item) => item.name === requestedCategory);
-  const category = categoryItem?.name || "All";
-  const categoryId = categoryItem?.id || "";
+  const requestedId = searchParams.get("categoryId") || "";
+  const categoryKey = value => value.trim().toLowerCase().replace(/[\u2013\u2014]/g, "-");
+  const categoryItem = categories.find((item) => item.id === requestedId || (requestedId && item.backendId === requestedId))
+    || categories.find((item) => categoryKey(item.name) === categoryKey(requestedCategory) || item.id === requestedCategory)
+    || (requestedCategory === HEALTHCARE_CATEGORY_NAME ? { id: HEALTHCARE_CATEGORY_ID, name: requestedCategory } : null);
+  const category = categoryItem?.name || requestedCategory || requestedId || "All";
+  const categoryId = categoryItem?.id || requestedId;
   const isMenFashionListing = categoryId === "fashion-men";
+  const counts = useMemo(() => categoryCounts(allProducts), [allProducts]);
   const categoryPath = categoryId === "fashion-men" ? searchParams.get("categoryPath") || "men" : "";
   const categoryPathLabel = getMenCategoryPathLabel(categoryPath);
   const isFormalShirtListing = categoryId === "fashion-men" && categoryPath === "formal-shirts";
@@ -2677,7 +2685,6 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       ? browseSubcategory?.name || browseGroup?.name || `${requestedProductTypeValues.length} selected product types`
       : "";
   const expandedRequestedProductTypes = expandProductTypeFilters(requestedProductTypeValues);
-  const expandedRequestedProductTypeSet = new Set(expandedRequestedProductTypes.map((type) => type.toLocaleLowerCase()));
   const isSareeListing = browseGroupId === "womens-fashion"
     && browseSubcategoryId === "ethnic-wear"
     && expandedRequestedProductTypes.some((type) => /\bsarees?\b/i.test(type));
@@ -2716,9 +2723,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const isBudgetListing = budgetLimit !== null;
   const categoryProducts = (categoryId === "fashion-men"
     ? getProductsForMenCategoryPath(allProducts, categoryPath)
-    : allProducts.filter((product) => category === "All" || product.category === category))
+    : allProducts.filter((product) => categoryId ? product.categoryId === categoryId : category === "All" || product.category === category))
     .filter((product) => {
-      const productType = product.productType || product.name;
       const matchesNavigationGroup = !browseGroupIds.length || browseGroups.some((group) =>
         matchesCategoryGroupProduct(group, product, requestedProductTypeValues)
       );
@@ -2726,11 +2732,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         browseSubcategory
         && matchesCategorySubcategoryProduct(browseSubcategory, product, requestedProductTypeValues)
       );
-      const matchesRequestedProductType = !requestedProductTypeValues.length
-        || expandedRequestedProductTypeSet.has(productType.toLocaleLowerCase());
+      const matchesRequestedProductType = matchesProductTypes(product, requestedProductTypeValues);
       const matchesHealthcareSubcategory = category !== HEALTHCARE_CATEGORY_NAME
         || selectedSubcategory === "all"
-        || product.subcategory === selectedSubcategory;
+        || product.subcategory === selectedSubcategory
+        || (!product.subcategory && getCategoryGroup("medical-personal-care-supplies").subcategories
+          .some(item => item.name === selectedSubcategory && item.productTypePattern.test(product.name)));
       return matchesNavigationGroup
         && matchesNavigationSubcategory
         && matchesRequestedProductType
@@ -2743,7 +2750,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     if (isBudgetListing || (!searchTerm && !fashionRoute)) return null;
     if ((categoryId || browseGroupId) && !fashionRoute) return null;
     return fashionFilters(categoryProducts, searchParams, searchIntent, fashionRoute);
-  }, [searchKey, allProducts, fashionRoute, isBudgetListing, selectedSubcategory]);
+  }, [searchKey, allProducts, fashionRoute, isBudgetListing, selectedSubcategory, categoryId]);
   function clearFashion() {
     const params = fashion.parameters({}, {});
     params.delete("f.manual");
@@ -2982,7 +2989,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     }
     visible = distinct.concat(repeats, pending);
   }
+  const nextBudget = isBudgetListing && !visible.length && !searchTerm
+    ? SHOP_BY_BUDGET_LIMITS.find(limit => limit > budgetLimit && categoryProducts.some(item => isProductWithinBudget(item, limit)))
+    : null;
   const visibleProducts = visible.slice(0, visibleCount);
+  const relatedDemoProducts = catalogueStatus === "demo" && browseGroup && !categoryProducts.length && !searchTerm
+    ? allProducts.filter(product => product.image && matchesCategoryGroupProduct(browseGroup, product)).slice(0, 4)
+    : [];
   const relatedSearchCategories = visible.length === 0 && searchTerm
     ? getRelatedSearchCategories(searchQuery, { products: allProducts, categories })
     : [];
@@ -3083,7 +3096,6 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   return (
     <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
-      {catalogueDemoFallback && catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
@@ -3097,7 +3109,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       )}
       {!fashion && !isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
+        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueStatus === "demo"} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
@@ -3118,7 +3130,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             <div className="filters-list">
               <h2>Categories</h2>
               <div className="category-list" aria-label="Product categories">
-                <button type="button" className={category === "All" && !browseGroupIds.length ? "active" : ""} onClick={() => selectListingCategory(null)}><span>All</span><small>{allProducts.length}</small></button>
+                <button type="button" className={category === "All" && !browseGroupIds.length ? "active" : ""} onClick={() => selectListingCategory(null)}><span>All</span><small>{catalogueStatus === "loading" ? "..." : allProducts.length}</small></button>
                 {categories.map((item) => <button type="button" className={category === item.name && !browseGroupIds.length ? "active" : ""} key={item.id} onClick={() => {
                   if (item.id === HEALTHCARE_CATEGORY_ID) {
                     setFiltersOpen(false);
@@ -3127,7 +3139,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
                     return;
                   }
                   selectListingCategory(item);
-                }}><span title={item.name}>{item.name}</span><small>{allProducts.filter((product) => product.category === item.name).length}</small></button>)}
+                }}><span title={item.name}>{item.name}</span><small>{catalogueStatus === "loading" ? "..." : counts.get(item.id) || 0}</small></button>)}
               </div>
             </div>
           </aside>
@@ -3206,13 +3218,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             </div>
           )}
           </>}
-          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
+          {catalogueStatus === "error" ? <CatalogueError /> : catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : !categoryProducts.length && !searchTerm ? <>
+            <EmptyCatalogue demo={catalogueStatus === "demo"} />
+            {relatedDemoProducts.length > 0 && <section>
+              <h2>More from {browseGroup.name}</h2>
+              <div className="shop-product-grid">{relatedDemoProducts.map(product =>
+                <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd}
+                  isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
+              )}</div>
+            </section>}
+          </> : visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
           </> : fashion ? <div className="empty-state compact"><h2>No matching fashion products</h2><p>Remove a filter or try a wider price range.</p><button type="button" className="button primary" onClick={clearFashion}>Clear filters</button></div> : <div className="empty-state compact">
             <h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2>
             <p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>
-            {isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}
+            {nextBudget ? <Link className="button primary" to={getShopByBudgetUrl(nextBudget)}>Browse up to {formatCurrency(nextBudget)}</Link> : isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}
             {relatedSearchCategories.length > 0 && <div className="search-related-categories"><p>Related categories with matching products</p>{relatedSearchCategories.map((item) => <Link key={`${item.label}-${item.parentCategory}`} to={item.href}>{item.label}<small>{item.parentCategory}</small></Link>)}</div>}
           </div>}
         </section>
@@ -3233,33 +3254,16 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 function Categories() {
   const marketplace = useContext(MarketplaceDemoContext);
   const categories = marketplace.storefrontCategories;
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
-
   return (
     <>
       <main className="inner-page">
         <div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div>
-        {marketplace.categoryLoading ? <div className="empty-state compact" role="status"><p>Loading categories…</p></div> : categories.length === 0 ? <div className="empty-state compact"><p>No active product categories are configured yet.</p></div> : <div className="category-grid page-categories">
+        {marketplace.categoryLoadError ? <p role="alert">Categories are temporarily unavailable. Please try again later.</p> : marketplace.categoryLoading ? <div className="empty-state compact" role="status"><p>Loading categories…</p></div> : categories.length === 0 ? <div className="empty-state compact"><p>No active product categories are configured yet.</p></div> : <div className="category-grid page-categories">
           {categories.map((category) => (
-            <CategoryCard
-              category={category}
-              key={category.id}
-              onSelect={setSelectedCategory}
-              selectedCategoryId={selectedCategory?.id}
-            />
+            <CategoryCard category={category} key={category.id} />
           ))}
         </div>}
       </main>
-      {selectedCategory && selectedGroup && (
-        <MegaMenu
-          heading={selectedCategory.name}
-          groups={[selectedGroup]}
-          products={allProducts}
-          variant="category"
-          onClose={() => setSelectedCategory(null)}
-        />
-      )}
     </>
   );
 }
@@ -3311,7 +3315,7 @@ function Businesses() {
   ];
 
   function productCount(business) {
-    return allProducts.filter((product) => product.businessId === business.id).length;
+    return demoStoreCounts.get(business.id) || 0;
   }
 
   const filtered = businesses.filter((business) => {
@@ -3631,7 +3635,9 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
     || (hasValidSelection && itemStock(variant) <= 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
   const specifications = Object.entries(product.specifications || {});
-  const localRecommendations = useMemo(() => getSimilarProducts(allProducts, product), [product]);
+  const localRecommendations = useMemo(() => getSimilarProducts(
+    product.isDemoListing ? allProducts : catalogueProducts.filter(item => !item.isDemoListing), product,
+  ), [catalogueProducts, product]);
   const [recommendationState, setRecommendationState] = useState({ id: "", products: [], loading: false, error: false });
   const productId = String(product.id);
   const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId);
@@ -3978,7 +3984,20 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
   </aside>;
 }
 
-function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
+function suggestedProducts(catalogue, excludedIds) {
+  const excluded = new Set(excludedIds.map(String));
+  const picked = [];
+  const seen = new Set();
+  for (const product of catalogue) {
+    if (!product.image || product.inStock === false || excluded.has(String(product.id)) || seen.has(product.categoryId)) continue;
+    seen.add(product.categoryId);
+    picked.push(product);
+    if (picked.length === 4) break;
+  }
+  return picked;
+}
+
+function Cart({ catalogueProducts, cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const selectAllRef = useRef(null);
@@ -4005,9 +4024,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, 
   });
   const checkingAvailability = selectedItems.some((item) => currentAvailability(item).status === "checking");
   const availabilityUnavailable = selectedItems.some((item) => currentAvailability(item).status === "unknown");
-  const recommendations = products
-    .filter((product) => !cart.some((item) => item.id === product.id) && !savedItems.some((item) => item.id === product.id))
-    .map(getCatalogProduct);
+  const recommendations = suggestedProducts(catalogueProducts, [...cart, ...savedItems].map(item => item.id));
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = selectedItems.length > 0 && selectedItems.length < cart.length;
@@ -4272,7 +4289,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
   );
 }
 
-function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onToggleWishlist }) {
+function Wishlist({ catalogueProducts, wishlist, wishlistEntries, setWishlistEntries, onAdd, onToggleWishlist }) {
   const [sortBy, setSortBy] = useState("recent");
   const [selectedCategory, setSelectedCategory] = useState("All categories");
   const [removedItem, setRemovedItem] = useState(null);
@@ -4287,7 +4304,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
       ?? product.stock
       ?? (isDatabaseProductId(product.id) ? 0 : 10)) > 0
   ));
-  const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
+  const recommendations = suggestedProducts(catalogueProducts, wishlist);
   const visibleProducts = savedProducts
     .filter(({ product }) => selectedCategory === "All categories" || product.category === selectedCategory)
     .sort((left, right) => {
@@ -5022,7 +5039,6 @@ function SavedAddresses({ user, onSignOut, onUserUpdated }) {
 }
 
 function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts, user }) {
-  const allProducts = catalogueProducts;
   const { slug } = useParams();
   const [activeTab, setActiveTab] = useState("all-products");
   const [productSearch, setProductSearch] = useState("");
@@ -5047,7 +5063,8 @@ function BusinessProfile({ onAdd, wishlist, onToggleWishlist, catalogueProducts,
     );
   }
 
-  const storeProducts = allProducts.filter((product) => product.businessId === business.id);
+  const liveProducts = catalogueProducts.filter(product => !product.isDemoListing && product.sellerSlug === business.slug);
+  const storeProducts = liveProducts.length ? liveProducts : allProducts.filter(product => product.businessId === business.id);
   const filteredStoreProducts = storeProducts.filter((product) => {
     const query = productSearch.trim().toLocaleLowerCase();
     const matchesSearch = !query || `${product.name} ${product.description || ""}`.toLocaleLowerCase().includes(query);
@@ -5941,7 +5958,7 @@ function AccountSecuritySection({ user, onSignOut }) {
       if (
         error instanceof TypeError
         || error?.status === 0
-        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+        || (error instanceof Error && error.code === "API_UNAVAILABLE")
       ) {
         setPasswordError("Unable to connect to the server. Please try again.");
       } else if (error?.status === 401) {
@@ -5981,7 +5998,7 @@ function AccountSecuritySection({ user, onSignOut }) {
       if (
         error instanceof TypeError
         || error?.status === 0
-        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+        || (error instanceof Error && error.code === "API_UNAVAILABLE")
       ) {
         setDeactivationError("Unable to connect to the server. Please try again.");
       } else if (error?.status === 401) {
@@ -6030,7 +6047,7 @@ function AccountSecuritySection({ user, onSignOut }) {
       if (
         error instanceof TypeError
         || error?.status === 0
-        || (error instanceof Error && /cannot reach the genbazaar api/i.test(error.message))
+        || (error instanceof Error && error.code === "API_UNAVAILABLE")
       ) {
         setDeletionError("Unable to connect to the server. Please try again.");
       } else if (error?.status === 401) {
@@ -9967,13 +9984,12 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    getProducts({ page: 1, limit: 100 })
-      .then((response) => {
+    getCatalogue()
+      .then((items) => {
         if (!active) return;
-        const items = Array.isArray(response?.items) ? response.items : [];
         setCatalogueState({
           status: "success",
-          items: items.map(mapDatabaseProduct),
+          items,
           error: "",
         });
       })
@@ -10400,9 +10416,8 @@ export default function App() {
 
   async function refreshCatalogue() {
     try {
-      const response = await getProducts({ page: 1, limit: 100 });
-      const items = Array.isArray(response?.items) ? response.items : [];
-      setCatalogueState({ status: "success", items: items.map(mapDatabaseProduct), error: "" });
+      const items = await getCatalogue();
+      setCatalogueState({ status: "success", items, error: "" });
       return true;
     } catch (error) {
       setCatalogueState((current) => ({
@@ -10477,9 +10492,25 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
-  const catalogueDisplay = resolveCatalogueDisplay(catalogueState, allProducts);
-  const useDemoCatalogue = catalogueDisplay.isDemoFallback;
-  const catalogueProducts = catalogueDisplay.products;
+  const { products: catalogueProducts, isDemoFallback } = resolveCatalogueDisplay(
+    catalogueState, allProducts, import.meta.env.DEV || import.meta.env.VITE_DEMO_CATALOGUE === "true",
+  );
+  const catalogueStatus = isDemoFallback ? "demo" : catalogueState.status;
+  const showCatalogueNotice = isDemoFallback && (
+    location.pathname === "/" || CATEGORY_LANDING_PAGES.some(page => page.route === location.pathname)
+    || /^\/(shop|categories|health-wellness|businesses|business|product|virtual-try-on|image-search|cart|wishlist)(\/|$)/.test(location.pathname)
+  );
+  const displayCategories = useMemo(() => {
+    if (isDemoFallback) {
+      const bySlug = new Map(storefrontCategories.map(item => [item.id, item]));
+      return categories.map(item => ({ ...item, backendId: bySlug.get(item.id)?.backendId }));
+    }
+    if (storefrontCategories.length || !catalogueProducts.length) return storefrontCategories;
+    // Live products carry their own category slugs even if the category endpoint is offline.
+    return [...new Map(catalogueProducts.map(item => [
+      item.categoryId, { id: item.categoryId, name: item.category },
+    ])).values()];
+  }, [isDemoFallback, storefrontCategories, catalogueProducts]);
   const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
@@ -10490,9 +10521,10 @@ export default function App() {
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
-      storefrontCategories,
-      categoryLoading,
-      categoryLoadError,
+      storefrontCategories: displayCategories,
+      categoryLoading: !isDemoFallback && categoryLoading,
+      categoryLoadError: displayCategories.length ? "" : categoryLoadError,
+      isDemoFallback,
       setCategories: setManagedCategories,
       sellerProducts,
       setSellerProducts,
@@ -10504,12 +10536,11 @@ export default function App() {
       requestDeliveryPicker,
     }}>
     <>
-      {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
-      {isMarketplacePortal && categoryLoadError && <div className="session-error" role="alert">{categoryLoadError}</div>}
-      {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
         ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : checkoutStep} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
         : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
+      {!isAdminRoute && authState.error && <p className="auth-feedback" role="alert">Could not restore your session. Please sign in again.</p>}
+      {!isAdminRoute && persistenceErrors.map((error) => <p key={error} className="auth-feedback" role="alert">{error}</p>)}
       {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && !isSellerRoute && <IntroSplash />}
       {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true"><CheckCircle2 size={14} /></span>{actionToast}</div>}
@@ -10520,19 +10551,25 @@ export default function App() {
           addToCart({ ...pendingSize.product, selectedOption, selectedColor }, pendingSize.quantity, null, { onAdded: pendingSize.onAdded });
         }} />}
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
+      {showCatalogueNotice && (
+        <p className="featured-demo-note catalogue-demo-notice" role="status">
+          {catalogueState.status === "error" ? "Live products are temporarily unavailable. " : ""}
+          Showing the DailyMrt demo catalogue. Products, prices and sellers are samples.
+        </p>
+      )}
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
-          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} />} />
+          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
           {CATEGORY_LANDING_PAGES.map((page) => (
             <Route
               key={page.route}
               path={page.route}
-              element={<CategoryLandingPage config={page} products={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
+              element={<CategoryLandingPage config={page} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
             />
           ))}
           <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
             loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-<Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} catalogueDemoFallback={useDemoCatalogue} />} />
+<Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
 <Route path="/reward-history" element={authState.user?.role === "customer" ? <RewardHistoryPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your reward history.", returnTo: "/reward-history" }} />} />
@@ -10540,15 +10577,15 @@ export default function App() {
 <Route path="/exclusive-offers" element={authState.user?.role === "customer" ? <ExclusiveOffersPage user={authState.user} products={allProducts} businesses={businesses} salesSlides={salesSlides} homeCampaigns={homeCampaigns} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view exclusive offers.", returnTo: "/exclusive-offers" }} />} />
 <Route path="/gift-cards" element={authState.user?.role === "customer" ? <GiftCardsPage user={authState.user} onAdd={addToCart} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view demo gift cards.", returnTo: "/gift-cards" }} />} />
 <Route path="/refer-and-earn" element={authState.user?.role === "customer" ? <ReferAndEarnPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view Refer & Earn.", returnTo: "/refer-and-earn" }} />} />
-<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />} />
+<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
           <Route path="/healthcare" element={<Navigate to="/health-wellness" replace />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />
           <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} user={authState.user} />} />
           <Route path="/product/:id" element={<ProductDetails catalogueProducts={catalogueProducts} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
-          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
-          <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/cart" element={<Cart catalogueProducts={catalogueProducts} cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
+          <Route path="/wishlist" element={<Wishlist catalogueProducts={catalogueProducts} wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
             ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />

@@ -12,11 +12,11 @@ async function bootstrap() {
   const corsOrigins =
     process.env.CORS_ORIGINS ||
     process.env.FRONTEND_URL ||
-    'http://localhost:5173';
+    'http://localhost:5173,https://dailymrt-e3dy.vercel.app';
   app.enableCors({
     origin: corsOrigins
       .split(',')
-      .map((origin) => origin.trim()),
+      .map((origin) => origin.trim().replace(/\/$/, '')),
     credentials: true,
   });
   app.use(helmet());

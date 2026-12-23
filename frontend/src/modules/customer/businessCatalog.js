@@ -311,7 +311,7 @@ export function createMarketplaceBusinesses(categories) {
 }
 
 export function createBusinessCatalog(businesses, existingProducts, demoProducts) {
-  return businesses.flatMap((business, businessIndex) => {
+  const listings = businesses.flatMap((business, businessIndex) => {
     const seenNames = new Set();
     const isAnnapurnaKitchen = business.name === "Annapurna Steel House" && business.categoryId === "kitchen";
     const seenName = (name) => name.trim().toLocaleLowerCase();
@@ -465,5 +465,14 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
       throw new Error(`Expected at least 20 unique products for demo seller "${business.name}".`);
     }
     return products;
+  });
+
+  // A demo seller may have a pending photo for an item already pictured in another store.
+  const key = item => JSON.stringify([item.categoryId, item.name.trim().toLowerCase()]);
+  const photos = new Map(listings.filter(item => item.image).map(item => [key(item), item.image]));
+  return listings.map(item => {
+    if (!item.imagePending || item.image) return item;
+    const image = photos.get(key(item));
+    return image ? { ...item, image, imagePending: false } : item;
   });
 }

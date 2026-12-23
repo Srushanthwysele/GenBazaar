@@ -11,7 +11,7 @@ test("keeps a successful empty catalogue empty instead of substituting demo prod
   );
 });
 
-test("uses demo products only when the live catalogue request fails", () => {
+test("keeps a failed request distinct from an empty catalogue and labels fallback products", () => {
   const demoProducts = [{ id: "demo-product" }];
 
   assert.deepEqual(
@@ -27,4 +27,13 @@ test("does not display products while the live catalogue is loading", () => {
     ]),
     { products: [], isDemoFallback: false },
   );
+});
+
+test("demo mode restores the original catalogue when the API has no listings and prioritizes live inventory", () => {
+  const demo = [{ id: 1, isDemoListing: true }];
+  const live = [{ id: "live" }];
+  assert.deepEqual(resolveCatalogueDisplay({ status: "success", items: [] }, demo, true),
+    { products: demo, isDemoFallback: true });
+  assert.deepEqual(resolveCatalogueDisplay({ status: "success", items: live }, demo, true),
+    { products: live, isDemoFallback: false });
 });

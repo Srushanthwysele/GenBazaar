@@ -6,7 +6,7 @@ import ShopByCategoryGrid from "./ShopByCategoryGrid";
 import ViewAllProductsButton from "./ViewAllProductsButton";
 import "./CategoryLandingPage.css";
 
-export default function CategoryLandingPage({ config, products = [], catalogueStatus = "success", catalogueDemoFallback = false, onAdd, wishlist = [], onToggleWishlist }) {
+export default function CategoryLandingPage({ config, products = [], catalogueStatus = "success", onAdd, wishlist = [], onToggleWishlist }) {
   const availableProducts = Array.isArray(products) ? products : [];
   const categoryGroups = config.productGroupIds.map(getCategoryGroup).filter(Boolean);
   const categoryProducts = availableProducts.filter((product) =>
@@ -18,7 +18,6 @@ export default function CategoryLandingPage({ config, products = [], catalogueSt
       <CategoryBreadcrumb title={config.title} />
       <div className="category-landing-content">
         <CategoryHeroBanner hero={config.hero} />
-        {catalogueDemoFallback && <p className="auth-feedback" role="status">Showing local demo products because no live product listings are available.</p>}
         {catalogueStatus === "loading" ? (
           <div className="empty-state compact" role="status"><p>Loading category products…</p></div>
         ) : (
@@ -26,6 +25,8 @@ export default function CategoryLandingPage({ config, products = [], catalogueSt
             {config.sections.map((section) => (
               <ShopByCategoryGrid key={section.id} section={section} groupId={config.groupId} products={availableProducts} />
             ))}
+            {catalogueStatus === "error" ? <p className="auth-feedback" role="alert">Products are temporarily unavailable. Please try again later.</p>
+              : catalogueStatus === "success" && !categoryProducts.length && <div className="empty-state compact" role="status"><h2>No products available</h2><p>Explore other categories or check back later.</p></div>}
             <ProductCollection
               title={config.collectionHeading || "Popular Products"}
               groupIds={config.productGroupIds}

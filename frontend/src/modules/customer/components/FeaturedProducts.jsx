@@ -266,7 +266,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
   const catalog = useMemo(() => {
     const categoryGroups = categories.map((category) => {
       const categoryProducts = products.filter((product) =>
-        product.category === category.name
+        (product.categoryId === category.id || product.category === category.name)
           && product.image
           && (product.isDatabaseProduct || (product.district && product.pinCode))
       );
@@ -281,7 +281,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
       categoryGroups.flatMap((group) => group[productIndex] ? [group[productIndex]] : [])
     ).flat();
   }, [categories, products, demoProducts]);
-  const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.category === activeCategory);
+  const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.categoryId === activeCategory);
   const visibleProducts = activeCategory === "all" ? filteredProducts.slice(0, visibleCount) : filteredProducts;
 
   function getCurrentGridColumnCount() {
@@ -313,13 +313,13 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         <div><span className="eyebrow">Curated finds</span><h2 id="featured-products-heading">Featured products</h2></div>
         <Link to="/shop" className="text-link">Shop all</Link>
       </div>
-      <p className="featured-demo-note">Demo products, sellers, prices and locations are sample data—not live listings.</p>
+      {demoProducts.length > 0 && <p className="featured-demo-note">Demo products, sellers, prices and locations are sample data—not live listings.</p>}
       <div className="featured-category-filter">
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories left" onClick={() => scrollCategories(-1)}><FeaturedIcon name="chevronLeft" /></button>
         <div className="featured-filter-track" ref={filterTrack} aria-label="Filter featured products by category">
           <button type="button" className={activeCategory === "all" ? "is-active" : ""} aria-pressed={activeCategory === "all"} onClick={() => selectCategory("all")}>All Products</button>
           {categories.map((category) => (
-            <button type="button" key={category.id} className={activeCategory === category.name ? "is-active" : ""} aria-pressed={activeCategory === category.name} onClick={() => selectCategory(category.name)}>{category.name}</button>
+            <button type="button" key={category.id} className={activeCategory === category.id ? "is-active" : ""} aria-pressed={activeCategory === category.id} onClick={() => selectCategory(category.id)}>{category.name}</button>
           ))}
         </div>
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories right" onClick={() => scrollCategories(1)}><FeaturedIcon name="chevronRight" /></button>

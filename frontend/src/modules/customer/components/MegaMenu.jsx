@@ -77,8 +77,6 @@ function Subcategories({ categoryGroup, products, onClose }) {
                   </li>
                 ))}
               </ul>
-            ) : !subcategoryItem.href ? (
-              <span className="mega-menu-no-products">No listings yet</span>
             ) : null}
           </section>
         );
@@ -201,9 +199,9 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
             <div key={activeCategory.name} className="more-menu-content" aria-live="polite">
               <div className="more-menu-content-heading">
                 <div><span>Browse</span><h2>{activeCategory.name}</h2></div>
-                <Link to={viewAll}>View All Products</Link>
+                <Link to={viewAll} onClick={onClose}>View All Products</Link>
               </div>
-              <Subcategories categoryGroup={activeCategory} products={products} />
+              <Subcategories categoryGroup={activeCategory} products={products} onClose={onClose} />
             </div>
           </div>
         </section>
@@ -254,11 +252,11 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
           {groups.map((categoryGroup, groupIndex) => (
             <section
               className={`mega-menu-group${groups.length === 1 ? " is-wide" : groups.length <= 3 ? " is-double" : ""}${categoryGroup.id === "womens-fashion" ? " mega-menu-group--women" : ""}`}
-              key={categoryGroup.id}
-              aria-labelledby={`mega-group-${categoryGroup.id}`}
+              key={`${categoryGroup.id}-${categoryGroup.name}`}
+              aria-labelledby={`mega-group-${categoryGroup.id}-${categoryGroup.subcategories[0]?.id}`}
             >
               <div className="mega-menu-group-heading">
-                <h3 id={`mega-group-${categoryGroup.id}`}>{categoryGroup.name}</h3>
+                <h3 id={`mega-group-${categoryGroup.id}-${categoryGroup.subcategories[0]?.id}`}>{categoryGroup.name}</h3>
                 {viewAllHref && groupIndex === 0 ? (
                   <Link to={viewAllHref} onClick={onClose}>{viewAllLabel}</Link>
                 ) : !viewAllHref && categoryGroup.viewAllHref ? (

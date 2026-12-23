@@ -7392,3 +7392,5 @@ body:has(.admin-app-shell),
   .admin-live-analytics .admin-bars > div { min-width: 20px; flex-basis: 20px; }
   .admin-feature-unavailable { padding: 18px; }
 }
+
+.catalogue-demo-notice { margin: 0; padding: 8px 16px; text-align: center; }

@@ -79,7 +79,7 @@ function isWomensJewellery(product) {
 function isWomensAccessory(product) {
   const type = productTypeText(product);
   return !/\b(men|man|boys?|girls?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(hair|handbag|bag|clips|keychain|accessory|sunglasses|frames?|eyeglasses|luggage|cap|watch(?:es)?)\b|smart\s?watch/i.test(type);
+    && /\b(hair|handbags?|bags?|clips|keychain|accessory|sunglasses|frames?|eyeglasses|luggage|cap|watch(?:es)?)\b|smart\s?watch/i.test(type);
 }
 
 function isKidsFootwear(product) {
@@ -91,7 +91,7 @@ function isKidsFootwear(product) {
 export const REQUESTED_CATEGORY_GROUPS = [
   group("electronics", "Electronics", [
     subcategory("mobiles", "Mobiles", ["mobiles"], /smartphone|feature phone/i),
-    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|hub|smart\s?watch/i),
+    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|mobile case|open.box|hub|smart\s?watch/i),
     subcategory("computers", "Computers", ["electronics"], /laptop|computer|monitor|hard drive|flash drive|webcam|cooling pad|ssd|keyboard|mouse|printer/i),
     subcategory("tablets", "Tablets", ["electronics"], /tablet/i),
     subcategory("tvs", "TVs", ["electronics"], /smart tv|television|soundbar/i),
@@ -109,7 +109,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("home-appliances", "Home Appliances", ["home-furniture", "kitchen", "electronics"], /lamp|light|appliance|cleaning|storage/i),
   ]),
   group("mens-fashion", "Men's Fashion", [
-    subcategory("mens-clothing", "Clothing", ["fashion-men"], /shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat/i),
+    subcategory("mens-clothing", "Clothing", ["fashion-men"], /innerwear|shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat/i),
     subcategory("mens-footwear", "Footwear", ["footwear"], isMensFootwear),
     subcategory("mens-grooming", "Grooming", ["beauty-personal-care"], isMensGrooming),
     subcategory("mens-watches", "Watches", ["electronics", "jewellery-accessories"], isMensWatch),
@@ -218,7 +218,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("home-kitchen-furniture", "Home, Kitchen & Furniture", [
     subcategory("kitchenware", "Kitchenware", ["kitchen", "local-handmade-products"], /pressure cooker|cookware|dinner|utensil|kadai|saucepan|plate|bottle|lunch box|spice jar|rice cooker|bowl|knife|chopping|strainer|steamer|tiffin|casserole|colander|mug|cup/i),
     subcategory("furniture", "Furniture", ["home-furniture"], /sofa|table|chair|bed|bookshelf|wardrobe|rack|cabinet|shelf|bean bag|ottoman|sideboard|console/i),
-    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
+    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /bed ?sheet|bathroom|curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
     subcategory("decor", "Decor", ["home-furniture", "local-handmade-products"], /decor|mirror|wall hanging|vase|frame|diyas|dream catcher|clock|coaster|tray|bouquet/i),
     subcategory("lighting", "Lighting", ["home-furniture", "local-handmade-products"], /lamp|lantern|diya|light/i),
     subcategory("gardening", "Gardening", ["home-furniture", "local-handmade-products"], /garden|planter|terracotta pot|plant/i),
@@ -234,7 +234,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("grocery-food-nutrition", "Grocery, Food & Nutrition", [
     subcategory("staples", "Staples", ["grocery-essentials", "local-handmade-products"], /rice|atta|dal|flour|oil|ghee|jaggery|millet/i),
     subcategory("fresh-food", "Fresh Food", ["grocery-essentials"], /fresh|fruit|vegetable|produce/i),
-    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /pickle|podi|masala|papad|pack|chikki|laddu|murukku/i),
+    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /bakery|chocolate|pickle|podi|masala|papad|pack|chikki|laddu|murukku/i),
     subcategory("beverages", "Beverages", ["grocery-essentials", "local-handmade-products"], /tea|coffee|beverage|drink|honey/i),
     subcategory("snacks", "Snacks", ["grocery-essentials", "local-handmade-products"], /murukku|laddu|chikki|snack|roasted peanuts|papad/i),
     subcategory("nutrition", "Nutrition", ["grocery-essentials", "local-handmade-products"], /dry fruits|nutrition|ragi|millet|honey|green tea/i),
@@ -295,8 +295,8 @@ const LEGACY_CATEGORY_GROUPS = [
     subcategory("skin-care", "Skin Care", ["beauty-personal-care"], /face|skin|serum|cream|sunscreen|toner|scrub|moisturizer|cleanser/i),
     subcategory("hair-care", "Hair Care", ["beauty-personal-care"], /hair|shampoo|conditioner|comb/i),
     subcategory("bath-body", "Bath & Body", ["beauty-personal-care"], /soap|body lotion|body wash|hand cream/i),
-    subcategory("makeup", "Makeup", ["beauty-personal-care"], /lipstick|kajal|powder|makeup|nail polish/i),
-    subcategory("grooming", "Grooming", ["beauty-personal-care"], /beard|grooming|hair styling/i),
+    subcategory("makeup", "Makeup", ["beauty-personal-care"], /foundation|lipstick|kajal|powder|makeup|nail polish/i),
+    subcategory("grooming", "Grooming", ["beauty-personal-care"], /perfume|deodorant|shaving|beard|grooming|hair styling/i),
   ]),
   group("footwear", "Footwear", [
     subcategory("mens-footwear-all", "Men's Footwear", ["footwear"], isMensFootwear),
@@ -396,24 +396,58 @@ export function getProductTypesForSubcategory(subcategoryItem, products, limit =
   return productTypes;
 }
 
-export function matchesCategorySubcategoryProduct(subcategoryItem, product, requestedProductTypes = []) {
-  if (!subcategoryItem?.categoryIds.includes(product.categoryId)) return false;
-  const type = (product.productType || product.name || "").trim();
-  const pattern = subcategoryItem.productTypePattern;
-  if (!type || !(typeof pattern === "function" ? pattern(product) : pattern.test(type))) return false;
-  if (!requestedProductTypes.length) return true;
-  const normalizedRequestedTypes = new Set(expandProductTypeFilters(requestedProductTypes).map((value) => value.toLocaleLowerCase()));
-  return normalizedRequestedTypes.has(type.toLocaleLowerCase());
+// Live listings may have a descriptive title instead of a curated product type.
+function words(value) {
+  return value.toLowerCase().replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, " ")
+    .trim().replace(/ies\b/g, "y").replace(/([^s])s\b/g, "$1");
 }
 
-export function matchesCategoryGroupProduct(categoryGroup, product, requestedProductTypes = []) {
-  return Boolean(
-    categoryGroup?.listingsEnabled
-    && categoryGroup.subcategories.some((item) => matchesCategorySubcategoryProduct(item, product, requestedProductTypes))
-  );
+export function matchesProductTypes(product, requested) {
+  if (!requested.length) return true;
+  const type = product.productType || product.name || "";
+  const targets = [...requested, ...expandProductTypeFilters(requested)];
+  if (targets.some(value => value.toLowerCase() === type.toLowerCase())) return true;
+  if (product.productType && !product.isDatabaseProduct) return false;
+  const title = " " + words(type) + " ";
+  if (product.categoryId === "fashion-men") {
+    const kinds = {
+      "men's cotton shirt": /\bshirts?\b/i,
+      "men's t-shirt": /\bt[ -]?shirts?\b/i,
+      "men's jeans": /\bjeans?\b/i,
+      "men's kurta": /\bkurtas?\b/i,
+    };
+    if (requested.some(value => {
+      const key = value.toLowerCase();
+      if (key === "men's cotton shirt" && /\bt[ -]?shirts?\b/i.test(type)) return false;
+      return kinds[key]?.test(type);
+    })) return true;
+  }
+  return targets.some(value => {
+    const term = words(value);
+    return term && (title.includes(" " + term + " ") || words(product.subcategory || "") === term);
+  });
+}
+
+export function matchesCategorySubcategoryProduct(item, product, requested = []) {
+  if (!item?.categoryIds.includes(product.categoryId)) return false;
+  const pattern = item.productTypePattern;
+  const type = (product.productType || product.name || "").trim();
+  const matches = typeof pattern === "function" ? pattern(product)
+    : pattern.test(type) || Boolean(product.subcategory && (
+      words(product.subcategory) === words(item.name) || pattern.test(product.subcategory)
+    ));
+  return Boolean(type && matches && matchesProductTypes(product, requested));
+}
+
+export function matchesCategoryGroupProduct(group, product, requested = []) {
+  if (!group?.listingsEnabled) return false;
+  // A department's own products also include new listings outside the curated menu.
+  if (CATEGORY_CARD_GROUPS[product.categoryId] === group.id && !requested.length) return true;
+  return group.subcategories.some(item => matchesCategorySubcategoryProduct(item, product, requested));
 }
 
 const PRODUCT_TYPE_FILTER_ALIASES = new Map([
+  ["mobile cases", ["Phone case"]],
   ["topwear", ["Women's Casual Top", "Women's Tunic Top", "Co-ord Set", "Linen Co-ord Set"]],
   ["dresses", ["Long Gown", "Maxi Dress", "Party Wear Gown", "Printed Maxi Dress"]],
   ["party dresses", ["Party Wear Gown", "Printed Maxi Dress"]],

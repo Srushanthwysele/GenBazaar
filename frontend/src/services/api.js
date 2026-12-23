@@ -1,8 +1,28 @@
 import { repairMojibakeData } from "../utils/textEncoding.js";
 
-const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
-).replace(/\/+$/, "");
+export function resolveApiBaseUrl(value, production) {
+  const base = value?.trim().replace(/\/+$/, "") || "";
+  if (!production) return base;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:" || /(^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::1\]$/i.test(url.hostname)
+      || url.username || url.password || url.search || url.hash) return "";
+    return base.endsWith("/api/v1") ? base : base + "/api/v1";
+  } catch {
+    return "";
+  }
+}
+
+const API_BASE_URL = resolveApiBaseUrl(
+  import.meta.env?.VITE_API_BASE_URL || (import.meta.env?.PROD ? "" : "http://localhost:3000/api/v1"),
+  import.meta.env?.PROD,
+);
+
+function unavailable(cause) {
+  if (import.meta.env?.DEV) console.error("DailyMrt API unavailable", API_BASE_URL, cause);
+  return Object.assign(new Error("Service temporarily unavailable. Please try again later."), { code: "API_UNAVAILABLE" });
+}
+
 const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
 const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
@@ -48,6 +68,7 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (!API_BASE_URL) throw unavailable("Missing or invalid API configuration");
   const requestUrl = getApiUrl(path);
   const requestBody =
     body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
@@ -61,12 +82,11 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
     });
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(
-        `Cannot reach the GenBazaar API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
-      );
+      throw unavailable(error);
     }
     throw error;
   }
+  if (response.status >= 500) throw Object.assign(unavailable(response.status), { status: response.status });
   if (response.status === 204) return null;
   if (response.ok && responseType === "blob") return response.blob();
 

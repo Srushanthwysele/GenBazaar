@@ -9,6 +9,7 @@ import {
 } from "./categoryLandingPages.js";
 import { DEMO_PRODUCT_CATALOG } from "./demoProductCatalog.js";
 import {
+  buildCategoryBrowseUrl,
   getCategorySubcategory,
   matchesCategorySubcategoryProduct,
 } from "./categoryNavigation.js";
@@ -47,20 +48,27 @@ test("category landing pages reference existing local images", () => {
   }
 });
 
-test("every active category card filters to an existing product type", () => {
+test("every category card routes to its subcategory and filters existing or newly listed products", () => {
   for (const page of CATEGORY_LANDING_PAGES) {
     for (const section of page.sections) {
       for (const item of section.items) {
-        if (item.comingSoon) continue;
+        assert.ok(!item.comingSoon);
         const groupId = item.groupId || section.groupId || page.groupId;
         const subcategoryId = item.subcategoryId || section.subcategoryId || section.id;
         const subcategory = getCategorySubcategory(groupId, subcategoryId);
         const productTypes = Array.isArray(item.filter) ? item.filter : item.filter ? [item.filter] : [];
         assert.ok(subcategory, `Missing subcategory for ${page.route}: ${item.name}`);
-        assert.ok(
-          catalogProducts.some((product) => matchesCategorySubcategoryProduct(subcategory, product, productTypes)),
-          `No matching product for active card ${page.route}: ${item.name}`
-        );
+        const url = new URL(buildCategoryBrowseUrl(groupId, subcategoryId, productTypes), "https://example.test");
+        assert.equal(url.pathname, "/shop");
+        assert.equal(url.searchParams.get("browseGroup"), groupId);
+        assert.equal(url.searchParams.get("browseSubcategory"), subcategoryId);
+        assert.deepEqual(url.searchParams.getAll("productType"), productTypes);
+        const matches = product => matchesCategorySubcategoryProduct(subcategory, product, productTypes);
+        const existing = catalogProducts.some(matches);
+        const listed = subcategory.categoryIds.some(categoryId => productTypes.some(name =>
+          matches({ categoryId, name, isDatabaseProduct: true })));
+        assert.ok(existing || listed, `No matching product for ${page.route}: ${item.name}`);
+        assert.equal(matches({ categoryId: "unrelated", name: item.name }), false);
       }
     }
   }
