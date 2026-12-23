@@ -84,7 +84,7 @@ export const ADMIN_ROLE_LABELS = {
 };
 
 export const ADMIN_NAVIGATION = [
-  { id: "overview", label: "Overview", path: "/admin", roles: ["super_admin", "verification_admin", "operations_admin"] },
+  { id: "overview", label: "Dashboard", path: "/admin", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "customers", label: "Customers", path: "/admin/customers", roles: ["super_admin", "operations_admin"] },
   { id: "sellers", label: "Sellers", path: "/admin/sellers", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "verification", label: "Verification", path: "/admin/verification", roles: ["super_admin", "verification_admin"] },
