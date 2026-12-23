@@ -71,7 +71,7 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
     assert.ok(sellerProducts.every((product) => product.businessId === business.id));
     assert.ok(sellerProducts.every((product) => product.categoryId === business.categoryId));
     assert.ok(sellerProducts.every((product) => product.price > 0 && product.description && product.productUrl));
-    assert.ok(sellerProducts.every((product) => Object.keys(product.specifications).length > 0 && Number.isFinite(product.rating)));
+    assert.ok(sellerProducts.every((product) => Object.keys(product.specifications).length > 0 && product.rating === 0 && product.ratingCount === 0));
   }
 
   for (const [categoryId, catalog] of Object.entries(DEMO_PRODUCT_CATALOG)) {
@@ -98,6 +98,11 @@ test("health & wellness catalog stays non-medicinal and includes all requested n
   assert.ok(businesses.every((business) => !business.isVerified && business.isDemo));
   assert.equal(products.length, 40);
   assert.ok(products.every((product) => product.isHealthcareDemo && product.image && product.sellerVerificationStatus === "wellness_demo" && product.demoOnly && product.isMedicine === false));
+});
+
+test("fictional seller data contains no generated ratings, reviews, or verification badges", () => {
+  const businesses = createMarketplaceBusinesses(categories);
+  assert.ok(businesses.every((business) => business.rating === 0 && business.reviewCount === 0 && business.reviews === undefined && !business.isVerified));
 });
 
 test("the supplied kitchen photos load for matching products across seller profiles", () => {

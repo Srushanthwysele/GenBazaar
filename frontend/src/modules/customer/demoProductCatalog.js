@@ -1,5 +1,6 @@
 import { HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS, getHealthcareProduct, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 import { createFashionMetadata } from "./fashionCatalogueMetadata.js";
+import { formatCurrency } from "../../utils/formatCurrency.js";
 
 export const DEMO_PRODUCT_CATALOG = {
   mobiles: {
@@ -735,7 +736,6 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
   const price = getDemoProductPrice(categoryId, name, productIndex, sellerIndex);
   const stock = healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22));
   const brand = BRAND_PATTERNS.find(([pattern]) => pattern.test(name))?.[1];
-  const priceLabel = price.toLocaleString("en-IN");
   const image = getKitchenProductImagePath(categoryId, name)
     || getMobileProductImagePath(categoryId, name)
     || getElectronicsProductImagePath(categoryId, name)
@@ -818,9 +818,9 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
       sellerVerificationStatus: "wellness_demo",
       demoOnly: true,
     } : {}),
-    rating: business.rating,
-    ratingCount: business.reviewCount,
+    rating: 0,
+    ratingCount: 0,
     productUrl: "",
-    formattedPrice: `₹${priceLabel}`,
+    formattedPrice: formatCurrency(price),
   };
 }

@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   BusinessStatus,
+  OrderStatus,
+  PaymentStatus,
   ProductStatus,
   ReviewStatus,
   UserStatus,
@@ -21,7 +23,19 @@ const PRODUCT_INCLUDE = {
     },
   },
   reviews: {
-    where: { status: ReviewStatus.VISIBLE },
+    where: {
+      status: ReviewStatus.VISIBLE,
+      orderItem: {
+        is: {
+          order: {
+            is: {
+              status: OrderStatus.DELIVERED,
+              paymentStatus: PaymentStatus.PAID,
+            },
+          },
+        },
+      },
+    },
     select: { rating: true },
   },
 } satisfies Prisma.ProductInclude;
@@ -71,6 +85,7 @@ function toPublicProduct(product: ProductWithDetails) {
     originalPrice: price,
     seller: product.business.name,
     sellerSlug: product.business.slug,
+    sellerVerified: true,
     category: product.category.name,
     categoryId: product.category.slug,
     subcategory: product.category.parent?.name ?? product.category.name,

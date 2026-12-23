@@ -41,6 +41,22 @@
   color: var(--peach);
 }
 
+.recommendation-clear {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid #dfe3d7;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--olive);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recommendation-clear:hover {
+  border-color: var(--olive);
+  background: #f7f8f4;
+}
+
 .recommendation-arrows {
   display: flex;
   flex: 0 0 auto;
@@ -80,6 +96,8 @@
 }
 
 .recommendation-card {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 calc((100% - 64px) / 5);
   min-width: 0;
   overflow: hidden;
@@ -172,6 +190,7 @@
 }
 
 .recommendation-card-info {
+  flex: 1 1 auto;
   display: grid;
   gap: 7px;
   padding: 12px;
@@ -193,11 +212,37 @@
 }
 
 .recommendation-seller {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   overflow: hidden;
   color: var(--muted);
   font-size: 11px;
+  text-decoration: none;
+}
+
+.recommendation-seller:hover {
+  color: var(--olive);
+}
+
+.recommendation-seller > span:first-of-type {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.recommendation-seller svg {
+  flex: 0 0 auto;
+}
+
+.recommendation-verified {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: #edf1e9;
+  color: var(--olive);
+  font-size: 9px;
+  font-weight: 700;
 }
 
 .recommendation-rating {
@@ -208,9 +253,16 @@
   font-size: 11px;
 }
 
-.recommendation-rating > span {
+.recommendation-rating-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   color: #d29335;
-  font-size: 14px;
+}
+
+.recommendation-rating-empty {
+  color: var(--muted);
+  font-size: 10px;
 }
 
 .recommendation-rating small {
@@ -251,6 +303,7 @@
 .recommendation-add {
   width: 100%;
   min-height: 36px;
+  margin-top: auto;
   padding: 7px 8px;
   font-size: 11px;
 }

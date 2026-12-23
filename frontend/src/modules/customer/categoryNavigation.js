@@ -35,8 +35,14 @@ function isMensFootwear(product) {
 
 function isMensGrooming(product) {
   const type = productTypeText(product);
-  return !/\b(women|woman|girls?|boys?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(beard|grooming|shampoo|soap|face wash|face cleanser)\b/i.test(type);
+  return !excludesNonMen(type)
+    && (/\bmen'?s\b|\bmale\b|\bfor men\b/i.test(type) || /\bbeard\b/i.test(type));
+}
+
+function isWomensBeauty(product) {
+  const type = productTypeText(product);
+  return /\bwomen'?s\b|\bwoman\b|\bfemale\b|\bfor her\b/i.test(type)
+    && !/\b(boys?|kids?|children|baby|infant)\b/i.test(type);
 }
 
 function isMensWatch(product) {
@@ -175,7 +181,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
       menuItem("Hair Dryers"),
       menuItem("Epilators"),
     ]),
-    subcategory("womens-beauty", "Beauty & Grooming", ["beauty-personal-care"], /makeup|lipstick|kajal|skin|face|serum|cream|sunscreen|hair|shampoo|conditioner|soap|bath|deodorant|perfume|nail polish/i, [
+    subcategory("womens-beauty", "Beauty & Grooming", ["beauty-personal-care"], isWomensBeauty, [
       menuItem("Make Up"),
       menuItem("Skin Care"),
       menuItem("Hair Care"),

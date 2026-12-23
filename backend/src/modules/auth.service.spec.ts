@@ -36,14 +36,18 @@ describe('AuthService', () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
     },
     $transaction: jest.fn(),
   };
   const refreshTransaction = {
+    user: { update: jest.fn() },
     refreshToken: {
       updateMany: jest.fn(),
       create: jest.fn(),
+      deleteMany: jest.fn(),
     },
+    emailVerificationChallenge: { delete: jest.fn() },
   };
   const jwt = {
     signAsync: jest.fn(async (payload: { type: string }) =>
@@ -57,7 +61,9 @@ describe('AuthService', () => {
         ? 'access-secret-with-at-least-thirty-two-characters'
         : 'refresh-secret-with-at-least-thirty-two-characters',
     ),
-    get: jest.fn((key: string, fallback: string) => fallback),
+    get: jest.fn((key: string, fallback: string) =>
+      key === 'NODE_ENV' ? 'development' : fallback,
+    ),
   };
 
   beforeEach(async () => {
@@ -81,6 +87,9 @@ describe('AuthService', () => {
     prisma.emailVerificationChallenge.upsert.mockResolvedValue({});
     refreshTransaction.refreshToken.updateMany.mockResolvedValue({ count: 1 });
     refreshTransaction.refreshToken.create.mockResolvedValue({});
+    refreshTransaction.user.update.mockResolvedValue({});
+    refreshTransaction.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
+    refreshTransaction.emailVerificationChallenge.delete.mockResolvedValue({});
     prisma.$transaction.mockImplementation(
       (callback: (tx: typeof refreshTransaction) => unknown) =>
         callback(refreshTransaction),
@@ -123,6 +132,7 @@ describe('AuthService', () => {
       password: 'StrongPassword123!',
       confirmPassword: 'StrongPassword123!',
       role: 'seller',
+      policyAccepted: true,
       phoneNumber: '+14155550123',
       businessName: 'Alex Foods',
       sellerType: 'food',
@@ -207,6 +217,60 @@ describe('AuthService', () => {
       }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('explains that an unverified account must verify email before signing in', async () => {
+    user.emailVerified = false;
+    await expect(service.login({
+      email: user.email,
+      password: 'StrongPassword123',
+      role: 'customer',
+    })).rejects.toThrow('Verify your email address before signing in.');
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('requires Terms and Privacy Policy acceptance before registration', async () => {
+    await expect(service.register({
+      name: 'Alex Customer',
+      email: 'alex@example.com',
+      password: 'StrongPassword123!',
+      confirmPassword: 'StrongPassword123!',
+      role: 'customer',
+      phoneNumber: '+14155550123',
+      policyAccepted: false,
+    })).rejects.toThrow('Accept the Terms and Conditions and Privacy Policy');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('resets a password only after verified email and revokes sessions', async () => {
+    prisma.emailVerificationChallenge.findUnique.mockResolvedValue({
+      verifiedAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    await expect(service.resetPassword({
+      email: user.email,
+      password: 'NewStrongPassword123!',
+      confirmPassword: 'NewStrongPassword123!',
+    })).resolves.toMatchObject({ message: 'Your password has been reset. You can now sign in.' });
+
+    const updatedUser = refreshTransaction.user.update.mock.calls[0][0];
+    expect(await argon2.verify(updatedUser.data.passwordHash, 'NewStrongPassword123!')).toBe(true);
+    expect(refreshTransaction.refreshToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: user.id },
+    });
+    expect(refreshTransaction.emailVerificationChallenge.delete).toHaveBeenCalledWith({
+      where: { email: user.email },
+    });
+  });
+
+  it('rejects a password reset without a current verified email challenge', async () => {
+    await expect(service.resetPassword({
+      email: user.email,
+      password: 'NewStrongPassword123!',
+      confirmPassword: 'NewStrongPassword123!',
+    })).rejects.toThrow('Verify your email address with a current code');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects an incorrect password with the generic login error', async () => {

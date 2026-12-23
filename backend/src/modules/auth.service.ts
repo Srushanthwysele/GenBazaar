@@ -16,6 +16,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthUser } from './auth/auth-user.interface';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { isValidGstin } from './gstin';
 import { getRegistrationPasswordError } from './password-validation';
 
@@ -275,6 +276,11 @@ export class AuthService {
     if (passwordError) {
       throw new UnprocessableEntityException(passwordError);
     }
+    if (input.policyAccepted !== true) {
+      throw new UnprocessableEntityException(
+        'Accept the Terms and Conditions and Privacy Policy before creating an account.',
+      );
+    }
 
     if (input.role === 'seller') {
       const allowedProductTypes = new Set(['food', 'electronics', 'beauty', 'general', 'healthcare']);
@@ -434,6 +440,38 @@ export class AuthService {
     }
   }
 
+  async resetPassword(input: ResetPasswordDto): Promise<{ message: string }> {
+    const email = this.normalizeEmail(input.email);
+    const passwordError = getRegistrationPasswordError(input.password, input.confirmPassword);
+    if (passwordError) throw new UnprocessableEntityException(passwordError);
+
+    const challenge = await this.prisma.emailVerificationChallenge.findUnique({
+      where: { email },
+    });
+    const now = new Date();
+    if (!challenge?.verifiedAt || challenge.expiresAt <= now) {
+      throw new UnprocessableEntityException(
+        'Verify your email address with a current code before resetting your password.',
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (!user) {
+      await this.prisma.emailVerificationChallenge.delete({ where: { email } });
+      return { message: 'If an account exists for this email, its password has been updated.' };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await argon2.hash(input.password, { type: argon2.argon2id }) },
+      });
+      await tx.refreshToken.deleteMany({ where: { userId: user.id } });
+      await tx.emailVerificationChallenge.delete({ where: { email } });
+    });
+    return { message: 'Your password has been reset. You can now sign in.' };
+  }
+
   async login(input: LoginDto): Promise<AuthResult> {
     const email = this.normalizeEmail(input.email);
     const user = await this.prisma.user.findUnique({
@@ -446,6 +484,9 @@ export class AuthService {
     const validPassword =
       user !== null && (await argon2.verify(user.passwordHash, input.password));
 
+    if (user && hasRole && validPassword && !user.emailVerified) {
+      throw new UnauthorizedException('Verify your email address before signing in.');
+    }
     if (!user || !hasRole || !validPassword || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Email or password is incorrect.');
     }

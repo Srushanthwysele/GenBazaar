@@ -1,5 +1,13 @@
 import { apiRequest } from "../../services/api";
 
+export function getAdminDashboard() {
+  return apiRequest("/admin/dashboard", { authenticated: true });
+}
+
+export function listAdminAuditLogs() {
+  return apiRequest("/admin/audit", { authenticated: true });
+}
+
 export function listAdminCustomers() {
   return apiRequest("/admin/customers", { authenticated: true });
 }

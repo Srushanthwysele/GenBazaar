@@ -6,7 +6,7 @@ import ShopByCategoryGrid from "./ShopByCategoryGrid";
 import ViewAllProductsButton from "./ViewAllProductsButton";
 import "./CategoryLandingPage.css";
 
-export default function CategoryLandingPage({ config, businesses, products = [], catalogueStatus = "success", catalogueDemoFallback = false }) {
+export default function CategoryLandingPage({ config, products = [], catalogueStatus = "success", catalogueDemoFallback = false, onAdd, wishlist = [], onToggleWishlist }) {
   const availableProducts = Array.isArray(products) ? products : [];
   const categoryGroups = config.productGroupIds.map(getCategoryGroup).filter(Boolean);
   const categoryProducts = availableProducts.filter((product) =>
@@ -30,7 +30,9 @@ export default function CategoryLandingPage({ config, businesses, products = [],
               title={config.collectionHeading || "Popular Products"}
               groupIds={config.productGroupIds}
               products={categoryProducts}
-              businesses={businesses}
+              onAdd={onAdd}
+              wishlist={wishlist}
+              onToggleWishlist={onToggleWishlist}
             />
             <ViewAllProductsButton href={config.viewAllHref} label={config.viewAllLabel} />
           </>

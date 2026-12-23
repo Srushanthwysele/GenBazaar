@@ -61,6 +61,261 @@ function formatStatus(status: string): string {
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getDashboard() {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 29);
+    const sixMonthsAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+
+    const [
+      totalCustomers,
+      registeredSellers,
+      verifiedSellers,
+      pendingSellerApplications,
+      totalProducts,
+      pendingProducts,
+      totalOrders,
+      pendingSupportTickets,
+      revenueRows,
+      salesTrendRows,
+      monthlySalesRows,
+      customerGrowthRows,
+      monthlyCustomerGrowthRows,
+      orderStatusRows,
+      categoryRows,
+      recentOrders,
+      pendingSellers,
+      recentComplaints,
+    ] = await Promise.all([
+      this.prisma.user.count({
+        where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
+      }),
+      this.prisma.sellerProfile.count(),
+      this.prisma.sellerProfile.count({
+        where: { verificationStatus: VerificationStatus.APPROVED },
+      }),
+      this.prisma.sellerProfile.count({
+        where: {
+          verificationStatus: {
+            in: [VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+          },
+        },
+      }),
+      this.prisma.product.count(),
+      this.prisma.product.count({ where: { status: 'PENDING' } }),
+      this.prisma.order.count(),
+      this.prisma.complaint.count({
+        where: { status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      }),
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+        SELECT COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS total
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; amount: number }>>`
+        SELECT date_trunc('day', payment."createdAt") AS period,
+          COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS amount
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+          AND payment."createdAt" >= ${thirtyDaysAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; amount: number }>>`
+        SELECT date_trunc('month', payment."createdAt") AS period,
+          COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS amount
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+          AND payment."createdAt" >= ${sixMonthsAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; count: number }>>`
+        SELECT date_trunc('day', customer."createdAt") AS period,
+          COUNT(DISTINCT customer.id)::int AS count
+        FROM "User" customer
+        INNER JOIN "UserRole" user_role ON user_role."userId" = customer.id
+        INNER JOIN "Role" role ON role.id = user_role."roleId"
+        WHERE role.name = 'CUSTOMER' AND customer."createdAt" >= ${thirtyDaysAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; count: number }>>`
+        SELECT date_trunc('month', customer."createdAt") AS period,
+          COUNT(DISTINCT customer.id)::int AS count
+        FROM "User" customer
+        INNER JOIN "UserRole" user_role ON user_role."userId" = customer.id
+        INNER JOIN "Role" role ON role.id = user_role."roleId"
+        WHERE role.name = 'CUSTOMER' AND customer."createdAt" >= ${sixMonthsAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.order.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.$queryRaw<Array<{ id: string; name: string; products: number; sales: number }>>`
+        SELECT category.id, category.name,
+          COUNT(DISTINCT product.id)::int AS products,
+          COALESCE(SUM(CASE WHEN paid_order.id IS NOT NULL THEN item."lineTotal" ELSE 0 END), 0)::float8 AS sales
+        FROM "Category" category
+        LEFT JOIN "Product" product ON product."categoryId" = category.id
+        LEFT JOIN "OrderItem" item ON item."productId" = product.id
+        LEFT JOIN "Order" paid_order ON paid_order.id = item."orderId"
+          AND paid_order."paymentStatus"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+        WHERE category.active = true
+        GROUP BY category.id, category.name
+        ORDER BY sales DESC, products DESC, category.name ASC
+        LIMIT 8
+      `,
+      this.prisma.order.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          paymentStatus: true,
+          total: true,
+          createdAt: true,
+          customer: { select: { user: { select: { name: true } } } },
+          sellerOrders: {
+            take: 1,
+            select: { seller: { select: { user: { select: { name: true } } } } },
+          },
+        },
+      }),
+      this.prisma.sellerProfile.findMany({
+        where: {
+          verificationStatus: {
+            in: [VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+          },
+        },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          userId: true,
+          verificationStatus: true,
+          createdAt: true,
+          user: { select: { name: true } },
+          businesses: { take: 1, select: { name: true } },
+        },
+      }),
+      this.prisma.complaint.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, subject: true, status: true, createdAt: true },
+      }),
+    ]);
+
+    const revenue = revenueRows[0]?.total ?? 0;
+    const formatTrendRows = <T extends { period: Date; [key: string]: Date | number }>(
+      rows: T[],
+      valueKey: keyof T,
+    ) => rows.map((row) => ({
+      period: row.period.toISOString(),
+      value: row[valueKey],
+    }));
+
+    const mappedRecentOrders = recentOrders.map((order) => ({
+      id: order.orderNumber,
+      customer: order.customer.user.name,
+      seller: order.sellerOrders[0]?.seller.user.name ?? 'Not assigned',
+      status: order.status.toLowerCase().replaceAll('_', ' '),
+      paymentStatus: order.paymentStatus.toLowerCase().replaceAll('_', ' '),
+      date: order.createdAt.toISOString(),
+      total: Number(order.total),
+    }));
+    const mappedPendingSellers = pendingSellers.map((seller) => ({
+      id: seller.userId,
+      businessName: seller.businesses[0]?.name || seller.user.name,
+      status: formatStatus(seller.verificationStatus),
+      joinedAt: seller.createdAt.toISOString(),
+    }));
+
+    return {
+      stats: [
+        ['Total Customers', totalCustomers],
+        ['Registered Sellers', registeredSellers],
+        ['Verified Sellers', verifiedSellers],
+        ['Pending Seller Applications', pendingSellerApplications],
+        ['Total Products', totalProducts],
+        ['Total Orders', totalOrders],
+        ['Total Marketplace Revenue', revenue],
+        ['Pending Support Tickets', pendingSupportTickets],
+        ['Pending Products', pendingProducts],
+      ],
+      salesTrend: formatTrendRows(salesTrendRows, 'amount'),
+      monthlySales: formatTrendRows(monthlySalesRows, 'amount').map((item) => ({
+        month: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(item.period)),
+        amount: item.value,
+      })),
+      customerGrowth: formatTrendRows(customerGrowthRows, 'count'),
+      monthlyCustomerGrowth: formatTrendRows(monthlyCustomerGrowthRows, 'count').map((item) => ({
+        month: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(item.period)),
+        count: item.value,
+      })),
+      orderStatistics: orderStatusRows.map((row) => ({
+        status: row.status.toLowerCase().replaceAll('_', ' '),
+        count: row._count._all,
+      })),
+      categoryPerformance: categoryRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        products: row.products,
+        sales: row.sales,
+      })),
+      recentOrders: mappedRecentOrders,
+      recentSellers: mappedPendingSellers,
+      pendingSellers: mappedPendingSellers,
+      recentComplaints: recentComplaints.map((complaint) => ({
+        id: complaint.id,
+        subject: complaint.subject,
+        status: complaint.status.toLowerCase().replaceAll('_', ' '),
+        date: complaint.createdAt.toISOString(),
+      })),
+      revenueNote: 'Net recorded successful payments after recorded refunds; platform commissions are not modeled.',
+    };
+  }
+
+  async listAuditLogs() {
+    const logs = await this.prisma.auditLog.findMany({
+      take: 200,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        action: true,
+        record: true,
+        details: true,
+        createdAt: true,
+        actor: { select: { name: true } },
+      },
+    });
+    return logs.map((log) => ({
+      id: log.id,
+      admin: log.actor.name,
+      action: log.action,
+      record: log.record,
+      details: log.details ?? '',
+      date: log.createdAt.toISOString(),
+    }));
+  }
+
   async listCustomers() {
     const customers = await this.prisma.user.findMany({
       where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
@@ -177,7 +432,7 @@ export class AdminService {
     return { customerId, status: input.status };
   }
 
-  async listSellers() {
+  async listSellers(includeVerificationDetails = false) {
     const sellers = await this.prisma.sellerProfile.findMany({
       include: {
         user: {
@@ -280,15 +535,15 @@ export class AdminService {
         agreementVersion: seller.agreementVersion,
         agreementAcceptedAt: seller.agreementAcceptedAt?.toISOString() ?? null,
         signatureReference: seller.signatureReference,
-        signatureData: seller.signatureData,
+        ...(includeVerificationDetails ? { signatureData: seller.signatureData } : {}),
         signatureCapturedAt: seller.signatureCapturedAt?.toISOString() ?? null,
         selectedHealthTypes: seller.selectedHealthTypes,
         conditionalIds: seller.conditionalIds,
         gstStatus: seller.gstStatus,
-        gstNumber: seller.gstNumber,
+        ...(includeVerificationDetails ? { gstNumber: seller.gstNumber } : {}),
         gstEligibilityConfirmed: seller.gstEligibilityConfirmed,
         healthBusinessType: seller.healthBusinessType,
-        documents: business?.documents?.map((document) => ({
+        documents: includeVerificationDetails ? business?.documents?.map((document) => ({
           id: document.id,
           documentName: document.name,
           label: document.name,
@@ -298,7 +553,7 @@ export class AdminService {
           uploadedAt: document.createdAt.toISOString(),
           required: true,
           files: [{ name: document.name }],
-        })) ?? [],
+        })) ?? [] : [],
         status,
         statusReason: currentStatusReason
           ? {

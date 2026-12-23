@@ -27,7 +27,7 @@ class AgreementAcceptanceDto {
 
 export class RegisterDto {
   @IsString()
-  @MinLength(1)
+  @MinLength(2)
   @MaxLength(100)
   name!: string;
 
@@ -48,6 +48,9 @@ export class RegisterDto {
 
   @IsIn(['customer', 'seller'])
   role!: 'customer' | 'seller';
+
+  @IsBoolean()
+  policyAccepted!: boolean;
 
   @IsString()
   @Matches(/^\+91[6-9]\d{9}$/)

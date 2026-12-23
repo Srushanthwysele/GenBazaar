@@ -18,7 +18,7 @@ export default function VirtualTryOn({ product }) {
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        navigate(`/virtual-try-on/${product.id}`);
+        navigate(`/virtual-try-on/${product.id}`, { state: { product } });
       }}
       aria-label={`See ${product.name} on you`}
     >

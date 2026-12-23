@@ -1,9 +1,13 @@
 import { productSizes } from "../productSizes";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { apiRequest, hasApiSession } from "../../../services/api";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { isVirtualTryOnEligible } from "../components/virtualTryOnEligibility";
+import { ColorButtons } from "../components/ProductSizes";
+import { initialProductColor, productColors, productImageViews, selectedProductVariant } from "../productVariants.js";
+import { validColor, validSize } from "../productSizes";
 import { analysePhotoQuality } from "./photoQualityService";
 import VideoTryOnPanel from "./VideoTryOnPanel";
 
@@ -108,7 +112,11 @@ function neutralQuality() {
 export default function VirtualTryOnPage({ products, user, onAdd }) {
   const { productId } = useParams();
   const navigate = useNavigate();
-  const product = products.find((item) => String(item.id) === String(productId));
+  const location = useLocation();
+  const catalogueProduct = products.find((item) => String(item.id) === String(productId));
+  const product = String(location.state?.product?.id) === String(productId)
+    ? location.state.product
+    : catalogueProduct;
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [consent, setConsent] = useState(false);
@@ -127,6 +135,8 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   const [dragActive, setDragActive] = useState(false);
   const [fullScreenImage, setFullScreenImage] = useState("");
   const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState(() => initialProductColor(product));
+  const [variantError, setVariantError] = useState("");
   const [tryOnMode, setTryOnMode] = useState("photo");
   const [quality, setQuality] = useState(neutralQuality);
   const [qualityChecking, setQualityChecking] = useState(false);
@@ -146,10 +156,16 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
 
   useEffect(() => {
     setSelectedSize("");
+    setSelectedColor(initialProductColor(product));
+    setVariantError("");
     setStep("upload");
     setResultUrl("");
     setRequestId("");
   }, [productId]);
+
+  useEffect(() => {
+    if (!selectedColor) setSelectedColor(initialProductColor(product));
+  }, [product, selectedColor]);
 
   async function runPhotoAnalysis(url = previewUrl) {
     if (!url) return;
@@ -359,6 +375,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
 
   async function runTryOn(existingRequestId = "") {
     if (!file) return setPhotoError("Add a photo before generating a look.");
+    if (!validColor(productColors(product), selectedColor)) return setError("Please select a colour before generating a look.");
     if (!consent) return setError("Please provide the required consent before processing your photo.");
     const garmentCategory = modelGarmentCategory(product);
     if (localInference && !garmentCategory) return setError("This garment category is not verified for FASHN try-on yet. Try a shirt, top, trousers, jeans, skirt, dress, or jumpsuit instead.");
@@ -378,7 +395,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
       form.append("productName", product.name);
       form.append("productCategory", product.categoryId);
       if (localInference) form.append("garmentCategory", garmentCategory);
-      form.append("productImageUrl", new URL(product.image, window.location.origin).toString());
+      form.append("productImageUrl", new URL(garmentImage, window.location.origin).toString());
       form.append("consent", "true");
       form.append("adultConfirmed", "true");
       form.append("idempotencyKey", crypto.randomUUID());
@@ -439,7 +456,27 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
     }
   }
 
-  function addToCart() { onAdd({ ...product, selectedOption: selectedSize }, 1); }
+  function addToCart() {
+    const sizes = productSizes({ ...product, selectedColor });
+    const colors = productColors(product);
+    if (!validSize(sizes, selectedSize) || !validColor(colors, selectedColor)) {
+      setVariantError(!validSize(sizes, selectedSize)
+        ? "Please select a size before adding this item to your cart."
+        : "Please select a colour before adding this item to your cart.");
+      return;
+    }
+    const variant = selectedProductVariant(product, selectedSize, selectedColor);
+    const image = productImageViews(product, colors.find((color) => color.value === selectedColor))[0]?.src || product.image;
+    onAdd({
+      ...product,
+      image,
+      selectedOption: selectedSize,
+      selectedColor,
+      variantId: variant.variantId,
+      selectedVariantStock: variant.stock,
+      price: variant.price ?? product.price,
+    }, 1);
+  }
   function saveLook() {
     if (!resultUrl) return;
     const link = document.createElement("a");
@@ -453,8 +490,10 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
   const discount = originalPrice > offerPrice ? Math.round(((originalPrice - offerPrice) / originalPrice) * 100) : 0;
   const localInference = config?.provider === "local";
   const eligibleOutfits = recommendedOutfits(products, product, localInference);
-  const sizes = productSizes(product);
+  const colors = productColors(product);
+  const sizes = productSizes({ ...product, selectedColor });
   const sizeOptions = sizes?.values || [];
+  const garmentImage = productImageViews(product, colors.find((color) => color.value === selectedColor))[0]?.src || product.image;
   const photoReady = Boolean(file && previewUrl);
   const garmentSupported = !localInference || Boolean(modelGarmentCategory(product));
   const inferenceReady = Boolean(config?.enabled && config?.mode === "live" && (config?.provider !== "local" || config?.localInferenceReady));
@@ -527,7 +566,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
               <div className="vton-layout">
                 <section className={`vton-product-panel${tryOnMode === "video" ? " vton-product-panel-sticky" : ""}`} aria-label="Selected product">
                   <div>
-                    <div className="vton-product-image"><img src={product.image} alt={product.name} /></div>
+                    <div className="vton-product-image"><img src={garmentImage} alt={product.name} /></div>
                     {Array.isArray(product.additionalImages) && product.additionalImages.length > 0 && (
                       <div className="vton-product-views" aria-label="Additional product views">
                         {product.additionalImages.slice(0, 3).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${product.name} view ${index + 1}`} />)}
@@ -538,8 +577,15 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                     <p className="vton-category">{product.category}</p>
                     <h2>{product.name}</h2>
                     <p className="vton-seller">Sold by {product.seller}</p>
-                    <div className="vton-prices"><strong>₹{offerPrice.toLocaleString("en-IN")}</strong>{originalPrice > offerPrice && <del>₹{originalPrice.toLocaleString("en-IN")}</del>}{discount > 0 && <span>{discount}% OFF</span>}</div>
+                    <div className="vton-prices"><strong>{formatCurrency(offerPrice)}</strong>{originalPrice > offerPrice && <del>{formatCurrency(originalPrice)}</del>}{discount > 0 && <span>{discount}% OFF</span>}</div>
                     {sizeOptions.length > 0 && <div className="vton-sizes"><span>Size</span>{sizeOptions.map((size) => <button type="button" disabled={sizes.stock[size] === 0} className={selectedSize === size ? "selected" : ""} key={size} onClick={() => setSelectedSize(size)}>{size}</button>)}</div>}
+                    {colors.length > 0 && <ColorButtons colors={colors} selected={selectedColor} choose={(value) => {
+                      const nextSizes = productSizes({ ...product, selectedColor: value });
+                      if (selectedSize && !validSize(nextSizes, selectedSize)) setSelectedSize("");
+                      setSelectedColor(value);
+                      setVariantError("");
+                    }} />}
+                    {variantError && <p className="vton-error" role="alert">{variantError}</p>}
                     <button type="button" className="vton-change-product" onClick={() => document.querySelector(".vton-outfits")?.scrollIntoView({ behavior: "smooth" })}>Change Product</button>
                   </div>
                 </section>
@@ -638,7 +684,7 @@ export default function VirtualTryOnPage({ products, user, onAdd }) {
                     <article className="vton-outfit-card" key={outfit.id}>
                       <img src={outfit.image} alt={outfit.name} />
                       <b>{outfit.name}</b>
-                      <strong>₹{Number(outfit.price).toLocaleString("en-IN")}</strong>
+                      <strong>{formatCurrency(Number(outfit.price))}</strong>
                       <button type="button" onClick={() => navigate(`/virtual-try-on/${outfit.id}`)}>Try On</button>
                     </article>
                   ))}

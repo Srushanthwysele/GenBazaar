@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Input } from "../../../components/Ui";
 import { requestEmailOtp, verifyEmailOtp } from "../../../services/authService";
+import { getAuthErrorMessage } from "../../../services/authFeedback";
 
 function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -29,6 +30,7 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
   const expiry = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
 
   async function sendOtp() {
+    if (busy) return;
     setError("");
     setFeedback("");
     setBusy(true);
@@ -39,17 +41,16 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
       setCode("");
       setNow(Date.now());
       onVerified("");
-      setFeedback(result.delivery === "mock"
-        ? "UI test only: no email was sent. Use the mock OTP shown below."
-        : "Email OTP requested.");
+      setFeedback("If email delivery is available, a verification code has been sent to your inbox.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not request an email OTP.");
+      setError(getAuthErrorMessage(requestError, "We could not send a verification code. Please try again."));
     } finally {
       setBusy(false);
     }
   }
 
   async function verifyOtp() {
+    if (busy) return;
     setError("");
     setFeedback("");
     setBusy(true);
@@ -59,7 +60,7 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
       onVerified(result.email);
       setFeedback("Email verified successfully.");
     } catch (verificationError) {
-      setError(verificationError instanceof Error ? verificationError.message : "Could not verify the email OTP.");
+      setError(getAuthErrorMessage(verificationError, "We could not verify that code. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -79,11 +80,9 @@ export default function EmailOtpVerification({ email, verifiedEmail, onVerified 
       >
         {busy ? "Please wait…" : cooldown > 0 ? `Resend OTP in ${formatTime(cooldown)}` : challenge ? "Resend email OTP" : "Send email OTP"}
       </Button>
-      {import.meta.env.DEV && challenge && !isVerified && testCode && expiry > 0 && (
-        <p className="auth-otp-mock"><strong>Local demo OTP:</strong> <code>{testCode}</code></p>
-      )}
       {challenge && !isVerified && (
         <>
+          {import.meta.env.DEV && testCode && expiry > 0 && <p className="auth-otp-mock" role="status">Local testing code: <code>{testCode}</code></p>}
           <Input
             id="email-otp-code"
             label="Email OTP"

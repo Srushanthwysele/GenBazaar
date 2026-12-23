@@ -77,6 +77,19 @@ test("keeps existing catalogue coupons available with their configured minimum",
   assert.equal(eligible.couponDiscount, 100);
 });
 
+test("does not add platform, handling, or convenience charges to the cart total", () => {
+  const summary = calculateCartSummary(
+    [{ price: 500, quantity: 1 }],
+    "",
+    { pinCode: "560001" },
+  );
+
+  assert.equal(summary.platformFee, 0);
+  assert.equal(summary.handlingFee, 0);
+  assert.equal(summary.convenienceFee, 0);
+  assert.equal(summary.total, summary.subtotal + summary.deliveryFee);
+});
+
 test("applies claimed category vouchers only to matching products", () => {
   installStorage();
   const { voucher } = claimDemoVoucher("voucher-customer", "fashion-15");

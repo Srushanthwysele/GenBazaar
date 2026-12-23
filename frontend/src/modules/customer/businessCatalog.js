@@ -1,5 +1,6 @@
 import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
+import { formatCurrency } from "../../utils/formatCurrency.js";
 
 const definitions = [
   ["mobiles", "Mobiles & Accessories", "Sri Sai Mobiles", ["Smart Mobile Hub", "Balaji Mobile World"], "mobiles", "Mobile phones, accessories and everyday connectivity essentials."],
@@ -218,13 +219,6 @@ const subcategories = {
   "health-wellness": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
 };
 
-const reviewNames = ["Ananya R.", "Kiran M.", "Sowmya P."];
-const reviewNotes = [
-  "Friendly service and a lovely selection. The demo listing made it easy to browse.",
-  "Helpful local store with thoughtful products and a welcoming experience.",
-  "Good variety and clear information. Looking forward to visiting again.",
-];
-
 function toSlug(value) {
   return value.toLocaleLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
@@ -244,8 +238,6 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const ownerName = featuredSeller?.ownerName || (businessIndex === 0
     ? ["Sai Kumar", "Krishna Rao", "Raghava Reddy", "Bhanu Priya", "Chinni Devi", "Anu Lakshmi", "Annapurna Rao", "Siri Kumari", "Lakshmi Devi", "Padmavathi", "Arjun Kumar", "Vani Kumari", "Bala Krishna", "Surya Prakash", "Kanaka Durga", "Srinivas Rao"][categoryIndex]
     : ["Ravi Teja", "Madhavi Rao", "Srinivas Naidu"][categoryIndex % 3]);
-  const isVerified = categoryId !== "health-wellness" && isDemoSeller && categoryIndex % 4 === 0;
-
   return {
     id,
     slug,
@@ -267,10 +259,10 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
     district,
     state,
     pincode,
-    rating: Number((4.1 + ((categoryIndex * 3 + businessIndex) % 9) * 0.1).toFixed(1)),
-    reviewCount: 18 + categoryIndex * 7 + businessIndex * 11,
-    isVerified,
-    verified: isVerified,
+    rating: 0,
+    reviewCount: 0,
+    isVerified: false,
+    verified: false,
     establishedYear: 2004 + ((categoryIndex + businessIndex * 3) % 18),
     openingHours: {
       days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
@@ -285,12 +277,6 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
     specializations: subcategories[categoryId],
     services: ["Local delivery", "Store pickup", "Product assistance"],
     policies: ["Demo listing only; availability and policies are sample information.", "Returns and exchanges should be confirmed with the seller."],
-    reviews: reviewNames.map((customer, reviewIndex) => ({
-      customer,
-      rating: Math.max(3, Math.min(5, Math.round(Number((4.2 + ((categoryIndex + reviewIndex) % 8) * 0.1).toFixed(1))))),
-      date: ["2026-10-12", "2026-09-24", "2026-08-06"][reviewIndex],
-      description: reviewNotes[(categoryIndex + reviewIndex) % reviewNotes.length],
-    })),
   };
 }
 
@@ -392,8 +378,8 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
           washCare: defaults.washCare,
           isDemoCatalogueMetadata: true,
         } : {}),
-        rating: product.rating || business.rating,
-        ratingCount: product.ratingCount || business.reviewCount,
+        rating: 0,
+        ratingCount: 0,
         city: business.city,
         district: business.district,
         state: business.state,
@@ -459,7 +445,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         if (exactPrice) {
           product.price = exactPrice;
           product.originalPrice = Math.ceil(exactPrice * 1.2);
-          product.formattedPrice = `₹${exactPrice.toLocaleString("en-IN")}`;
+          product.formattedPrice = formatCurrency(exactPrice);
         }
       }
 

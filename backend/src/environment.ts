@@ -22,6 +22,37 @@ export function validateEnvironment(environment: NodeJS.ProcessEnv): NodeJS.Proc
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
 
+  if (
+    environment.CASH_ON_DELIVERY_ENABLED &&
+    !['true', 'false'].includes(
+      environment.CASH_ON_DELIVERY_ENABLED.toLowerCase(),
+    )
+  ) {
+    throw new Error('CASH_ON_DELIVERY_ENABLED must be true or false.');
+  }
+  const deliveryFee = Number(environment.DELIVERY_FEE_INR || 0);
+  if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
+    throw new Error('DELIVERY_FEE_INR must be a non-negative number.');
+  }
+  const deliveryEstimateDays = Number(environment.DELIVERY_ESTIMATE_DAYS || 5);
+  if (
+    !Number.isInteger(deliveryEstimateDays) ||
+    deliveryEstimateDays < 1 ||
+    deliveryEstimateDays > 60
+  ) {
+    throw new Error('DELIVERY_ESTIMATE_DAYS must be between 1 and 60.');
+  }
+  if (
+    environment.DELIVERY_SERVICEABLE_PINCODES &&
+    environment.DELIVERY_SERVICEABLE_PINCODES
+      .split(',')
+      .some((pin) => !/^\d{6}$/.test(pin.trim()))
+  ) {
+    throw new Error(
+      'DELIVERY_SERVICEABLE_PINCODES must be a comma-separated list of six-digit PIN codes.',
+    );
+  }
+
   const nodeEnvironment = environment.NODE_ENV || 'development';
   if (!['development', 'test', 'production'].includes(nodeEnvironment)) {
     throw new Error('NODE_ENV must be development, test, or production.');

@@ -7,6 +7,10 @@ const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
 const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
 
+export function getApiUrl(path) {
+  return `${API_BASE_URL}${path}`;
+}
+
 function readStoredSession() {
   try {
     const stored = localStorage.getItem(SESSION_KEY);
@@ -39,7 +43,7 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const requestUrl = `${API_BASE_URL}${path}`;
+  const requestUrl = getApiUrl(path);
   const requestBody =
     body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 

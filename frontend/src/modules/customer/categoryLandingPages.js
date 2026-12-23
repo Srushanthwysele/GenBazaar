@@ -291,7 +291,7 @@ const beautySections = [
     card("beauty", "Natural Cosmetics", "natural-cosmetics", "beauty-personal-care/rose-water-toner.webp", "beauty-personal-care", "skin-care",
       ["Rose Water Toner", "Aloe Vera Face Wash", "Aloe Moisturizer"], "Natural personal care products"),
     card("beauty", "Men's Grooming", "mens-grooming", "beauty-personal-care/beard-grooming-kit.webp", "beauty-personal-care", "grooming",
-      ["Beard Grooming Kit", "Herbal Shampoo", "Aloe Vera Face Wash"], "Men's grooming products"),
+      ["Beard Grooming Kit"], "Men's grooming products"),
     card("beauty", "Beard Grooming Kits", "beard-grooming", "beauty-personal-care/beard-grooming-kit.webp", "beauty-personal-care", "grooming", ["Beard Grooming Kit"], "Beard grooming kit"),
     comingSoon("Shaving Essentials", "beauty-personal-care", "grooming"),
   ]),

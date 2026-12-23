@@ -32,7 +32,13 @@ export class AdminController {
   @Get('dashboard')
   dashboard(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
-    return {};
+    return this.adminService.getDashboard();
+  }
+
+  @Get('audit')
+  auditLogs(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user, ['super_admin']);
+    return this.adminService.listAuditLogs();
   }
 
   @Get('customers')
@@ -54,7 +60,9 @@ export class AdminController {
   @Get('sellers')
   sellers(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
-    return this.adminService.listSellers();
+    return this.adminService.listSellers(
+      ['super_admin', 'verification_admin'].includes(user.adminRole ?? ''),
+    );
   }
 
   @Get('sellers/:id/documents/:documentId')

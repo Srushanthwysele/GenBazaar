@@ -367,8 +367,11 @@ model CartItem {
 model Order {
   id              String        @id @default(uuid()) @db.Uuid
   orderNumber     String        @unique @db.VarChar(30)
+  checkoutRequestId String?     @unique @db.Uuid
   customerId      String        @db.Uuid
   addressId       String        @db.Uuid
+  deliveryName    String?       @db.VarChar(100)
+  deliveryPhone   String?       @db.VarChar(24)
   status          OrderStatus   @default(PLACED)
   paymentStatus   PaymentStatus @default(PENDING)
   subtotal        Decimal       @db.Decimal(12, 2)
@@ -479,6 +482,7 @@ model Review {
   customerId  String       @db.Uuid
   rating      Int
   text        String?
+  photoKeys   String[]     @default([])
   status      ReviewStatus @default(VISIBLE)
   orderItem   OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
   product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)

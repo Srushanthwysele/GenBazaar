@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supportTicketService } from "../../../services/supportTicketService";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
 import "../../../styles/HelpCenter.css";
 
 const NAV_ITEMS = [
@@ -104,7 +105,7 @@ function OrderQueries({ user, orders }) {
         return <button type="button" className={`help-order-card${active ? " is-selected" : ""}`} key={order.id} onClick={() => { setSelectedOrder(order); setSelectedIssue(""); }}>
           {item?.image ? <img src={item.image} alt="" /> : <span className="help-order-placeholder">GB</span>}
           <span className="help-order-info"><strong>{item?.name || "DailyMrt order"}</strong><small>{item?.seller || order.seller || "DailyMrt marketplace seller"}</small><small>Order ID: {order.orderNumber || order.id}</small><small>{new Date(order.placedAt).toLocaleDateString("en-IN")}</small></span>
-          <span className="help-order-meta"><b>{order.summary?.grandTotal ? `₹${order.summary.grandTotal.toLocaleString("en-IN")}` : "View order"}</b><span>{order.status || "Confirmed"}</span></span>
+          <span className="help-order-meta"><b>{order.summary?.grandTotal ? formatCurrency(order.summary.grandTotal) : "View order"}</b><span>{order.status || "Confirmed"}</span></span>
         </button>;
       })}
     </div>

@@ -79,9 +79,9 @@ const menFashionConfig = {
       title: "Men's Grooming Essentials",
       items: [
         { name: "Beard Grooming Kits", image: "/images/products/beauty-personal-care/beard-grooming-kit.webp", alt: "Beard grooming kit", subcategoryId: "mens-grooming", filter: "Beard Grooming Kit" },
-        { name: "Face Wash", image: "/images/products/beauty-personal-care/aloe-vera-face-wash.webp", alt: "Aloe vera face wash", subcategoryId: "mens-grooming", filter: "Gentle Face Wash" },
-        { name: "Hair Care", image: "/images/products/beauty-personal-care/herbal-shampoo.webp", alt: "Herbal shampoo and hair care", subcategoryId: "mens-grooming", filter: ["Herbal Shampoo", "Anti-Dandruff Shampoo"] },
-        { name: "Bath & Body", image: "/images/products/beauty-personal-care/herbal-bath-soap.webp", alt: "Herbal bath soap and handmade natural soap", subcategoryId: "mens-grooming", filter: ["Herbal Bath Soap", "Handmade Natural Soap"] },
+        { name: "Face Wash", image: "/images/products/beauty-personal-care/aloe-vera-face-wash.webp", alt: "Aloe vera face wash", subcategoryId: "mens-grooming", filter: "Gentle Face Wash", comingSoon: true },
+        { name: "Hair Care", image: "/images/products/beauty-personal-care/herbal-shampoo.webp", alt: "Herbal shampoo and hair care", subcategoryId: "mens-grooming", filter: ["Herbal Shampoo", "Anti-Dandruff Shampoo"], comingSoon: true },
+        { name: "Bath & Body", image: "/images/products/beauty-personal-care/herbal-bath-soap.webp", alt: "Herbal bath soap and handmade natural soap", subcategoryId: "mens-grooming", filter: ["Herbal Bath Soap", "Handmade Natural Soap"], comingSoon: true },
       ],
     },
   ],

@@ -1,3 +1,5 @@
+import { formatCurrency } from "../../utils/formatCurrency.js";
+
 export const FORMAL_SHIRT_CATEGORY_PATHS = [
   { value: "fashion", label: "Fashion" },
   { value: "men", label: "Men" },
@@ -615,7 +617,7 @@ export function getMenFashionPricePresets(products, filters = {}) {
         ? "Under ₹499"
         : value === "5000-plus"
           ? "₹5,000 and Above"
-          : `₹${Number(minimum).toLocaleString("en-IN")} – ₹${Number(maximum).toLocaleString("en-IN")}`,
+          : `${formatCurrency(Number(minimum))} – ${formatCurrency(Number(maximum))}`,
       min: minimum,
       max: maximum,
       available: prices.some((price) => price >= lower && price <= upper),
@@ -719,7 +721,7 @@ export function getTopwearPricePresets(products) {
     const available = prices.some((price) => price >= lower && price <= upper);
     const label = value === "1500-plus"
       ? "₹1,500+"
-      : `Under ₹${Number(maximum + 1).toLocaleString("en-IN")}`;
+      : `Under ${formatCurrency(Number(maximum + 1))}`;
     return { value, label, min: minimum, max: maximum, available };
   });
 }

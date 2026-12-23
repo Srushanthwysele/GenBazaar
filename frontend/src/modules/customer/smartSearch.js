@@ -1,4 +1,10 @@
-import { CATEGORY_GROUPS, matchesCategorySubcategoryProduct } from "./categoryNavigation.js";
+import {
+  CATEGORY_GROUPS,
+  getCategoryGroup,
+  getCategorySubcategory,
+  matchesCategoryGroupProduct,
+  matchesCategorySubcategoryProduct,
+} from "./categoryNavigation.js";
 
 const RECENT_SEARCHES_KEY = "genbazaar:recent-searches";
 const MAX_RECENT_SEARCHES = 8;
@@ -423,9 +429,9 @@ export function searchProducts(query, { products = [], limit = MAX_PRODUCT_RECOM
   return results.slice(0, Math.max(0, limit)).map(({ product }) => product);
 }
 
-export function matchesSearchQuery(query, product) {
+export function matchesSearchQuery(query, product, { includeUnavailable = false } = {}) {
   const intent = typeof query === "string" ? parsePriceSearchQuery(query) : query;
-  return isAvailable(product) && !isExcludedProduct(product)
+  return (includeUnavailable || isAvailable(product)) && !isExcludedProduct(product)
     && matchesPriceSearch(intent, product)
     && (!intent.productQuery || relevance(intent.productQuery, [intent.isPriceSearch ? priceSearchProductText(product) : productSearchText(product), product?.categoryId]) > 0);
 }
@@ -434,7 +440,10 @@ function addCandidate(candidates, candidate) {
   if (!candidate.label || candidate.score <= 0) return;
   const key = `${normalize(candidate.label)}|${normalize(candidate.parentCategory)}`;
   const existing = candidates.get(key);
-  if (!existing || candidate.score > existing.score) candidates.set(key, candidate);
+  const priority = { category: 0, subcategory: 1, productType: 2 };
+  if (!existing
+    || priority[candidate.kind] < priority[existing.kind]
+    || (candidate.kind === existing.kind && candidate.score > existing.score)) candidates.set(key, candidate);
 }
 
 function typeLabel(productType, group, subcategory) {
@@ -442,6 +451,32 @@ function typeLabel(productType, group, subcategory) {
   if (!value) return "";
   if (["mens-clothing", "mens-footwear"].includes(subcategory.id) && group.id === "mens-fashion" && !/\bmen'?s\b/i.test(value)) return `Men's ${value}`;
   if (["western-wear", "ethnic-wear", "womens-footwear"].includes(subcategory.id) && group.id === "womens-fashion" && !/\bwomen'?s\b/i.test(value)) return `Women's ${value}`;
+  return value;
+}
+
+function autocompleteProductText(product) {
+  return [
+    product?.name,
+    product?.productType,
+    product?.category,
+    product?.subcategory,
+    product?.brand,
+  ].filter(Boolean).join(" ");
+}
+
+function autocompleteTypeLabel(productType, product, group, subcategory, query) {
+  if (query.length > 2) return typeLabel(productType, group, subcategory);
+  if (group.id === "kids-baby-toys" && subcategory.id === "kids-clothing") return "Kids Fashion";
+  if (group.id === "home-kitchen-furniture" && subcategory.id === "kitchenware") return "Kitchen Essentials";
+  if (product.categoryId === "mobiles" && /\b(accessories?|case|power bank|charging|cable|adapter)\b/i.test(`${productType} ${product.name || ""}`)) {
+    return "Mobile Accessories";
+  }
+  const value = typeLabel(productType, group, subcategory).replace(/^(?:men'?s|women'?s)\s+/i, "");
+  if (/\bshirt\b/i.test(value)) return "Shirts";
+  if (/\bshorts\b/i.test(value)) return "Shorts";
+  if (/\bshoes?\b/i.test(value)) return "Shoes";
+  if (/\bsaree\b/i.test(value)) return "Sarees";
+  if (/\bsandals?\b/i.test(value)) return "Sandals";
   return value;
 }
 
@@ -472,7 +507,7 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
     if (category.id) categoryParams.set("categoryId", category.id);
     else categoryParams.set("category", category.name);
     if (score > 0) addCandidate(candidates, {
-      type: "category", label: category.name, parentCategory: "Shop category",
+      type: "category", kind: "category", label: category.name, parentCategory: "Shop category",
       href: `/shop?${categoryParams.toString()}`,
       score: score + (startsWithSearchQuery(category.name, normalizedQuery) ? 22 : 0),
     });
@@ -497,24 +532,29 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
 
       const subcategoryScore = relevance(normalizedQuery, [subcategory.name, group.name]);
       if (subcategoryScore > 0) addCandidate(candidates, {
-        type: "category", label: subcategory.name, parentCategory: group.name,
+        type: "category", kind: "subcategory", label: subcategory.name, parentCategory: group.name,
         href: `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}`,
           score: subcategoryScore + (startsWithSearchQuery(subcategory.name, normalizedQuery) ? 20 : 0),
       });
 
       for (const [typeKey, productType] of typeCounts) {
-        const label = typeLabel(productType, group, subcategory);
-        const score = relevance(normalizedQuery, [label, productType, subcategory.name, group.name,
-          ...matchingProducts.filter((product) => normalize(product.productType || product.name) === typeKey)
-            .map((product) => [priceSearchProductText(product), product.tags?.join(" ") || ""].join(" "))]);
-        if (score <= 0) continue;
         const matchingTypeProducts = matchingProducts.filter((product) => normalize(product.productType || product.name) === typeKey);
-        const parentCategory = group.name;
-        const href = `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}&${matchingTypeProducts
-          .map((product) => `productType=${encodeURIComponent(product.productType || product.name)}`).filter((value, index, all) => all.indexOf(value) === index).join("&")}`;
+        const label = autocompleteTypeLabel(productType, matchingTypeProducts[0], group, subcategory, normalizedQuery);
+        const score = relevance(normalizedQuery, [label, productType, subcategory.name, group.name,
+          ...matchingTypeProducts.map(autocompleteProductText)]);
+        if (score <= 0) continue;
+        const parentCategory = label === "Mobile Accessories" ? "Mobiles" : group.name;
+        const isShortPrefix = normalizedQuery.length <= 2;
+        const canonicalLabel = typeLabel(productType, group, subcategory);
+        const href = isShortPrefix && label === "Mobile Accessories"
+          ? "/shop?categoryId=mobiles"
+          : isShortPrefix
+          ? `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}`
+          : `/shop?browseGroup=${encodeURIComponent(group.id)}&browseSubcategory=${encodeURIComponent(subcategory.id)}&${matchingTypeProducts
+            .map((product) => `productType=${encodeURIComponent(product.productType || product.name)}`).filter((value, index, all) => all.indexOf(value) === index).join("&")}`;
         const startsWithQuery = [label, productType].some((value) => startsWithSearchQuery(value, normalizedQuery));
         addCandidate(candidates, {
-          type: "category", label, parentCategory, href,
+          type: "category", kind: isShortPrefix && label !== canonicalLabel ? "subcategory" : "productType", label, parentCategory, href,
           score: score + (startsWithQuery ? 26 : 0),
         });
       }
@@ -531,7 +571,7 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
   });
   for (const { productType, products: matchingProducts } of catalogueTypes.values()) {
     const product = matchingProducts[0];
-    const score = Math.max(...matchingProducts.map((item) => relevance(normalizedQuery, [productType, priceSearchProductText(item)])));
+    const score = Math.max(...matchingProducts.map((item) => relevance(normalizedQuery, [productType, autocompleteProductText(item)])));
     if (!score) continue;
     const categoryParams = new URLSearchParams();
     if (product.categoryId) categoryParams.set("categoryId", product.categoryId);
@@ -539,6 +579,7 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
     categoryParams.set("productType", productType);
     addCandidate(candidates, {
       type: "category",
+      kind: "productType",
       label: productType,
       parentCategory: product.category || "Products",
       href: `/shop?${categoryParams.toString()}`,
@@ -546,9 +587,55 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
     });
   }
 
+  const scopedLabels = new Set([...candidates.values()]
+    .filter((candidate) => candidate.kind === "subcategory")
+    .map((candidate) => normalize(candidate.label)));
   return [...candidates.values()]
-    .sort((left, right) => right.score - left.score || left.label.localeCompare(right.label))
+    .filter((candidate) => candidate.kind !== "category" || !scopedLabels.has(normalize(candidate.label)))
+    .sort((left, right) => {
+      const priority = { category: 0, subcategory: 1, productType: 2 };
+      return priority[left.kind] - priority[right.kind]
+        || right.score - left.score
+        || left.label.localeCompare(right.label);
+    })
     .slice(0, MAX_SUGGESTIONS);
+}
+
+export function getRelatedSearchCategories(query, { products = [], categories = [], limit = 4 } = {}) {
+  const intent = parsePriceSearchQuery(query, { products, categories });
+  if (!intent.productQuery) return [];
+  const matchingProducts = products.filter((product) => matchesSearchQuery(intent, product));
+  if (!matchingProducts.length) return [];
+
+  return searchCatalogue(intent.productQuery, { products, categories })
+    .filter((suggestion) => {
+      const params = new URLSearchParams(suggestion.href.split("?")[1] || "");
+      const categoryId = params.get("categoryId");
+      const category = params.get("category");
+      const productTypes = params.getAll("productType");
+      const groupIds = params.getAll("browseGroup");
+      const subcategoryId = params.get("browseSubcategory");
+      return matchingProducts.some((product) => {
+        if (categoryId && product.categoryId !== categoryId) return false;
+        if (category && product.category !== category) return false;
+        if (productTypes.length && !productTypes.includes(product.productType || product.name)) return false;
+        if (groupIds.length && !groupIds.some((id) => {
+          const group = getCategoryGroup(id);
+          return group && matchesCategoryGroupProduct(group, product, productTypes);
+        })) return false;
+        if (subcategoryId) {
+          const subcategory = getCategorySubcategory(groupIds[0], subcategoryId);
+          if (!subcategory || !matchesCategorySubcategoryProduct(subcategory, product, productTypes)) return false;
+        }
+        return true;
+      });
+    })
+    .slice(0, Math.max(0, limit))
+    .map((suggestion) => {
+      const params = new URLSearchParams(suggestion.href.split("?")[1] || "");
+      params.set("q", query);
+      return { ...suggestion, href: `/shop?${params.toString()}` };
+    });
 }
 
 function getPriceQualifier(intent) {
