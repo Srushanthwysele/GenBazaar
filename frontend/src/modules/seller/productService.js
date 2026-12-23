@@ -40,13 +40,14 @@ export function archiveSellerProduct(productId) {
   });
 }
 
-export async function uploadSellerProductImages(files) {
+export async function uploadSellerProductImages(files, onUploadProgress) {
   const body = new FormData();
   files.forEach((file) => body.append("files", file));
   const uploaded = await apiRequest("/media/products", {
     method: "POST",
     body,
     authenticated: true,
+    onUploadProgress,
   });
   return uploaded.map((image) => ({
     url: image.url,
@@ -85,6 +86,7 @@ export function mapSellerProduct(product) {
     lowStockAlert: product.lowStockAlert ?? "",
     productAttributes: product.productAttributes || "",
     fashionAttributes: product.fashionAttributes || {},
+    reviewReason: product.reviewReason || "",
     status: String(product.status || "").toLowerCase(),
   };
 }

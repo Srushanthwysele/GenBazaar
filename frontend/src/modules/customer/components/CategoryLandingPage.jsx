@@ -6,7 +6,7 @@ import ShopByCategoryGrid from "./ShopByCategoryGrid";
 import ViewAllProductsButton from "./ViewAllProductsButton";
 import "./CategoryLandingPage.css";
 
-export default function CategoryLandingPage({ config, businesses, products = [], catalogueStatus = "success", catalogueDemoFallback = false }) {
+export default function CategoryLandingPage({ config, businesses, products = [], catalogueStatus = "success" }) {
   const availableProducts = Array.isArray(products) ? products : [];
   const categoryGroups = config.productGroupIds.map(getCategoryGroup).filter(Boolean);
   const categoryProducts = availableProducts.filter((product) =>
@@ -18,7 +18,6 @@ export default function CategoryLandingPage({ config, businesses, products = [],
       <CategoryBreadcrumb title={config.title} />
       <div className="category-landing-content">
         <CategoryHeroBanner hero={config.hero} />
-        {catalogueDemoFallback && <p className="auth-feedback" role="status">Showing local demo products because no live product listings are available.</p>}
         {catalogueStatus === "loading" ? (
           <div className="empty-state compact" role="status"><p>Loading category products…</p></div>
         ) : (

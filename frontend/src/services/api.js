@@ -63,6 +63,10 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
     }
     throw error;
   }
+  return readResponse(response, responseType);
+}
+
+async function readResponse(response, responseType) {
   if (response.status === 204) return null;
   if (response.ok && responseType === "blob") return response.blob();
 
@@ -86,15 +90,60 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
   return payload;
 }
 
+function sendFormDataWithProgress(path, { method, body, accessToken, onUploadProgress }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method || "POST", `${API_BASE_URL}${path}`);
+    xhr.setRequestHeader("Accept", "application/json");
+    if (accessToken) xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    });
+    xhr.addEventListener("load", () => {
+      const response = {
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        headers: { get: (name) => xhr.getResponseHeader(name) },
+        json: async () => JSON.parse(xhr.responseText),
+        text: async () => xhr.responseText,
+        blob: async () => new Blob([xhr.response]),
+      };
+      Promise.resolve(readResponse(response)).then(resolve, reject);
+    });
+    xhr.addEventListener("error", () => {
+      reject(new Error(
+        `Cannot reach the GenBazaar API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
+      ));
+    });
+    xhr.addEventListener("abort", () => reject(new Error("The upload was cancelled.")));
+    xhr.send(body);
+  });
+}
+
 export async function apiRequest(path, {
   method,
   body,
   authenticated = false,
   retry = true,
   responseType,
+  onUploadProgress,
 } = {}) {
   const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
   try {
+    if (
+      typeof FormData !== "undefined"
+      && body instanceof FormData
+      && typeof onUploadProgress === "function"
+    ) {
+      return await sendFormDataWithProgress(path, {
+        method,
+        body,
+        accessToken,
+        onUploadProgress,
+      });
+    }
     return await send(path, { method, body, accessToken, responseType });
   } catch (error) {
     if (
@@ -119,7 +168,14 @@ export async function apiRequest(path, {
       removeApiTokens();
       throw refreshError;
     }
-    return apiRequest(path, { method, body, authenticated, retry: false, responseType });
+    return apiRequest(path, {
+      method,
+      body,
+      authenticated,
+      retry: false,
+      responseType,
+      onUploadProgress,
+    });
   }
 }
 

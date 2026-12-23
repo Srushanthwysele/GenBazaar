@@ -1,4 +1,9 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ProductStatus, UserStatus, VerificationStatus } from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { AdminController } from './admin.module';
@@ -16,6 +21,10 @@ describe('AdminService', () => {
     status: 'active',
   };
   const transaction = {
+    product: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
     user: {
       findFirst: jest.fn(),
       update: jest.fn(),
@@ -101,6 +110,7 @@ describe('AdminService', () => {
           },
         },
         category: { name: 'Footwear', active: true, parent: null },
+        updatedAt: new Date('2026-12-01T00:00:00.000Z'),
       }]),
     );
 
@@ -108,6 +118,7 @@ describe('AdminService', () => {
       {
         id: '00000000-0000-4000-8000-000000000020',
         status: 'approved',
+        updatedAt: '2026-12-01T00:00:00.000Z',
         sellerId: '00000000-0000-4000-8000-000000000002',
         businessStatus: 'draft',
         sellerVerificationStatus: 'approved',
@@ -149,6 +160,149 @@ describe('AdminService', () => {
         }),
       }),
     );
+  });
+
+  it('requires a reason and a current pending-product version for rejection', async () => {
+    const updatedAt = new Date('2026-12-01T00:00:00.000Z');
+    const productId = '00000000-0000-4000-8000-000000000020';
+
+    await expect(
+      service.updateProductStatus(
+        productId,
+        'rejected',
+        actor,
+        '   ',
+        updatedAt.toISOString(),
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+
+    transaction.product.findUnique.mockResolvedValue({
+      id: productId,
+      status: ProductStatus.PENDING,
+      updatedAt,
+      sellerMetadata: { brand: 'Synthetic brand' },
+    });
+    transaction.product.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.updateProductStatus(
+      productId,
+      'rejected',
+      actor,
+      '  Add a clearer product photo.  ',
+      updatedAt.toISOString(),
+    );
+
+    expect(transaction.product.updateMany).toHaveBeenCalledWith({
+      where: { id: productId, status: ProductStatus.PENDING, updatedAt },
+      data: {
+        status: ProductStatus.REJECTED,
+        sellerMetadata: {
+          brand: 'Synthetic brand',
+          adminReviewReason: 'Add a clearer product photo.',
+        },
+      },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'Product rejected',
+          details: JSON.stringify({
+            status: 'rejected',
+            reason: 'Add a clearer product photo.',
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('does not approve an archived product or a stale review snapshot', async () => {
+    const productId = '00000000-0000-4000-8000-000000000020';
+    const updatedAt = new Date('2026-12-01T00:00:00.000Z');
+    transaction.product.findUnique.mockResolvedValue({
+      id: productId,
+      status: ProductStatus.ARCHIVED,
+      updatedAt,
+      sellerMetadata: null,
+    });
+
+    await expect(
+      service.updateProductStatus(
+        productId,
+        'approved',
+        actor,
+        undefined,
+        updatedAt.toISOString(),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(transaction.product.updateMany).not.toHaveBeenCalled();
+
+    transaction.product.findUnique.mockResolvedValue({
+      id: productId,
+      status: ProductStatus.PENDING,
+      updatedAt: new Date(updatedAt.getTime() + 1),
+      sellerMetadata: null,
+    });
+
+    await expect(
+      service.updateProductStatus(
+        productId,
+        'approved',
+        actor,
+        undefined,
+        updatedAt.toISOString(),
+      ),
+    ).rejects.toThrow('This product changed after you opened it.');
+    expect(transaction.product.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('clears the previous rejection reason when approving a resubmitted product', async () => {
+    const productId = '00000000-0000-4000-8000-000000000020';
+    const updatedAt = new Date('2026-12-01T00:00:00.000Z');
+    transaction.product.findUnique.mockResolvedValue({
+      id: productId,
+      status: ProductStatus.PENDING,
+      updatedAt,
+      sellerMetadata: {
+        brand: 'Synthetic brand',
+        adminReviewReason: 'Previous correction',
+      },
+    });
+    transaction.product.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.updateProductStatus(
+      productId,
+      'approved',
+      actor,
+      undefined,
+      updatedAt.toISOString(),
+    );
+
+    expect(transaction.product.updateMany).toHaveBeenCalledWith({
+      where: { id: productId, status: ProductStatus.PENDING, updatedAt },
+      data: {
+        status: ProductStatus.APPROVED,
+        sellerMetadata: { brand: 'Synthetic brand' },
+      },
+    });
+  });
+
+  it('restricts product moderation to Super Admin and Operations Admin', () => {
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
+
+    expect(() =>
+      controller.updateProductStatus(
+        actor,
+        '00000000-0000-4000-8000-000000000020',
+        {
+          status: 'approved',
+          expectedUpdatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ),
+    ).toThrow(ForbiddenException);
   });
 
   it('requires notes for an Other customer suspension reason', async () => {

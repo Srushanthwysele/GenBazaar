@@ -37,6 +37,7 @@ type SellerMetadata = {
   productAttributes?: string | null;
   fashionAttributes?: Record<string, string> | null;
   productCode?: string | null;
+  adminReviewReason?: string | null;
 };
 
 type SelectedProductCategory = {
@@ -107,6 +108,7 @@ function sellerProductResponse(product: SellerProduct) {
     lowStockAlert: metadata.lowStockAlert ?? null,
     productAttributes: metadata.productAttributes ?? '',
     fashionAttributes: metadata.fashionAttributes ?? {},
+    reviewReason: metadata.adminReviewReason ?? null,
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
   };
@@ -117,6 +119,7 @@ function validateProductText(
   name: string,
   description: string,
   price = input.price,
+  mrp = input.mrp,
 ) {
   if (name.length < 2) {
     throw new BadRequestException(
@@ -126,12 +129,7 @@ function validateProductText(
   if (!description.trim()) {
     throw new BadRequestException('A product description is required.');
   }
-  if (
-    input.mrp !== undefined &&
-    input.mrp !== null &&
-    price !== undefined &&
-    input.mrp < price
-  ) {
+  if (mrp !== undefined && mrp !== null && price !== undefined && mrp < price) {
     throw new BadRequestException(
       'MRP cannot be lower than the selling price.',
     );
@@ -361,8 +359,14 @@ export class SellerProductsService {
               ? input.description.trim()
               : '';
         const price = input.price ?? Number(current.price);
-        validateProductText(input, name, description ?? '', price);
         const metadata = metadataWithInput(current.sellerMetadata, input);
+        validateProductText(
+          input,
+          name,
+          description ?? '',
+          price,
+          metadata.mrp,
+        );
         const currentMetadata = metadataOf(current.sellerMetadata);
         const categoryId = input.categoryId ?? current.categoryId;
         const category = await tx.category.findFirst({

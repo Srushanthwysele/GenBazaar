@@ -142,6 +142,8 @@ import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
 import TrackOrder from "./modules/customer/pages/TrackOrder";
+import CustomerOrdersPage from "./modules/customer/pages/CustomerOrdersPage";
+import SellerOrdersPortal from "./modules/seller/SellerOrdersPortal";
 import ScratchAndWinPage, { MyRewardsSection } from "./modules/customer/pages/ScratchAndWin";
 import { ExclusiveOffersPage, GiftCardsPage, ReferAndEarnPage, RewardHistoryPage, RewardsHubPage, VouchersPage } from "./modules/customer/pages/RewardsHub";
 import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
@@ -152,6 +154,7 @@ import MobileNavigation from "./components/navigation/MobileNavigation";
 import Logo from "./components/Logo";
 import CartQuantityControl, { CartQuantityContext } from "./components/CartQuantityControl";
 import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocality, getHyderabadLocalityByPin, getNearestHyderabadLocality, HYDERABAD_LOCALITIES } from "./modules/customer/businessCatalog";
+import { getDemoProductCategoryFallbackImagePath } from "./modules/customer/demoProductCatalog.js";
 import ProductFilters from "./components/product/ProductFilters";
 import {
   FORMAL_SHIRT_FILTER_SECTIONS,
@@ -291,6 +294,10 @@ const categories = [
   { id: "local-handmade-products", name: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: HEALTHCARE_CATEGORY_ID, name: HEALTHCARE_CATEGORY_NAME, image: HEALTHCARE_SUBCATEGORIES[3].image, requiresFssai: false, requiresHealthcareReview: true, subcategories: HEALTHCARE_SUBCATEGORIES.map(({ name }) => name) },
 ];
+const demoCategories = categories.map((category) => ({
+  ...category,
+  image: getDemoProductCategoryFallbackImagePath(category.id),
+}));
 
 function getCategoryHref(category) {
   if (category?.id === HEALTHCARE_CATEGORY_ID || category?.name === HEALTHCARE_CATEGORY_NAME) return "/health-wellness";
@@ -318,8 +325,8 @@ function ProductThumbnail({ product, placeholderClassName, imageClassName, loadi
     return <img className={imageClassName} src={image} alt={product.name} loading={loading} onError={() => setImageFailed(true)} />;
   }
   return (
-    <span className={placeholderClassName} role="img" aria-label={`${product.name}: ${product.imagePending ? "demo photo pending" : "product photo unavailable"}`}>
-      {product.imagePending ? "Demo photo pending" : "Product photo unavailable"}
+    <span className={placeholderClassName} role="img" aria-label={`${product.name}: product photo unavailable`}>
+      Product photo unavailable
     </span>
   );
 }
@@ -2406,7 +2413,7 @@ function CategoryCard({ category, onSelect, selectedCategoryId }) {
   );
 }
 
-function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus }) {
+function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus, catalogueDemoFallback }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const allProducts = catalogueProducts;
   return (
@@ -2438,13 +2445,13 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} /></Reveal>
 
-        <Reveal><FeaturedProducts categories={marketplace.storefrontCategories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        <Reveal><FeaturedProducts categories={catalogueDemoFallback ? categories : marketplace.storefrontCategories} products={allProducts} demoProducts={catalogueDemoFallback ? demoFeaturedProducts : []} catalogueStatus={catalogueStatus} demoFallback={catalogueDemoFallback} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
       </main>
     </>
   );
 }
 
-function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueDemoFallback = false }) {
+function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success" }) {
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const healthcareProducts = allProducts.filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID);
   const healthcareDeals = healthcareProducts.filter((product) => product.originalPrice > product.price);
@@ -2456,7 +2463,6 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
       <h1>Health & Wellness</h1>
       <p>Shop practical health monitoring, hygiene, fitness, mobility and daily-care accessories from local storefronts.</p>
       <p className="healthcare-demo-notice" role="note">General wellness accessories only. Medicines, prescription products and pharmaceutical goods are not sold on DailyMrt.</p>
-      {catalogueDemoFallback && <p className="auth-feedback" role="status">Showing local demo products because no live product listings are available.</p>}
       <Link className="button primary" to={`/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`}>Explore Health & Wellness</Link>
     </section>
 
@@ -2490,7 +2496,9 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 
 function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
   const marketplace = useContext(MarketplaceDemoContext);
-  const categories = marketplace.storefrontCategories;
+  const categories = catalogueDemoFallback || marketplace.categoryLoadError
+    ? demoCategories
+    : marketplace.storefrontCategories;
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2913,7 +2921,6 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
   return (
     <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
-      {catalogueDemoFallback && catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
@@ -3029,11 +3036,11 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
               <button type="button" className="clear-all-filters" onClick={clearAllShopFilters}>CLEAR ALL</button>
             </div>
           )}
+          </>}
           {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
           </> : fashion ? <div className="empty-state compact"><h2>No matching fashion products</h2><p>Remove a filter or try a wider price range.</p><button type="button" className="button primary" onClick={clearFashion}>Clear filters</button></div> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
-          </>}
         </section>
       </div>
       <UiDrawer open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)} title="Filters" className="shop-filter-drawer">
@@ -3051,7 +3058,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 
 function Categories() {
   const marketplace = useContext(MarketplaceDemoContext);
-  const categories = marketplace.storefrontCategories;
+  const categories = marketplace.catalogueDemoFallback || marketplace.categoryLoadError
+    ? demoCategories
+    : marketplace.storefrontCategories;
   const [selectedCategory, setSelectedCategory] = useState(null);
   const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
 
@@ -3489,7 +3498,7 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         <div ref={galleryRef} className="detail-gallery" style={{ viewTransitionName: `product-image-${product.id}` }}>
           {product.image && !imageFailed
             ? <img src={product.image} alt={product.name} loading="eager" onError={() => setImageFailed(true)} />
-            : <div className="detail-image-placeholder">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>}
+            : <div className="detail-image-placeholder">Product photo unavailable</div>}
           <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
           <VirtualTryOn product={product} user={cartState?.user} onAdd={(item, quantity) => onAdd(item, quantity, galleryRef.current?.querySelector("img"))} />
         </div>
@@ -3558,6 +3567,8 @@ function CartItemRow({ item, availability, selected, onSelectionChange, onQuanti
   const isOutOfStock = availability.status === "out_of_stock" || availability.status === "unavailable";
   const hasInsufficientQuantity = availability.status === "available" && item.quantity > stock;
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
+  const sizes = productSizes(item);
+  const options = sizes || item.options;
   const sellerSlug = item.sellerSlug || (item.seller || "dailymrt").toLowerCase().replaceAll(" ", "-");
   const quantityOptions = stock === null
     ? Array.from({ length: Math.max(1, item.quantity) }, (_, index) => index + 1)
@@ -6446,6 +6457,12 @@ function getOrdersForSeller(orders, user) {
 }
 
 function SellerOrderManagement({ user }) {
+  return isBackendSession()
+    ? <SellerOrdersPortal />
+    : <DemoSellerOrderManagement user={user} />;
+}
+
+function DemoSellerOrderManagement({ user }) {
   const snapshot = useSyncExternalStore(orderTrackingService.subscribe, orderTrackingService.getSnapshot, orderTrackingService.getSnapshot);
   const allOrders = useMemo(() => orderTrackingService.getOrders(), [snapshot]);
   const location = useLocation();
@@ -8680,6 +8697,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   <span className="seller-product-category">{category?.name || "Category unavailable"}{product.subcategory ? ` · ${product.subcategory}` : ""}</span>
                   <h3>{product.name || "Untitled product"}</h3>
                   {product.brand && <p className="seller-product-brand">{product.brand}</p>}
+                  {product.status === "rejected" && product.reviewReason && <p className="seller-product-restriction">Admin feedback: {product.reviewReason}</p>}
                   <div className="seller-product-price-row">
                     <strong>{Number.isFinite(price) && product.sellingPrice !== "" && product.sellingPrice != null ? formatCurrency(price) : "Price not added"}</strong>
                     {mrp > price && <del>{formatCurrency(mrp)}</del>}
@@ -8734,6 +8752,8 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState("");
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [photoUploadProgress, setPhotoUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
     name: product?.name || "",
@@ -8769,14 +8789,34 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
   }
 
   async function addPhotos(files) {
-    if (!files.length) return;
+    if (!files.length || uploadingPhotos) return;
     setPhotoError("");
     if (files.length > 5 - form.photos.length) {
       setPhotoError("You can add up to 5 product photos.");
       return;
     }
+    const extensionsByType = {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/webp": [".webp"],
+    };
+    const invalidFile = files.find((file) => {
+      const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+      return !file.size
+        || file.size > 5 * 1024 * 1024
+        || !extensionsByType[file.type]?.includes(extension);
+    });
+    if (invalidFile) {
+      setPhotoError("Choose JPG, PNG or WebP photos with matching file extensions, each under 5 MB.");
+      return;
+    }
+    setUploadingPhotos(true);
+    setPhotoUploadProgress(0);
     try {
-      const uploaded = await uploadSellerProductImages(files);
+      const uploaded = await uploadSellerProductImages(files, setPhotoUploadProgress);
+      if (uploaded.length !== files.length) {
+        throw new Error("The server did not save every selected photo.");
+      }
       const nextPhotos = uploaded.map((photo, index) => ({
         ...photo,
         id: photo.url,
@@ -8789,6 +8829,9 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
       }));
     } catch (uploadError) {
       setPhotoError(uploadError instanceof Error ? uploadError.message : "Could not upload the selected photos.");
+    } finally {
+      setUploadingPhotos(false);
+      setPhotoUploadProgress(0);
     }
   }
 
@@ -8910,15 +8953,16 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
             <div className="seller-product-upload-area">
               <ImagePlus size={30} />
               <strong>Choose photos of your product</strong>
-              <span>You can add more than one photo. Choose one as the main photo.</span>
+              <span>JPG, PNG or WebP · up to 5 MB each. Choose one as the main photo.</span>
               <div className="seller-product-upload-actions">
-                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/*" multiple onChange={(event) => {
+                <input ref={galleryInput} className="seller-product-file-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple disabled={uploadingPhotos} onChange={(event) => {
                   addPhotos(Array.from(event.currentTarget.files || []));
                   event.currentTarget.value = "";
                 }} aria-label="Choose photos from gallery" />
                 <ProductCamera onPhoto={(file) => addPhotos([file])} onGallery={() => galleryInput.current?.click()} />
-                <Button type="button" onClick={() => galleryInput.current?.click()}><ImagePlus size={17} />Choose from gallery</Button>
+                <Button type="button" disabled={uploadingPhotos} onClick={() => galleryInput.current?.click()}><ImagePlus size={17} />{uploadingPhotos ? "Uploading…" : "Choose from gallery"}</Button>
               </div>
+              {uploadingPhotos && <div className="seller-product-upload-progress" role="status"><span>Uploading product photos: {photoUploadProgress}%</span><progress aria-label="Uploading product photos" max="100" value={photoUploadProgress} /></div>}
               {photoError && <p className="seller-product-form-error" role="alert">{photoError}</p>}
             </div>
             {form.photos.length > 0 && <div className="seller-product-photo-grid" aria-label="Selected product photos">
@@ -9755,6 +9799,7 @@ export default function App() {
       storefrontCategories,
       categoryLoading,
       categoryLoadError,
+      catalogueDemoFallback: useDemoCatalogue,
       setCategories: setManagedCategories,
       sellerProducts,
       setSellerProducts,
@@ -9767,7 +9812,9 @@ export default function App() {
     }}>
     <>
       {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
-      {isMarketplacePortal && categoryLoadError && <div className="session-error" role="alert">{categoryLoadError}</div>}
+      {isMarketplacePortal && catalogueState.error && !useDemoCatalogue && <div className="session-error" role="alert">Product catalogue request failed: {catalogueState.error} The last successful catalogue snapshot remains visible.</div>}
+      {isMarketplacePortal && useDemoCatalogue && <div className="catalogue-demo-notice" role="status">Showing sample demo products; they are not live listings.</div>}
+      {isMarketplacePortal && categoryLoadError && !useDemoCatalogue && <div className="session-error" role="alert">{categoryLoadError}</div>}
       {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
         ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : "Address"} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
@@ -9784,12 +9831,12 @@ export default function App() {
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
-          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} />} />
+          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />} />
           {CATEGORY_LANDING_PAGES.map((page) => (
             <Route
               key={page.route}
               path={page.route}
-              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueState.status} />}
             />
           ))}
           <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
@@ -9802,7 +9849,7 @@ export default function App() {
 <Route path="/exclusive-offers" element={authState.user?.role === "customer" ? <ExclusiveOffersPage user={authState.user} products={allProducts} businesses={businesses} salesSlides={salesSlides} homeCampaigns={homeCampaigns} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view exclusive offers.", returnTo: "/exclusive-offers" }} />} />
 <Route path="/gift-cards" element={authState.user?.role === "customer" ? <GiftCardsPage user={authState.user} onAdd={addToCart} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view demo gift cards.", returnTo: "/gift-cards" }} />} />
 <Route path="/refer-and-earn" element={authState.user?.role === "customer" ? <ReferAndEarnPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view Refer & Earn.", returnTo: "/refer-and-earn" }} />} />
-<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />} />
+<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} />} />
           <Route path="/healthcare" element={<Navigate to="/health-wellness" replace />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />
@@ -9835,9 +9882,10 @@ export default function App() {
           <Route path="/coupons" element={authState.user?.role === "customer" ? <Navigate to="/vouchers" replace /> : <Coupons user={authState.user} onSignOut={signOut} />} />
           <Route path="/contact" element={<Navigate to={SUPPORT_ROUTE} replace state={createSupportState({ section: "contact" })} />} />
           <Route path="/help-center" element={<HelpCenterExperience user={authState.user} orders={orders} />} />
-          <Route path="/orders" element={<OrderHistory user={authState.user} orders={orders} onSignOut={signOut} />} />
-          <Route path="/track-order" element={<TrackOrder user={authState.user} orders={orders} />} />
-          <Route path="/track-order/:orderId" element={<TrackOrder user={authState.user} orders={orders} />} />
+          <Route path="/orders/:orderId" element={authState.user?.role === "customer" && isBackendSession() ? <CustomerOrdersPage /> : <Navigate to="/orders" replace />} />
+          <Route path="/orders" element={authState.user?.role === "customer" && isBackendSession() ? <CustomerOrdersPage /> : <OrderHistory user={authState.user} orders={orders} onSignOut={signOut} />} />
+          <Route path="/track-order" element={authState.user?.role === "customer" && isBackendSession() ? <Navigate to="/orders" replace /> : <TrackOrder user={authState.user} orders={orders} />} />
+          <Route path="/track-order/:orderId" element={authState.user?.role === "customer" && isBackendSession() ? <CustomerOrdersPage /> : <TrackOrder user={authState.user} orders={orders} />} />
           <Route path="/seller/products/new" element={<SellerPage view="products" productMode="create" user={authState.user} onSignOut={signOut} />} />
           <Route path="/seller/products/:productId/edit" element={<SellerProductEditRoute user={authState.user} onSignOut={signOut} />} />
           <Route path="/seller/orders/:orderId" element={<SellerPage view="orders" user={authState.user} onSignOut={signOut} />} />

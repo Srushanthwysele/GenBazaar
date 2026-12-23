@@ -181,7 +181,7 @@ export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWis
               {hasAlternateImage && <img className="featured-product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" onError={() => setAlternateImageFailed(true)} />}
             </>
           ) : (
-            <div className="featured-image-missing">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>
+            <div className="featured-image-missing">Product photo unavailable</div>
           )}
         </div>
         <button type="button" className={`featured-wishlist ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={handleWishlist}>
@@ -219,7 +219,7 @@ export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWis
   );
 }
 
-export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist }) {
+export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist, catalogueStatus, demoFallback }) {
   const [activeCategory, setActiveCategory] = useState("all");
   const [visibleCount, setVisibleCount] = useState(categories.length);
   const [gridColumnCount, setGridColumnCount] = useState(6);
@@ -296,7 +296,9 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         <div><span className="eyebrow">Curated finds</span><h2 id="featured-products-heading">Featured products</h2></div>
         <Link to="/shop" className="text-link">Shop all</Link>
       </div>
-      <p className="featured-demo-note">Demo products, sellers, prices and locations are sample data—not live listings.</p>
+      {demoFallback && <p className="featured-demo-note" role="note">Sample demo products are shown as a fallback; they are not live listings.</p>}
+      {catalogueStatus === "loading" && <p className="featured-demo-note" role="status">Loading the live product catalogue…</p>}
+      {catalogueStatus === "success" && products.length === 0 && !demoFallback && <p className="featured-demo-note" role="status">No live products are available yet.</p>}
       <div className="featured-category-filter">
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories left" onClick={() => scrollCategories(-1)}><FeaturedIcon name="chevronLeft" /></button>
         <div className="featured-filter-track" ref={filterTrack} aria-label="Filter featured products by category">

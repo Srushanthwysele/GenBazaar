@@ -32,10 +32,14 @@ export function listAdminProducts() {
   return apiRequest("/admin/products", { authenticated: true });
 }
 
-export function updateAdminProductStatus(productId, status) {
+export function updateAdminProductStatus(productId, status, reason, expectedUpdatedAt) {
   return apiRequest(`/admin/products/${productId}/status`, {
     method: "PATCH",
-    body: { status },
+    body: {
+      status,
+      expectedUpdatedAt,
+      ...(reason ? { reason } : {}),
+    },
     authenticated: true,
   });
 }

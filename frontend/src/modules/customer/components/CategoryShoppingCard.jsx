@@ -10,7 +10,7 @@ export default function CategoryShoppingCard({ item, groupId, defaultSubcategory
   const subcategoryId = item.subcategoryId || defaultSubcategoryId;
   const subcategory = getCategorySubcategory(resolvedGroupId, subcategoryId);
   const productTypes = Array.isArray(item.filter) ? item.filter : item.filter ? [item.filter] : [];
-  const available = !item.comingSoon && Boolean(subcategory)
+  const available = Boolean(subcategory)
     && products.some((product) => matchesCategorySubcategoryProduct(subcategory, product, productTypes));
 
   return (
@@ -27,14 +27,13 @@ export default function CategoryShoppingCard({ item, groupId, defaultSubcategory
         </Link>
       )
       : (
-        <article className="category-shopping-card is-coming-soon" aria-label={`${item.name}: coming soon`}>
-          <span className="category-coming-soon-image" aria-hidden="true">
+        <article className="category-shopping-card is-unavailable" aria-label={`${item.name}: no products available`}>
+          <span className="category-shopping-image">
             {item.image && <img src={item.image} alt="" loading="lazy" />}
-            <span>Coming Soon</span>
           </span>
           <span className="category-shopping-copy">
             <strong>{item.name}</strong>
-            <span>Coming Soon</span>
+            <span>No products available</span>
           </span>
         </article>
       )

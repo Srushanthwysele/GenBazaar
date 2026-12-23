@@ -25,7 +25,10 @@ function product(status: ProductStatus = ProductStatus.DRAFT) {
     images: [],
     inventory: { quantity: 5, reserved: 2 },
     variants: [],
-    sellerMetadata: { brand: 'Synthetic brand' },
+    sellerMetadata: {
+      brand: 'Synthetic brand',
+      adminReviewReason: 'Synthetic correction reason',
+    },
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     business: {
@@ -85,6 +88,7 @@ describe('SellerProductsService', () => {
         id: productId,
         sellerId,
         inventory: { quantity: 5, reserved: 2, availableQuantity: 3 },
+        reviewReason: 'Synthetic correction reason',
       }),
     ]);
     expect(prisma.product.findMany).toHaveBeenCalledWith(
@@ -139,6 +143,18 @@ describe('SellerProductsService', () => {
         name: 'Attempted cross-seller edit',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.product.update).not.toHaveBeenCalled();
+  });
+
+  it('does not allow a price update to exceed an existing MRP', async () => {
+    tx.product.findFirst.mockResolvedValue({
+      ...product(),
+      sellerMetadata: { mrp: 100 },
+    });
+
+    await expect(
+      service.update(sellerId, productId, { price: 150 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(tx.product.update).not.toHaveBeenCalled();
   });
 

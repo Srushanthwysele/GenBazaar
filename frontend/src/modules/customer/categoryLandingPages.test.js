@@ -47,11 +47,11 @@ test("category landing pages reference existing local images", () => {
   }
 });
 
-test("every active category card filters to an existing product type", () => {
+test("every category card has a matching demo product type", () => {
   for (const page of CATEGORY_LANDING_PAGES) {
     for (const section of page.sections) {
       for (const item of section.items) {
-        if (item.comingSoon) continue;
+        assert.equal(item.comingSoon, undefined, `${page.route}: ${item.name} must not be marked coming soon`);
         const groupId = item.groupId || section.groupId || page.groupId;
         const subcategoryId = item.subcategoryId || section.subcategoryId || section.id;
         const subcategory = getCategorySubcategory(groupId, subcategoryId);

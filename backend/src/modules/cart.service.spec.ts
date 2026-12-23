@@ -34,6 +34,8 @@ function makeProduct(overrides: Record<string, unknown> = {}) {
       name: 'Synthetic category',
       slug: 'synthetic-category',
       active: true,
+      parentId: null,
+      parent: null,
     },
     ...overrides,
   };
@@ -146,6 +148,35 @@ describe('CartService', () => {
       service.addItem(userId, { productId, quantity: 3 }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.cartItem.create).not.toHaveBeenCalled();
+  });
+
+  it('does not present a child category product as available when its parent is inactive', async () => {
+    const { service, tx } = createService();
+    tx.cart.findUnique.mockResolvedValue({
+      ...makeCartRecord(),
+      items: [
+        {
+          ...makeCartRecord().items[0],
+          product: makeProduct({
+            category: {
+              name: 'Synthetic subcategory',
+              slug: 'synthetic-subcategory',
+              active: true,
+              parentId: 'parent-category',
+              parent: { active: false },
+            },
+          }),
+        },
+      ],
+    });
+
+    const cart = await service.getCart(userId);
+
+    expect(cart.items[0]).toMatchObject({
+      availability: 'unavailable',
+      inStock: false,
+      canFulfill: false,
+    });
   });
 
   it('rejects stale quantity updates rather than overwriting another device', async () => {

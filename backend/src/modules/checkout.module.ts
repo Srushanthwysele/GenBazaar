@@ -6,5 +6,6 @@ import { InventoryReservationService } from './inventory-reservation.service';
 @Module({
   controllers: [CheckoutController],
   providers: [CheckoutService, InventoryReservationService],
+  exports: [CheckoutService, InventoryReservationService],
 })
 export class CheckoutModule {}

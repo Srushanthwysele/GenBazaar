@@ -1,14 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import {
-  BusinessStatus,
-  ProductStatus,
-  ReviewStatus,
-  UserStatus,
-  VerificationStatus,
-  Prisma,
-} from '@prisma/client';
+import { ReviewStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { ProductQueryDto } from './dto/product-query.dto';
+import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
 
 const PRODUCT_INCLUDE = {
   category: { include: { parent: true } },
@@ -36,27 +30,6 @@ type PublicSellerMetadata = {
   productAttributes?: string | null;
   fashionAttributes?: Record<string, string> | null;
 };
-
-const PUBLISHED_PRODUCT_FILTER = {
-  status: ProductStatus.APPROVED,
-  business: {
-    is: {
-      status: BusinessStatus.ACTIVE,
-      seller: {
-        is: {
-          verificationStatus: VerificationStatus.APPROVED,
-          user: { is: { status: UserStatus.ACTIVE } },
-        },
-      },
-    },
-  },
-  category: {
-    is: {
-      active: true,
-      OR: [{ parentId: null }, { parent: { is: { active: true } } }],
-    },
-  },
-} satisfies Prisma.ProductWhereInput;
 
 function availableQuantity(product: ProductWithDetails) {
   return Math.max(

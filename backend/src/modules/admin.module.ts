@@ -55,7 +55,13 @@ export class AdminController {
     @Body() input: AdminProductStatusDto,
   ) {
     this.assertAdmin(user, ['super_admin', 'operations_admin']);
-    return this.adminService.updateProductStatus(productId, input.status, user);
+    return this.adminService.updateProductStatus(
+      productId,
+      input.status,
+      user,
+      input.reason,
+      input.expectedUpdatedAt,
+    );
   }
 
   @Get('orders')

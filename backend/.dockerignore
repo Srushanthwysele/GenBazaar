@@ -4,3 +4,5 @@ dist
 .env.local
 .git
 coverage
+private/seller-documents
+private/product-images

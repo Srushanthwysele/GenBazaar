@@ -2,12 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveCatalogueDisplay } from "./catalogueDisplay.js";
 
-test("keeps a successful empty catalogue empty instead of substituting demo products", () => {
+test("uses demo products when the successful live catalogue is empty", () => {
   const demoProducts = [{ id: "demo-product" }];
 
   assert.deepEqual(
     resolveCatalogueDisplay({ status: "success", items: [] }, demoProducts),
-    { products: [], isDemoFallback: false },
+    { products: demoProducts, isDemoFallback: true },
+  );
+});
+
+test("prefers live products when the catalogue contains listings", () => {
+  const liveProducts = [{ id: "live-product" }];
+
+  assert.deepEqual(
+    resolveCatalogueDisplay({ status: "success", items: liveProducts }, [
+      { id: "demo-product" },
+    ]),
+    { products: liveProducts, isDemoFallback: false },
   );
 });
 

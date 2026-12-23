@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -684,6 +685,7 @@ export class AdminService {
       return {
         id: product.id,
         name: product.name,
+        updatedAt: product.updatedAt.toISOString(),
         seller: product.business.name,
         sellerId: product.business.seller.userId,
         category: product.category.name,
@@ -703,32 +705,100 @@ export class AdminService {
     productId: string,
     status: 'approved' | 'rejected' | 'inactive',
     actor: AuthUser,
+    reason: string | undefined,
+    expectedUpdatedAt: string,
   ) {
-    const product = await this.prisma.product.findUnique({
-      where: { id: productId },
-      select: { id: true },
-    });
-    if (!product) throw new NotFoundException('Product not found.');
+    const normalizedReason = reason?.trim();
+    if (status === 'rejected' && !normalizedReason) {
+      throw new BadRequestException(
+        'Provide a reason when rejecting a product.',
+      );
+    }
+    if (normalizedReason && normalizedReason.length > 1000) {
+      throw new BadRequestException(
+        'Product review reasons must be 1000 characters or fewer.',
+      );
+    }
+    const expectedDate = new Date(expectedUpdatedAt);
+    if (Number.isNaN(expectedDate.getTime())) {
+      throw new BadRequestException('A valid product version is required.');
+    }
+
     const nextStatus =
       status === 'approved'
         ? ProductStatus.APPROVED
         : status === 'rejected'
           ? ProductStatus.REJECTED
           : ProductStatus.INACTIVE;
-    await this.prisma.$transaction([
-      this.prisma.product.update({
-        where: { id: product.id },
-        data: { status: nextStatus },
-      }),
-      this.prisma.auditLog.create({
+
+    await this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: {
+          id: true,
+          status: true,
+          updatedAt: true,
+          sellerMetadata: true,
+        },
+      });
+      if (!product) throw new NotFoundException('Product not found.');
+      if (product.updatedAt.getTime() !== expectedDate.getTime()) {
+        throw new ConflictException(
+          'This product changed after you opened it. Refresh the review queue.',
+        );
+      }
+
+      const expectedStatus =
+        status === 'inactive' ? ProductStatus.APPROVED : ProductStatus.PENDING;
+      if (product.status !== expectedStatus) {
+        throw new ConflictException(
+          status === 'inactive'
+            ? 'Only approved products can be deactivated.'
+            : 'Only products pending review can be approved or rejected.',
+        );
+      }
+
+      const metadata =
+        product.sellerMetadata &&
+        typeof product.sellerMetadata === 'object' &&
+        !Array.isArray(product.sellerMetadata)
+          ? { ...product.sellerMetadata }
+          : {};
+      if (status === 'rejected') {
+        metadata.adminReviewReason = normalizedReason!;
+      } else if (status === 'approved') {
+        delete metadata.adminReviewReason;
+      }
+
+      const updated = await tx.product.updateMany({
+        where: {
+          id: product.id,
+          status: expectedStatus,
+          updatedAt: product.updatedAt,
+        },
+        data: {
+          status: nextStatus,
+          ...(status !== 'inactive' ? { sellerMetadata: metadata } : {}),
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'This product changed while the review was in progress. Refresh the review queue.',
+        );
+      }
+
+      await tx.auditLog.create({
         data: {
           actorId: actor.id,
           action: `Product ${status}`,
           record: product.id,
-          details: JSON.stringify({ status }),
+          details: JSON.stringify({
+            status,
+            ...(status === 'rejected' ? { reason: normalizedReason } : {}),
+          }),
         },
-      }),
-    ]);
+      });
+    });
     return { productId, status };
   }
 

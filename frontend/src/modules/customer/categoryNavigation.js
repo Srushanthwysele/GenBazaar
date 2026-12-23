@@ -85,7 +85,7 @@ function isKidsFootwear(product) {
 export const REQUESTED_CATEGORY_GROUPS = [
   group("electronics", "Electronics", [
     subcategory("mobiles", "Mobiles", ["mobiles"], /smartphone|feature phone/i),
-    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|hub|smart\s?watch/i),
+    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|hub|smart\s?watch|open.box/i),
     subcategory("computers", "Computers", ["electronics"], /laptop|computer|monitor|hard drive|flash drive|webcam|cooling pad|ssd|keyboard|mouse|printer/i),
     subcategory("tablets", "Tablets", ["electronics"], /tablet/i),
     subcategory("tvs", "TVs", ["electronics"], /smart tv|television|soundbar/i),
@@ -103,7 +103,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("home-appliances", "Home Appliances", ["home-furniture", "kitchen", "electronics"], /lamp|light|appliance|cleaning|storage/i),
   ]),
   group("mens-fashion", "Men's Fashion", [
-    subcategory("mens-clothing", "Clothing", ["fashion-men"], /shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat/i),
+    subcategory("mens-clothing", "Clothing", ["fashion-men"], /shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat|innerwear|underwear/i),
     subcategory("mens-footwear", "Footwear", ["footwear"], isMensFootwear),
     subcategory("mens-grooming", "Grooming", ["beauty-personal-care"], isMensGrooming),
     subcategory("mens-watches", "Watches", ["electronics", "jewellery-accessories"], isMensWatch),
@@ -212,7 +212,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("home-kitchen-furniture", "Home, Kitchen & Furniture", [
     subcategory("kitchenware", "Kitchenware", ["kitchen", "local-handmade-products"], /pressure cooker|cookware|dinner|utensil|kadai|saucepan|plate|bottle|lunch box|spice jar|rice cooker|bowl|knife|chopping|strainer|steamer|tiffin|casserole|colander|mug|cup/i),
     subcategory("furniture", "Furniture", ["home-furniture"], /sofa|table|chair|bed|bookshelf|wardrobe|rack|cabinet|shelf|bean bag|ottoman|sideboard|console/i),
-    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
+    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel|bedsheet|bathroom/i),
     subcategory("decor", "Decor", ["home-furniture", "local-handmade-products"], /decor|mirror|wall hanging|vase|frame|diyas|dream catcher|clock|coaster|tray|bouquet/i),
     subcategory("lighting", "Lighting", ["home-furniture", "local-handmade-products"], /lamp|lantern|diya|light/i),
     subcategory("gardening", "Gardening", ["home-furniture", "local-handmade-products"], /garden|planter|terracotta pot|plant/i),
@@ -228,7 +228,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("grocery-food-nutrition", "Grocery, Food & Nutrition", [
     subcategory("staples", "Staples", ["grocery-essentials", "local-handmade-products"], /rice|atta|dal|flour|oil|ghee|jaggery|millet/i),
     subcategory("fresh-food", "Fresh Food", ["grocery-essentials"], /fresh|fruit|vegetable|produce/i),
-    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /pickle|podi|masala|papad|pack|chikki|laddu|murukku/i),
+    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /pickle|podi|masala|papad|pack|chikki|laddu|murukku|bakery|chocolate/i),
     subcategory("beverages", "Beverages", ["grocery-essentials", "local-handmade-products"], /tea|coffee|beverage|drink|honey/i),
     subcategory("snacks", "Snacks", ["grocery-essentials", "local-handmade-products"], /murukku|laddu|chikki|snack|roasted peanuts|papad/i),
     subcategory("nutrition", "Nutrition", ["grocery-essentials", "local-handmade-products"], /dry fruits|nutrition|ragi|millet|honey|green tea/i),
@@ -289,8 +289,8 @@ const LEGACY_CATEGORY_GROUPS = [
     subcategory("skin-care", "Skin Care", ["beauty-personal-care"], /face|skin|serum|cream|sunscreen|toner|scrub|moisturizer|cleanser/i),
     subcategory("hair-care", "Hair Care", ["beauty-personal-care"], /hair|shampoo|conditioner|comb/i),
     subcategory("bath-body", "Bath & Body", ["beauty-personal-care"], /soap|body lotion|body wash|hand cream/i),
-    subcategory("makeup", "Makeup", ["beauty-personal-care"], /lipstick|kajal|powder|makeup|nail polish/i),
-    subcategory("grooming", "Grooming", ["beauty-personal-care"], /beard|grooming|hair styling/i),
+    subcategory("makeup", "Makeup", ["beauty-personal-care"], /lipstick|kajal|powder|makeup|nail polish|foundation/i),
+    subcategory("grooming", "Grooming", ["beauty-personal-care"], /beard|grooming|hair styling|perfume|deodorant|shaving/i),
   ]),
   group("footwear", "Footwear", [
     subcategory("mens-footwear-all", "Men's Footwear", ["footwear"], isMensFootwear),

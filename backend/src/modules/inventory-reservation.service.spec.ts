@@ -132,4 +132,63 @@ describe('InventoryReservationService', () => {
     ).resolves.toBeUndefined();
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
+
+  it('releases only the selected seller products and records each release once', async () => {
+    tx.inventoryReservation.findMany.mockResolvedValue([
+      {
+        id: 'reservation-a',
+        productId: 'product-a',
+        quantity: 2,
+        status: InventoryReservationStatus.RESERVED,
+      },
+    ]);
+    tx.$queryRaw.mockResolvedValue([{ id: 'inventory-a' }]);
+    tx.inventoryReservation.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.releaseProductsInTransaction(
+      tx as never,
+      'order-id',
+      ['product-a'],
+    );
+
+    expect(tx.inventoryReservation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { orderId: 'order-id', productId: { in: ['product-a'] } },
+      }),
+    );
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(tx.inventoryReservation.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ['reservation-a'] },
+        status: InventoryReservationStatus.RESERVED,
+      },
+      data: {
+        status: InventoryReservationStatus.RELEASED,
+        releasedAt: expect.any(Date),
+      },
+    });
+  });
+
+  it('does not release inventory twice when a reservation is already terminal', async () => {
+    tx.inventoryReservation.findMany.mockResolvedValue([
+      {
+        id: 'reservation-released',
+        productId: 'product-a',
+        quantity: 2,
+        status: InventoryReservationStatus.RELEASED,
+      },
+      {
+        id: 'reservation-expired',
+        productId: 'product-b',
+        quantity: 1,
+        status: InventoryReservationStatus.EXPIRED,
+      },
+    ]);
+
+    await expect(
+      service.releaseInTransaction(tx as never, 'order-id', 'RELEASED'),
+    ).resolves.toBeUndefined();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.inventoryReservation.updateMany).not.toHaveBeenCalled();
+  });
 });

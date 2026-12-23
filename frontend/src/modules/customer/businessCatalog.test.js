@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createBusinessCatalog, createMarketplaceBusinesses, FEATURED_SELLER_DETAILS, getNearestHyderabadLocality } from "./businessCatalog.js";
-import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getDemoProductCategoryFallbackImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES } from "./healthcareCatalog.js";
 
 const categories = Object.entries(DEMO_PRODUCT_CATALOG).map(([id, catalog]) => ({
@@ -13,6 +13,13 @@ const categories = Object.entries(DEMO_PRODUCT_CATALOG).map(([id, catalog]) => (
   name: catalog.category,
 }));
 const publicDirectory = fileURLToPath(new URL("../../../public/", import.meta.url));
+
+test("every demo category has an existing product image fallback", () => {
+  for (const category of categories) {
+    const image = getDemoProductCategoryFallbackImagePath(category.id);
+    assert.ok(existsSync(path.join(publicDirectory, image.slice(1))), `Missing demo image fallback: ${image}`);
+  }
+});
 
 test("demo business profile photos reference existing local images", () => {
   const businesses = createMarketplaceBusinesses(categories);
@@ -53,15 +60,13 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   const products = createBusinessCatalog(businesses, createExistingProductFixtures(), createFeaturedProductFixtures());
   const productIds = new Set(products.map((product) => product.id));
   const pendingImages = products.filter((product) => product.imagePending);
-  const pendingImagePaths = new Set(pendingImages.map((product) => product.photoPath));
 
   assert.equal(Object.keys(DEMO_PRODUCT_CATALOG).length, 17);
   assert.equal(businesses.length, 163);
   assert.equal(products.length, 163 * 20);
   assert.equal(productIds.size, products.length);
-  assert.ok(products.every((product) => product.image || product.imagePending));
-  assert.equal(pendingImagePaths.size, pendingImages.length);
-  assert.ok(pendingImages.every((product) => product.image === null && product.photoPath.startsWith("/images/products/catalog/")));
+  assert.ok(products.every((product) => product.image));
+  assert.equal(pendingImages.length, 0);
   assert.ok([1, 2, 3, 4].every((id) => productIds.has(id)), "existing demo products should be retained");
 
   for (const business of businesses) {

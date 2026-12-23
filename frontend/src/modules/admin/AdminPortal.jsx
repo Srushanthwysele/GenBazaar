@@ -872,7 +872,21 @@ function LiveVerificationQueue({ run, revision }) {
     return latest;
   }, [selected]);
   const canApprove = Boolean(selected?.requirements?.length)
-    && selected.requirements.every((item) => latestDocuments.get(item.type)?.status === "approved");
+    && selected.requirements.every((item) => {
+      if (item.multiple) {
+        const submittedDocuments = selected.documents.filter(
+          (document) =>
+            document.type === item.type &&
+            document.submissionId === selected.id,
+        );
+        if (submittedDocuments.length) {
+          return submittedDocuments.every(
+            (document) => document.status === "approved",
+          );
+        }
+      }
+      return latestDocuments.get(item.type)?.status === "approved";
+    });
 
   async function openDocument(document, sellerId) {
     setDocumentError("");
@@ -899,7 +913,7 @@ function LiveVerificationQueue({ run, revision }) {
   }
 
   if (loading) return <section className="panel"><h2>Seller verification queue</h2><p role="status">Loading verification submissions…</p></section>;
-  if (error) return <section className="panel"><h2>Seller verification queue</h2><p className="admin-error" role="alert">{error}</p></section>;
+  if (error) return <section className="panel"><h2>Seller verification queue</h2><p className="admin-error" role="alert">{error}</p><Button type="button" variant="secondary" onClick={() => run(async () => {}, undefined)}>Try again</Button></section>;
 
   return <div className="admin-stack">
     <section className="panel">
@@ -1112,7 +1126,7 @@ function DemoVerification({ actor, run, revision }) {
   </div>;
 }
 
-function ProductModeration({ actor, run }) {
+function ProductModeration({ actor, run, revision }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1130,7 +1144,7 @@ function ProductModeration({ actor, run }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [revision]);
   if (loading) return <p role="status">Loading products…</p>;
   if (error) return <p className="admin-error" role="alert">{error}</p>;
   return <section className="panel"><h2>Product review</h2><p className="admin-help">Product approval does not publish a listing by itself. The customer catalogue also requires an active business, approved seller verification, an active seller account and an active category. Category assignment does not verify seller compliance documents.</p>
@@ -1141,7 +1155,11 @@ function ProductModeration({ actor, run }) {
       { label: "Catalogue eligibility", render: (row) => row.catalogueEligible
         ? <span>Eligible for catalogue</span>
         : <div><b>Not visible to customers</b><small className="admin-cell-subtitle">{row.publicationBlockers.join(" ")}</small>{row.sellerId && (row.businessStatus !== "active" || row.sellerVerificationStatus !== "approved" || row.sellerAccountStatus !== "active") && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller eligibility</Link>}</div> },
-      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Reason if rejecting" value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "approved"))}>Approve</Button><Button variant="danger" onClick={() => run(() => updateAdminProductStatus(row.id, "rejected"))}>Reject</Button><Button variant="secondary" onClick={() => run(() => updateAdminProductStatus(row.id, "inactive"))}>Deactivate</Button></div> },
+      { label: "Review action", render: (row) => {
+        const pending = row.status === "pending";
+        const rejectionReason = reasons[row.id] || "";
+        return <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Required reason for rejection" maxLength={1000} disabled={!pending} value={rejectionReason} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" disabled={!pending} onClick={() => run(() => updateAdminProductStatus(row.id, "approved", undefined, row.updatedAt))}>Approve</Button><Button variant="danger" disabled={!pending || !rejectionReason.trim()} onClick={() => run(() => updateAdminProductStatus(row.id, "rejected", rejectionReason, row.updatedAt))}>Reject</Button><Button variant="secondary" disabled={row.status !== "approved"} onClick={() => run(() => updateAdminProductStatus(row.id, "inactive", undefined, row.updatedAt))}>Deactivate</Button></div>;
+      } },
     ]} rows={products} />
   </section>;
 }
@@ -1638,7 +1656,7 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
     customers: <CustomerManagement actor={user} run={run} revision={revision} />,
     sellers: <SellerManagement actor={user} run={run} revision={revision} />,
     verification: <Verification actor={user} run={run} revision={revision} />,
-    products: <ProductModeration actor={user} run={run} />,
+    products: <ProductModeration actor={user} run={run} revision={revision} />,
     categories: <CategoryManagement actor={user} run={run} />,
     "virtual-try-on": <VirtualTryOnAnalytics onSignOut={onSignOut} />,
     orders: <Orders actor={user} />,

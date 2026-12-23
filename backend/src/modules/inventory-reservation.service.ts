@@ -125,12 +125,53 @@ export class InventoryReservationService {
     orderId: string,
     status: 'RELEASED' | 'EXPIRED',
   ): Promise<void> {
+    const reservations = await this.getReservationsForRelease(tx, orderId);
+    await this.releaseReservations(tx, reservations, status);
+  }
+
+  async releaseProductsInTransaction(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    productIds: string[],
+  ): Promise<void> {
+    const uniqueProductIds = [...new Set(productIds)];
+    if (!uniqueProductIds.length) {
+      throw new ConflictException(
+        'No products were selected for reservation release.',
+      );
+    }
+
+    const reservations = await this.getReservationsForRelease(
+      tx,
+      orderId,
+      uniqueProductIds,
+    );
+    if (reservations.length !== uniqueProductIds.length) {
+      throw new ConflictException(
+        'An inventory reservation does not match the seller order.',
+      );
+    }
+    await this.releaseReservations(
+      tx,
+      reservations,
+      InventoryReservationStatus.RELEASED,
+    );
+  }
+
+  private async getReservationsForRelease(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    productIds?: string[],
+  ) {
     await tx.$queryRaw(Prisma.sql`
       SELECT 1 AS locked
       WHERE pg_advisory_xact_lock(hashtext(${orderId})) IS NULL
     `);
     const reservations = await tx.inventoryReservation.findMany({
-      where: { orderId },
+      where: {
+        orderId,
+        ...(productIds ? { productId: { in: productIds } } : {}),
+      },
       select: {
         id: true,
         productId: true,
@@ -138,32 +179,41 @@ export class InventoryReservationService {
         status: true,
       },
     });
+    return reservations;
+  }
+
+  private async releaseReservations(
+    tx: Prisma.TransactionClient,
+    reservations: Array<{
+      id: string;
+      productId: string;
+      quantity: number;
+      status: InventoryReservationStatus;
+    }>,
+    status: 'RELEASED' | 'EXPIRED',
+  ): Promise<void> {
     if (!reservations.length) {
       throw new ConflictException('No inventory reservation exists.');
     }
-    if (
-      reservations.every(
-        (reservation) =>
-          reservation.status === status ||
-          (status === InventoryReservationStatus.RELEASED &&
-            reservation.status === InventoryReservationStatus.EXPIRED),
-      )
-    ) {
-      return;
-    }
-    if (
-      reservations.some(
-        (reservation) =>
-          reservation.status !== InventoryReservationStatus.RESERVED,
-      )
-    ) {
+    const active = reservations.filter(
+      (reservation) =>
+        reservation.status === InventoryReservationStatus.RESERVED,
+    );
+    const incompatible = reservations.some(
+      (reservation) =>
+        reservation.status !== InventoryReservationStatus.RESERVED &&
+        reservation.status !== InventoryReservationStatus.RELEASED &&
+        reservation.status !== InventoryReservationStatus.EXPIRED,
+    );
+    if (incompatible) {
       throw new ConflictException(
         'The inventory reservation cannot be released.',
       );
     }
+    if (!active.length) return;
 
     const releasedAt = new Date();
-    for (const reservation of reservations) {
+    for (const reservation of active) {
       const updated = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         UPDATE "Inventory"
         SET "reserved" = "reserved" - ${reservation.quantity}
@@ -177,9 +227,9 @@ export class InventoryReservationService {
         );
       }
     }
-    await tx.inventoryReservation.updateMany({
+    const updatedReservations = await tx.inventoryReservation.updateMany({
       where: {
-        orderId,
+        id: { in: active.map((reservation) => reservation.id) },
         status: InventoryReservationStatus.RESERVED,
       },
       data: {
@@ -187,6 +237,11 @@ export class InventoryReservationService {
         releasedAt,
       },
     });
+    if (updatedReservations.count !== active.length) {
+      throw new ConflictException(
+        'The inventory reservation changed before it could be released.',
+      );
+    }
   }
 
   async expireReservations(): Promise<number> {
@@ -229,6 +284,10 @@ export class InventoryReservationService {
               status: OrderStatus.CANCELLED,
               paymentStatus: PaymentStatus.FAILED,
             },
+          });
+          await tx.sellerOrder.updateMany({
+            where: { orderId: reservation.orderId },
+            data: { status: OrderStatus.CANCELLED },
           });
           await tx.payment.updateMany({
             where: {

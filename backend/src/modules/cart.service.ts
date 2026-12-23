@@ -12,6 +12,7 @@ import {
   VerificationStatus,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
 import {
   CartItemDto,
   SyncCartDto,
@@ -35,28 +36,12 @@ const CART_INCLUDE = {
               },
             },
           },
-          category: true,
+          category: { include: { parent: true } },
         },
       },
     },
   },
 } satisfies Prisma.CartInclude;
-
-const PUBLISHED_PRODUCT_FILTER = {
-  status: ProductStatus.APPROVED,
-  business: {
-    is: {
-      status: BusinessStatus.ACTIVE,
-      seller: {
-        is: {
-          verificationStatus: VerificationStatus.APPROVED,
-          user: { is: { status: UserStatus.ACTIVE } },
-        },
-      },
-    },
-  },
-  category: { is: { active: true } },
-} satisfies Prisma.ProductWhereInput;
 
 type CartRecord = Prisma.CartGetPayload<{ include: typeof CART_INCLUDE }>;
 type PurchasableProduct = Prisma.ProductGetPayload<{
@@ -79,7 +64,9 @@ function isProductActive(product: CartRecord['items'][number]['product']) {
     product.business.seller.verificationStatus ===
       VerificationStatus.APPROVED &&
     product.business.seller.user.status === UserStatus.ACTIVE &&
-    product.category.active
+    product.category.active &&
+    (product.category.parentId === null ||
+      product.category.parent?.active === true)
   );
 }
 

@@ -1,4 +1,4 @@
-import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductCategoryFallbackImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 
 const definitions = [
@@ -360,6 +360,9 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         || getJewelleryAccessoriesProductImagePath(business.categoryId, product.name)
         || getLocalHandmadeProductImagePath(business.categoryId, product.name)
         || getHealthcareProductImagePath(business.categoryId, product.name);
+      const fallbackImage = imagePending
+        ? getDemoProductCategoryFallbackImagePath(business.categoryId)
+        : null;
       addKnownName(product.name);
       return {
         ...product,
@@ -372,9 +375,9 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         sellerSlug: business.slug,
         category: business.category,
         categoryId: business.categoryId,
-        image: catalogImage || (imagePending ? null : product.image || business.image),
+        image: catalogImage || fallbackImage || product.image || business.image,
         photoPath: imagePending
-          ? getDemoProductImagePath(business.categoryId, business.id, product.name)
+          ? catalogImage || fallbackImage
           : product.photoPath || null,
         description: isFashionCategory ? defaults.description : (product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`),
         subcategory: healthcareProduct?.subcategory || product.subcategory || business.specializations[index % business.specializations.length],
@@ -399,7 +402,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         state: business.state,
         pinCode: business.pincode,
         productUrl: `/product/${product.id}`,
-        imagePending: imagePending && !catalogImage,
+        imagePending: imagePending && !catalogImage && !fallbackImage,
         isDemoListing: true,
         ...(business.categoryId === "health-wellness" ? {
           isHealthcareDemo: true,
