@@ -7,11 +7,13 @@ import {
   getCustomerDemoVouchers,
   getCustomerGiftCardSummary,
   getCustomerReferralSummary,
+  getCustomerScratchVoucherRecords,
   getCustomerRewardsHubSummary,
   markCustomerDemoVoucherUsed,
   redeemDemoGiftCard,
   recordDemoGiftCardPreview,
 } from "./rewardsHub.js";
+import { ensureTodayScratchReward, revealCustomerScratchReward } from "./scratchRewards.js";
 
 const originalStorage = globalThis.localStorage;
 
@@ -50,6 +52,33 @@ test("expires claimed vouchers from their configured validity window", () => {
   const afterExpiry = new Date("2027-01-02T10:00:00.000Z");
   assert.equal(getCustomerDemoVouchers("customer-a", afterExpiry).find((voucher) => voucher.id === "grocery-50").status, "expired");
   assert.throws(() => markCustomerDemoVoucherUsed("customer-a", "DMV-GROCERY50", "order-1", afterExpiry), /already been used or has expired/);
+});
+
+test("includes revealed scratch coins and coupons in Rewards Hub history without duplicates", () => {
+  installStorage();
+  const customerId = "scratch-rewards-customer";
+  const firstDay = new Date("2026-12-18T12:00:00");
+
+  for (let dayOffset = 0; dayOffset < 3; dayOffset += 1) {
+    const now = new Date(firstDay);
+    now.setDate(firstDay.getDate() + dayOffset);
+    const { reward, created } = ensureTodayScratchReward(customerId, now);
+    assert.equal(created, true);
+    revealCustomerScratchReward(customerId, reward.day, now);
+    revealCustomerScratchReward(customerId, reward.day, now);
+  }
+
+  const summary = getCustomerRewardsHubSummary(customerId);
+  const coupon = getCustomerScratchVoucherRecords(customerId, new Date("2026-12-20T12:00:00"))[0];
+  assert.equal(summary.coinBalance, 15);
+  assert.equal(summary.history.filter((item) => item.source === "Scratch & Win").length, 3);
+  assert.equal(coupon.rewardType, "coupon");
+  assert.equal(summary.history.find((item) => item.code === coupon.code).status, "available");
+
+  const refreshedCard = ensureTodayScratchReward(customerId, new Date("2026-12-20T12:00:00"));
+  assert.equal(refreshedCard.created, false);
+  assert.equal(getCustomerScratchVoucherRecords(customerId).length, 1);
+  assert.equal(getCustomerRewardsHubSummary(customerId).coinBalance, 15);
 });
 
 test("keeps referral invites unique and awards demo coins once after explicit completion", async () => {

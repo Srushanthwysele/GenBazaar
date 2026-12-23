@@ -71,7 +71,7 @@ function Section({ focused, group, model, change }) {
   </details>;
 }
 
-export function FashionControls({ demo, sort, model, products, sorted, change, clear }) {
+export function FashionControls({ demo, sort, model, products, sorted, change, clear, mobileOnly = false, includeCatalogueAttributes = false }) {
   const compact = useMobileFashion();
   const drawer = useRef(null);
   const [mobile, setMobile] = useState(false);
@@ -101,8 +101,9 @@ export function FashionControls({ demo, sort, model, products, sorted, change, c
     {mobile && <button type="button" className="ff-show" onClick={() => drawer.current.close()}>Show results ({model.results.length})</button>}
   </>;
   return <>
-    <aside aria-label="Fashion filters" className="ff-panel ff-side">{!mobile && content}</aside>
-    {compact && <MobileFashionDiscovery demo={demo} model={model} products={products} sorted={sorted} change={change} open={open} sort={sort} />}
+    {!mobileOnly && <aside aria-label="Fashion filters" className="ff-panel ff-side">{!mobile && content}</aside>}
+    {compact && <MobileFashionDiscovery demo={demo} model={model} products={products} sorted={sorted} change={change}
+      open={open} sort={sort} clear={clear} includeCatalogueAttributes={includeCatalogueAttributes} />}
     <dialog className="ff-panel ff-drawer" aria-label="Fashion filters" ref={drawer} onClose={() => setMobile(false)}>{mobile && content}</dialog>
   </>;
 }
