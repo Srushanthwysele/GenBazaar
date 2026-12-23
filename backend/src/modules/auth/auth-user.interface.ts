@@ -11,6 +11,7 @@ export interface AuthUser {
   businessName?: string;
   sellerType?: string | null;
   verificationStatus?: string;
+  signatureStatus?: string;
   selectedProductTypes?: string[];
   addresses?: CustomerAddress[];
 }

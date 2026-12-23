@@ -22,6 +22,7 @@ import { DeleteCustomerAccountDto } from './dto/delete-customer-account.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { PrismaService } from '../database/prisma.service';
+import { isStrongPassword } from './password-validation';
 
 @Injectable()
 export class CustomersService {

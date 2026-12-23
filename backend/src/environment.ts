@@ -27,6 +27,10 @@ export function validateEnvironment(environment: NodeJS.ProcessEnv): NodeJS.Proc
     throw new Error('NODE_ENV must be development, test, or production.');
   }
 
+  if (Boolean(environment.RESEND_API_KEY?.trim()) !== Boolean(environment.EMAIL_FROM?.trim())) {
+    throw new Error('Configure both RESEND_API_KEY and EMAIL_FROM to enable email verification.');
+  }
+
   try {
     new URL(environment.DATABASE_URL!);
   } catch {

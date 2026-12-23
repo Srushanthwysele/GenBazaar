@@ -1,8 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
 import { Upload, FileText, X, ChevronLeft, ChevronRight, ShoppingBasket, Monitor, Sparkles, Layers, Heart } from "lucide-react";
 import { sellerService } from "../../services/sellerService";
+import { getEmailVerificationStatus } from "../../services/authService";
+import { getPasswordStrengthError, isStrongPassword } from "../../services/passwordValidation";
 import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
+import { getGstinError, normalizeGstin, TEST_GSTIN } from "./gstin";
+import { areSellerDeclarationsComplete, isValidSellerAgreementAcceptance, isValidSellerSignatureCapture } from "./agreementValidation";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
@@ -28,6 +32,11 @@ function getTomorrowDateInputValue() {
   const month = String(tomorrow.getMonth() + 1).padStart(2, "0");
   const day = String(tomorrow.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatCountdown(seconds) {
+  const safeSeconds = Math.max(0, seconds);
+  return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, "0")}`;
 }
 
 function getInitialConditionalIds(initialSubmission, initialDraft) {
@@ -102,38 +111,44 @@ export default function SellerVerificationForm({
   const [sellerType, setSellerType] = useState(initialSubmission?.sellerType || initialDraft?.sellerType || "");
   const [currentStep, setCurrentStep] = useState(0);
   const [gstStatus, setGstStatus] = useState(initialSubmission?.gstStatus || initialDraft?.gstStatus || "");
-  const [gstNumber, setGstNumber] = useState(initialSubmission?.gstNumber || initialDraft?.gstNumber || "");
+  const [gstNumber, setGstNumber] = useState(() => normalizeGstin(initialSubmission?.gstNumber || initialDraft?.gstNumber || ""));
   const [gstEligibilityConfirmed, setGstEligibilityConfirmed] = useState(Boolean(initialSubmission?.gstEligibilityConfirmed || initialDraft?.gstEligibilityConfirmed));
   const [healthBusinessType, setHealthBusinessType] = useState(initialSubmission?.healthBusinessType || initialDraft?.healthBusinessType || "");
   const [selectedProductTypes, setSelectedProductTypes] = useState(() => (initialSubmission?.selectedProductTypes || initialDraft?.selectedProductTypes || []).filter((id) => Object.hasOwn(PRODUCT_TYPES, id)));
   const [selectedHealthTypes, setSelectedHealthTypes] = useState(() => (initialSubmission?.selectedHealthTypes || initialDraft?.selectedHealthTypes || []).filter((id) => Object.hasOwn(HEALTH_TYPES, id)));
+  const [selectedSubcategories, setSelectedSubcategories] = useState(() => initialSubmission?.selectedSubcategories || initialDraft?.selectedSubcategories || {});
   const [conditionalIds, setConditionalIds] = useState(() => getInitialConditionalIds(initialSubmission, initialDraft));
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const formRef = useRef(null);
+  const signatureCanvasRef = useRef(null);
+  const signatureDrawingRef = useRef(false);
   const [healthLegalDeclaration, setHealthLegalDeclaration] = useState(Boolean(initialSubmission?.healthLegalDeclaration || initialDraft?.healthLegalDeclaration));
   const [restrictedDrugDeclaration, setRestrictedDrugDeclaration] = useState(Boolean(initialSubmission?.restrictedDrugDeclaration || initialDraft?.restrictedDrugDeclaration));
   const [email, setEmail] = useState(initialSubmission?.email || initialDraft?.account?.email || "");
   const [verifiedEmail, setVerifiedEmail] = useState(
     initialSubmission?.emailVerified ? initialSubmission.email.trim().toLowerCase() : ""
   );
-  const [demoOtp, setDemoOtp] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSentTo, setOtpSentTo] = useState("");
+  const [demoOtpCode, setDemoOtpCode] = useState("");
+  const [otpExpiresAt, setOtpExpiresAt] = useState(0);
+  const [otpResendAt, setOtpResendAt] = useState(0);
+  const [otpNow, setOtpNow] = useState(Date.now());
   const [otpError, setOtpError] = useState("");
   const [otpStatus, setOtpStatus] = useState("");
   const [requestingOtp, setRequestingOtp] = useState(false);
+  const [checkingEmailStatus, setCheckingEmailStatus] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState({});
   const [fileErrors, setFileErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [draftMessage, setDraftMessage] = useState(
-    initialDraft ? "Draft restored. Re-enter your password and re-select documents; neither is saved in drafts." : ""
+    initialDraft ? "Draft restored. You can continue where you left off." : ""
   );
   const [submitting, setSubmitting] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
   const existingAgreementAcceptance = initialSubmission?.agreementAcceptance || initialDraft?.agreementAcceptance;
-  const validAgreementAcceptance = existingAgreementAcceptance?.version === SELLER_AGREEMENT_VERSION
-    && Number.isFinite(Date.parse(existingAgreementAcceptance.acceptedAt))
+  const validAgreementAcceptance = isValidSellerAgreementAcceptance(existingAgreementAcceptance, SELLER_AGREEMENT_VERSION)
     ? existingAgreementAcceptance
     : null;
   const [agreementAcceptance, setAgreementAcceptance] = useState(
@@ -141,6 +156,12 @@ export default function SellerVerificationForm({
   );
   const [sellerChecklistAcknowledged, setSellerChecklistAcknowledged] = useState(Boolean(initialSubmission?.sellerChecklistAcknowledged || initialDraft?.sellerChecklistAcknowledged));
   const [sellerDeclarationAccepted, setSellerDeclarationAccepted] = useState(Boolean(initialSubmission?.sellerDeclarationAccepted || initialDraft?.sellerDeclarationAccepted));
+  const [sellerAuthorised, setSellerAuthorised] = useState(Boolean(initialSubmission?.sellerAuthorised || initialDraft?.sellerAuthorised));
+  const [eSignConsent, setESignConsent] = useState(Boolean(initialSubmission?.eSignConsent || initialDraft?.eSignConsent));
+  const [signatureData, setSignatureData] = useState(initialSubmission?.signatureData || initialDraft?.signatureData || "");
+  const [signatureCapturedAt, setSignatureCapturedAt] = useState(initialSubmission?.signatureCapturedAt || null);
+  const [signatureId] = useState(() => initialSubmission?.signatureId || initialDraft?.signatureId || `DM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
+  const [agreementReviewOpen, setAgreementReviewOpen] = useState(false);
   const [accountDetailsComplete, setAccountDetailsComplete] = useState(() => !children);
 
   const profile = SELLER_TYPES[sellerType];
@@ -191,16 +212,154 @@ export default function SellerVerificationForm({
   ));
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
-  const sellerDetailsComplete = Boolean(sellerType && selectedProductTypes.length > 0 && (!healthcareSelected || (selectedHealthTypes.length > 0 && healthBusinessType)) && gstStatus && (gstStatus !== "gst_registered" || /^\d{2}[A-Z0-9]{13}$/.test(gstNumber.trim().toUpperCase())) && (gstStatus !== "gst_enrolment" || gstEligibilityConfirmed));
-  const declarationsComplete = sellerChecklistAcknowledged && sellerDeclarationAccepted && Boolean(agreementAcceptance)
-    && (!healthcareSelected || (healthLegalDeclaration && restrictedDrugDeclaration));
+  const otpExpirySeconds = otpExpiresAt ? Math.max(0, Math.ceil((otpExpiresAt - otpNow) / 1000)) : 0;
+  const otpResendSeconds = otpResendAt ? Math.max(0, Math.ceil((otpResendAt - otpNow) / 1000)) : 0;
+  const businessErrors = {
+    sellerType: sellerType ? "" : "Choose a seller profile.",
+    productTypes: selectedProductTypes.length ? "" : "Select at least one product type.",
+    subcategories: Object.fromEntries(selectedProductTypes.map((id) => [
+      id,
+      (PRODUCT_TYPES[id]?.subcategories?.length && !selectedSubcategories[id]?.length)
+        ? `Select at least one ${PRODUCT_TYPES[id].label.toLowerCase()} subcategory.`
+        : "",
+    ])),
+    healthTypes: healthcareSelected && !selectedHealthTypes.length ? "Select at least one Health & Wellness product type." : "",
+    healthBusinessType: healthcareSelected && !healthBusinessType ? "Choose a Health & Wellness business type." : "",
+    gstStatus: gstStatus ? "" : "Select your GST registration status.",
+    gstNumber: gstStatus === "gst_registered" ? getGstinError(gstNumber) : "",
+    gstEligibility: gstStatus === "gst_enrolment" && !gstEligibilityConfirmed ? "Confirm that you are eligible for GST enrolment." : "",
+  };
+  const sellerDetailsComplete = Boolean(
+    !businessErrors.sellerType
+    && !businessErrors.productTypes
+    && Object.values(businessErrors.subcategories).every((error) => !error)
+    && !businessErrors.healthTypes
+    && !businessErrors.healthBusinessType
+    && !businessErrors.gstStatus
+    && !businessErrors.gstNumber
+    && !businessErrors.gstEligibility
+  );
+  const agreementAccepted = isValidSellerAgreementAcceptance(agreementAcceptance, SELLER_AGREEMENT_VERSION);
+  const declarationsComplete = areSellerDeclarationsComplete({
+    sellerChecklistAcknowledged,
+    sellerDeclarationAccepted,
+    sellerAuthorised,
+    eSignConsent,
+    agreementAccepted,
+    healthcareSelected,
+    healthLegalDeclaration,
+    restrictedDrugDeclaration,
+  });
+  const signatureComplete = isValidSellerSignatureCapture({ signatureData, signatureReference: signatureId, signatureCapturedAt });
   const progressIndex = currentStep;
-  const progressSteps = ["Account Details", "Seller & Business Details", "Document Verification", "Declarations & Agreement", "Review & Submit"];
+  const progressSteps = ["Account", "Business", "Documents", "Agreement", "Signature", "Review"];
+
+  function clearSignature() {
+    setFormError("");
+    setSignatureData("");
+    setSignatureCapturedAt(null);
+    const canvas = signatureCanvasRef.current;
+    if (canvas) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function drawSignature(event) {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (event.clientY - rect.top) * (canvas.height / rect.height);
+    if (event.type === "pointerdown") {
+      signatureDrawingRef.current = true;
+      canvas.setPointerCapture(event.pointerId);
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + 0.1, y + 0.1);
+      context.strokeStyle = "#273021";
+      context.lineWidth = 3;
+      context.lineCap = "round";
+      context.stroke();
+      return;
+    } else if (!signatureDrawingRef.current) return;
+    context.lineTo(x, y);
+    context.stroke();
+    if (event.type === "pointerup" || event.type === "pointercancel") {
+      signatureDrawingRef.current = false;
+      setSignatureCapturedAt((value) => value || new Date().toISOString());
+      setSignatureData(canvas.toDataURL("image/png"));
+      setFormError("");
+    }
+  }
+
+  useEffect(() => {
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return undefined;
+    let active = true;
+    getEmailVerificationStatus(normalizedEmail)
+      .then((status) => {
+        if (!active || status.email !== normalizedEmail) return;
+        setVerifiedEmail(status.verified ? status.email : "");
+        setOtpStatus(status.verified ? "Email verified successfully" : "");
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [normalizedEmail]);
+
+  useEffect(() => {
+    if (!otpExpiresAt || emailIsVerified) return undefined;
+    const timer = window.setInterval(() => setOtpNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [otpExpiresAt, emailIsVerified]);
+
+  useEffect(() => {
+    if (currentStep !== 4 || !signatureData || !signatureCanvasRef.current) return;
+    const image = new Image();
+    image.onload = () => signatureCanvasRef.current?.getContext("2d")?.drawImage(image, 0, 0, signatureCanvasRef.current.width, signatureCanvasRef.current.height);
+    image.src = signatureData;
+  }, [currentStep, signatureData]);
+
+  function validateAccountStep() {
+    const form = formRef.current;
+    if (!form) return false;
+    const values = new FormData(form);
+    const fields = {
+      name: form.elements.namedItem("name"),
+      email: form.elements.namedItem("email"),
+      businessName: form.elements.namedItem("businessName"),
+      phoneNumber: form.elements.namedItem("phoneNumber"),
+      password: form.elements.namedItem("password"),
+      confirmPassword: form.elements.namedItem("confirmPassword"),
+    };
+    const emailValue = String(values.get("email") || "").trim().toLowerCase();
+    const mobile = String(values.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
+    const password = String(values.get("password") || "");
+    const confirmPassword = String(values.get("confirmPassword") || "");
+    const messages = {
+      name: String(values.get("name") || "").trim() ? "" : "Enter your full name.",
+      email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ? "" : "Enter a valid email address.",
+      businessName: String(values.get("businessName") || "").trim() ? "" : "Enter your business or shop name.",
+      phoneNumber: /^[6-9]\d{9}$/.test(mobile) ? "" : "Enter a valid 10-digit Indian mobile number.",
+      password: password ? getPasswordStrengthError(password) : "Enter a password.",
+      confirmPassword: !confirmPassword ? "Confirm your password." : password === confirmPassword ? "" : "Passwords do not match.",
+    };
+    for (const [name, field] of Object.entries(fields)) field?.setCustomValidity(messages[name]);
+    const complete = Object.values(messages).every((message) => !message);
+    setAccountDetailsComplete(complete);
+    form.reportValidity();
+    if (!complete) {
+      setFormError("Review the highlighted account fields to continue.");
+      return false;
+    }
+    setFormError("");
+    return true;
+  }
 
   function updateAccountProgress(event) {
     setDraftMessage("");
     if (!children) return;
     const formData = new FormData(event.currentTarget);
+    ["name", "email", "businessName", "phoneNumber", "password", "confirmPassword"].forEach((name) => {
+      event.currentTarget.elements.namedItem(name)?.setCustomValidity("");
+    });
     const nextEmail = String(formData.get("email") || "");
     const nextNormalizedEmail = nextEmail.trim().toLowerCase();
     setEmail(nextEmail);
@@ -209,18 +368,23 @@ export default function SellerVerificationForm({
       || (otpSentTo && nextNormalizedEmail !== otpSentTo)
     ) {
       setVerifiedEmail("");
-      setDemoOtp("");
       setOtpCode("");
       setOtpSentTo("");
+      setDemoOtpCode("");
+      setOtpExpiresAt(0);
+      setOtpResendAt(0);
       setOtpStatus("");
       setOtpError("");
     }
     const password = String(formData.get("password") || "");
+    const confirmPassword = String(formData.get("confirmPassword") || "");
     const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
     setAccountDetailsComplete(Boolean(
       String(formData.get("name") || "").trim()
       && nextEmail.trim()
       && password.length >= 8
+      && isStrongPassword(password)
+      && password === confirmPassword
       && String(formData.get("businessName") || "").trim()
       && /^[6-9]\d{9}$/.test(phoneDigits)
     ));
@@ -237,7 +401,10 @@ export default function SellerVerificationForm({
     try {
       const challenge = await sellerService.requestDemoEmailOtp(normalizedEmail);
       setOtpSentTo(challenge.email);
-      setDemoOtp(challenge.code);
+      setDemoOtpCode(challenge.code);
+      setOtpExpiresAt(challenge.expiresAt);
+      setOtpResendAt(challenge.resendAt);
+      setOtpNow(Date.now());
       setOtpCode("");
       setVerifiedEmail("");
       setOtpStatus("");
@@ -254,10 +421,55 @@ export default function SellerVerificationForm({
     try {
       const result = await sellerService.verifyDemoEmailOtp(normalizedEmail, otpCode);
       setVerifiedEmail(result.email);
-      setDemoOtp("");
-      setOtpStatus("Email verified for this demo session.");
+      setOtpStatus("Email verified successfully");
     } catch (error) {
       setOtpError(error instanceof Error ? error.message : "Could not verify the email OTP.");
+    }
+  }
+
+  async function continueRegistration() {
+    if (currentStep !== 0) {
+      const okay = currentStep === 1 ? sellerDetailsComplete : currentStep === 2 ? documentsComplete : currentStep === 3 ? declarationsComplete : currentStep === 4 ? Boolean(signatureComplete && declarationsComplete) : true;
+      if (!okay) {
+        if (currentStep === 1) {
+          setAttemptedSubmit(true);
+          setFormError("");
+        } else {
+          setFormError(currentStep === 2
+            ? "Upload all required documents before continuing."
+            : currentStep === 3
+              ? "Complete each required declaration and accept the Seller Terms & Conditions."
+              : currentStep === 4
+                ? declarationsComplete
+                  ? "Draw your signature before continuing."
+                  : "Complete each required declaration and accept the Seller Terms & Conditions."
+                : "Complete all required details before continuing.");
+        }
+        return;
+      }
+      setFormError("");
+      setCurrentStep((step) => step + 1);
+      return;
+    }
+    if (!validateAccountStep()) return;
+    setCheckingEmailStatus(true);
+    try {
+      const status = await getEmailVerificationStatus(normalizedEmail);
+      if (!status.verified || status.email !== normalizedEmail) {
+        setVerifiedEmail("");
+        formRef.current?.elements.namedItem("email")?.setCustomValidity("Verify this email address before continuing.");
+        formRef.current?.elements.namedItem("email")?.reportValidity();
+        setFormError("Verify your email address before continuing.");
+        return;
+      }
+      setVerifiedEmail(status.email);
+      setOtpStatus("Email verified successfully");
+      setFormError("");
+      setCurrentStep(1);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not confirm email verification. Try again.");
+    } finally {
+      setCheckingEmailStatus(false);
     }
   }
 
@@ -298,6 +510,7 @@ export default function SellerVerificationForm({
 
   function toggleProductType(id) {
     setDraftMessage("");
+    if (id === "healthcare") clearSignature();
     const nextProductTypes = selectedProductTypes.includes(id)
       ? selectedProductTypes.filter((value) => value !== id)
       : [...selectedProductTypes, id];
@@ -309,6 +522,7 @@ export default function SellerVerificationForm({
       ? conditionalIds.filter((value) => !removedProductConditions.includes(value) && !healthConditionIds.includes(value))
       : conditionalIds;
     setSelectedProductTypes(nextProductTypes);
+    setSelectedSubcategories((current) => Object.fromEntries(Object.entries(current).filter(([type]) => nextProductTypes.includes(type))));
     setSelectedHealthTypes(nextHealthTypes);
     setConditionalIds(nextConditionalIds);
     if (removingHealthcare) {
@@ -347,7 +561,7 @@ export default function SellerVerificationForm({
 
   function clearInactiveFiles(nextSellerType, nextConditionalIds, nextProductTypes, nextHealthTypes = selectedHealthTypes) {
     const activeIds = new Set([
-      ...requiredDocs(nextSellerType, nextConditionalIds, nextProductTypes, nextHealthTypes).map((document) => document.id),
+      ...requiredDocs(nextSellerType, nextConditionalIds, nextProductTypes, nextHealthTypes, { gstStatus }).map((document) => document.id),
       ...(SELLER_TYPES[nextSellerType]?.optional || []).map((document) => document.id),
     ]);
     setUploadedFiles((current) => Object.fromEntries(Object.entries(current).filter(([id]) => activeIds.has(id))));
@@ -362,8 +576,11 @@ export default function SellerVerificationForm({
     setSuccessMessage("");
     const formData = new FormData(event.currentTarget);
     const submittedEmail = String(formData.get("email") || email).trim().toLowerCase();
-    if (!verifiedEmail || verifiedEmail !== submittedEmail) {
-      setFormError("Verify your account email with an OTP before submitting.");
+    if (currentStep === 0 && !validateAccountStep()) {
+      return;
+    }
+    if (verifiedEmail !== submittedEmail) {
+      setFormError("Verify your email address before submitting.");
       return;
     }
     if (!sellerType) {
@@ -387,8 +604,14 @@ export default function SellerVerificationForm({
       setFormError("Enter your business or shop name.");
       return;
     }
-    if (!agreementAcceptance) {
-      setFormError("Accept the Seller Agreement / Marketplace Terms before submitting.");
+    if (!declarationsComplete) {
+      setCurrentStep(3);
+      setFormError("Complete each required declaration and accept the Seller Terms & Conditions.");
+      return;
+    }
+    if (!signatureComplete) {
+      setCurrentStep(4);
+      setFormError("Capture your signature before continuing to Review.");
       return;
     }
     const activeDocumentIds = new Set([...required, ...optional].map((document) => document.id));
@@ -411,6 +634,7 @@ export default function SellerVerificationForm({
       const result = await onSubmit({
         sellerType,
         selectedProductTypes,
+        selectedSubcategories,
         selectedHealthTypes,
         gstStatus,
         gstNumber,
@@ -426,10 +650,17 @@ export default function SellerVerificationForm({
         emailVerified: true,
         sellerChecklistAcknowledged,
         sellerDeclarationAccepted,
+        sellerAuthorised,
+        eSignConsent,
+        signatureData,
+        signatureId,
+        signatureCapturedAt,
+        signatureStatus: "PROTOTYPE",
         account: {
           name: String(formData.get("name") || ""),
           email: submittedEmail,
           password: String(formData.get("password") || ""),
+          confirmPassword: String(formData.get("confirmPassword") || ""),
           businessName: String(formData.get("businessName") || ""),
           phoneNumber: children ? `+91${phoneDigits}` : initialSubmission?.phoneNumber || "",
         },
@@ -451,6 +682,7 @@ export default function SellerVerificationForm({
       sellerService.saveDraft({
         sellerType,
         selectedProductTypes,
+        selectedSubcategories,
         selectedHealthTypes,
         gstStatus,
         gstNumber,
@@ -461,7 +693,10 @@ export default function SellerVerificationForm({
         restrictedDrugDeclaration,
         sellerChecklistAcknowledged,
         sellerDeclarationAccepted,
+        sellerAuthorised,
+        eSignConsent,
         agreementAcceptance,
+        signatureId,
         account: {
           name: String(formData.get("name") || ""),
           email: String(formData.get("email") || email),
@@ -469,7 +704,7 @@ export default function SellerVerificationForm({
           phoneNumber: String(formData.get("phoneNumber") || ""),
         },
       });
-      setDraftMessage("Draft saved in this browser. Passwords and document files are not saved; reselect documents when you continue.");
+      setDraftMessage("Draft saved. You can continue where you left off.");
     } catch (error) {
       setDraftMessage("");
       setFormError(error instanceof Error ? error.message : "Could not save this seller draft.");
@@ -494,22 +729,24 @@ export default function SellerVerificationForm({
               className={index < progressIndex ? "complete" : index === progressIndex ? "current" : ""}
               aria-current={index === progressIndex ? "step" : undefined}
             >
-              <span>{index + 1}</span>{step}
+              <span>{index < progressIndex ? "✓" : index + 1}</span><small>{step}</small>
             </li>
           ))}
         </ol>
-        <p className="seller-demo-notice" role="note">Your application is reviewed before seller access is enabled. Do not store passwords or document files in drafts.</p>
-        {currentStep === 0 && <section className="seller-step-panel" aria-label="Account details">{children}
+        <div className="seller-registration-mobile-progress" aria-live="polite"><div><strong>{progressSteps[currentStep]}</strong><span>Step {currentStep + 1} of {progressSteps.length}</span></div><span className="seller-registration-mobile-track"><span style={{ width: `${((currentStep + 1) / progressSteps.length) * 100}%` }} /></span></div>
+        <p className="seller-demo-notice" role="note">Your application is reviewed before seller access is enabled.</p>
+        <section className="seller-step-panel" aria-label="Account details" hidden={currentStep !== 0}>{children}
         {!children && <p>Account details are already on file for this seller.</p>}
         <section className="seller-email-verification" aria-labelledby="seller-email-verification-heading">
           <div className="seller-email-verification-head"><h3 id="seller-email-verification-heading">Verify your email</h3>{emailIsVerified && <Badge tone="approved">Verified</Badge>}</div>
           <p className="seller-form-hint">Account email: <strong>{email || "Enter your email above"}</strong></p>
-          <p className="seller-form-hint">A development OTP is shown only in local development until email delivery is configured.</p>
-          <Button type="button" variant="secondary" disabled={!normalizedEmail || requestingOtp || emailIsVerified} onClick={requestEmailOtp}>{requestingOtp ? "Requesting…" : otpSentTo && otpSentTo === normalizedEmail ? "Resend OTP" : "Send email OTP"}</Button>
-          {import.meta.env.DEV && demoOtp && otpSentTo === normalizedEmail && <p className="seller-form-success" role="status">Local test OTP: <strong>{demoOtp}</strong></p>}
-          <div className="seller-email-otp-row"><Input id="seller-email-otp" type="text" label="Email verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} disabled={!otpSentTo || emailIsVerified} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} hint="Enter the 6-digit code." /><Button type="button" variant="secondary" disabled={!otpSentTo || emailIsVerified || otpCode.length !== 6} onClick={verifyEmailOtp}>Verify email</Button></div>
-          {otpError && <p className="seller-form-error" role="alert">{otpError}</p>}{otpStatus && <p className="seller-form-success" role="status">{otpStatus}</p>}
-        </section></section>}
+          {emailIsVerified ? <p className="seller-form-success" role="status">Email verified successfully</p> : <>
+            <Button type="button" variant="secondary" disabled={!normalizedEmail || requestingOtp || otpResendSeconds > 0} onClick={requestEmailOtp}>{requestingOtp ? "Sending code…" : otpResendSeconds > 0 ? `Resend code in ${formatCountdown(otpResendSeconds)}` : otpSentTo === normalizedEmail ? "Resend code" : "Send email code"}</Button>
+            {otpSentTo === normalizedEmail && import.meta.env.DEV && demoOtpCode && otpExpirySeconds > 0 && <p className="seller-demo-otp" role="status">Local demo OTP: <code>{demoOtpCode}</code></p>}
+            {otpSentTo === normalizedEmail && <><p className="seller-form-hint" role="timer">{otpExpirySeconds > 0 ? `Code expires in ${formatCountdown(otpExpirySeconds)}.` : "Code expired. Request a new code."}</p><div className="seller-email-otp-row"><Input id="seller-email-otp" type="text" label="Email verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} hint="Enter the 6-digit code." /><Button type="button" variant="secondary" disabled={otpCode.length !== 6 || otpExpirySeconds === 0} onClick={verifyEmailOtp}>Verify Email</Button></div></>}
+            {otpError && <p className="seller-form-error" role="alert">{otpError}</p>}{otpStatus && <p className="seller-form-success" role="status">{otpStatus}</p>}
+          </>}
+        </section></section>
         {currentStep === 1 && <section className="seller-step-panel" aria-label="Seller and business details">
         <Select
           id="seller-profile"
@@ -517,6 +754,7 @@ export default function SellerVerificationForm({
           label="Seller profile"
           value={sellerType}
           required
+          error={attemptedSubmit ? businessErrors.sellerType : ""}
           options={[
             { value: "", label: "Choose your seller type" },
             ...Object.entries(SELLER_TYPES).map(([value, item]) => ({ value, label: item.label })),
@@ -546,8 +784,29 @@ export default function SellerVerificationForm({
             ))}
           </div>
           <p className="seller-form-hint">Select every product type that applies. Applicable category documents become required.</p>
+          {attemptedSubmit && businessErrors.productTypes && <p className="seller-form-error" role="alert">{businessErrors.productTypes}</p>}
         </fieldset>
+        {selectedProductTypes.map((id) => {
+          const subcategories = PRODUCT_TYPES[id]?.subcategories || [];
+          if (!subcategories.length) return null;
+          const selected = selectedSubcategories[id] || [];
+          return <fieldset className="seller-health-types" key={`${id}-subcategories`}>
+            <legend>{PRODUCT_TYPES[id].label} subcategories</legend>
+            <div className="seller-health-type-grid">
+              {subcategories.map((name) => <label className="seller-health-type-option seller-choice" key={name}>
+                <input type="checkbox" checked={selected.includes(name)} onChange={() => setSelectedSubcategories((current) => {
+                  const values = current[id] || [];
+                  const next = values.includes(name) ? values.filter((value) => value !== name) : [...values, name];
+                  return { ...current, [id]: next };
+                })} />
+                <span>{name}</span>
+              </label>)}
+            </div>
+            {attemptedSubmit && businessErrors.subcategories[id] && <p className="seller-form-error" role="alert">{businessErrors.subcategories[id]}</p>}
+          </fieldset>;
+        })}
         <section className="seller-activity-checks" aria-label="Applicable business activity checks">
+          <h3>Business activities and applicable requirements</h3>
           {[...(profile?.conditional || []), ...selectedProductTypes.flatMap((id) => PRODUCT_TYPES[id]?.conditional || [])].map((condition) => <label className="seller-choice" key={condition.id}><input type="checkbox" checked={conditionalIds.includes(condition.id)} onChange={() => toggleConditional(condition.id)} /><span>{condition.when}</span></label>)}
         </section>
         {healthcareSelected && <section className="seller-healthcare-section" aria-labelledby="seller-health-types-heading">
@@ -559,10 +818,71 @@ export default function SellerVerificationForm({
                 <span>{healthType.label}</span>
               </label>)}
             </div>
+            {attemptedSubmit && businessErrors.healthTypes && <p className="seller-form-error" role="alert">{businessErrors.healthTypes}</p>}
           </fieldset>
-          <fieldset className="seller-health-business-type"><legend>Health & Wellness business type</legend><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "medical_shop"} onChange={() => setHealthBusinessType("medical_shop")} /><span>Medical Shop / Pharmacy</span></label><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "general_store"} onChange={() => setHealthBusinessType("general_store")} /><span>General Health & Wellness Store</span></label><p className="seller-form-hint">Medicines, prescription and pharmaceutical products cannot be listed.</p></fieldset>
+          <fieldset className="seller-health-business-type"><legend>Health & Wellness business type</legend><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "medical_shop"} onChange={() => setHealthBusinessType("medical_shop")} /><span>Medical Shop / Pharmacy</span></label><label className="seller-choice"><input type="radio" name="healthBusinessType" checked={healthBusinessType === "general_store"} onChange={() => setHealthBusinessType("general_store")} /><span>General Health & Wellness Store</span></label><p className="seller-form-hint">Medicines, prescription and pharmaceutical products cannot be listed.</p>{attemptedSubmit && businessErrors.healthBusinessType && <p className="seller-form-error" role="alert">{businessErrors.healthBusinessType}</p>}</fieldset>
         </section>}
-        <fieldset className="seller-gst-choice"><legend>GST registration status</legend><label className="seller-choice"><input type="radio" name="gstStatus" checked={gstStatus === "gst_registered"} onChange={() => { setGstStatus("gst_registered"); setGstEligibilityConfirmed(false); }} /><span>GST-registered seller</span></label><label className="seller-choice"><input type="radio" name="gstStatus" checked={gstStatus === "gst_enrolment"} onChange={() => { setGstStatus("gst_enrolment"); setGstEligibilityConfirmed(false); }} /><span>Eligible unregistered goods seller</span></label>{gstStatus === "gst_registered" && <Input id="seller-gstin" name="gstNumber" label="GSTIN" value={gstNumber} onChange={(event) => setGstNumber(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 15))} placeholder="15-character GSTIN" hint="Upload the GST registration certificate in Document Verification." />}{gstStatus === "gst_enrolment" && <><p className="seller-form-hint">Provide the applicable GST portal enrolment details and proof. Eligibility must be verified before sales are enabled.</p><label className="seller-choice"><input type="checkbox" checked={gstEligibilityConfirmed} onChange={(event) => setGstEligibilityConfirmed(event.target.checked)} /><span>I confirm I am eligible to sell goods under the applicable GST enrolment rules.</span></label></>}</fieldset>
+        <fieldset className="seller-gst-choice">
+          <legend>GST registration status</legend>
+          <label className="seller-choice">
+            <input
+              type="radio"
+              name="gstStatus"
+              checked={gstStatus === "gst_registered"}
+              onChange={() => {
+                setGstStatus("gst_registered");
+                setGstEligibilityConfirmed(false);
+              }}
+            />
+            <span>GST-registered seller</span>
+          </label>
+          <label className="seller-choice">
+            <input
+              type="radio"
+              name="gstStatus"
+              checked={gstStatus === "gst_enrolment"}
+              onChange={() => {
+                setGstStatus("gst_enrolment");
+                setGstEligibilityConfirmed(false);
+              }}
+            />
+            <span>Eligible unregistered goods seller</span>
+          </label>
+          {attemptedSubmit && businessErrors.gstStatus && <p className="seller-form-error" role="alert">{businessErrors.gstStatus}</p>}
+          {gstStatus === "gst_registered" && (
+            <>
+              <Input
+                id="seller-gstin"
+                name="gstNumber"
+                label="GSTIN"
+                value={gstNumber}
+                onChange={(event) => setGstNumber(normalizeGstin(event.target.value))}
+                placeholder="15-character GSTIN"
+                hint="Upload the GST registration certificate in Document Verification."
+                error={attemptedSubmit ? businessErrors.gstNumber : ""}
+              />
+              {import.meta.env.DEV && (
+                <p className="seller-form-hint" role="note">
+                  <strong>Test GSTIN fixture (local development only):</strong>{" "}
+                  <code>{TEST_GSTIN}</code> — synthetic value, not registry-verified.{" "}
+                  <Button type="button" variant="secondary" onClick={() => setGstNumber(TEST_GSTIN)}>
+                    Use test GSTIN
+                  </Button>
+                </p>
+              )}
+            </>
+          )}
+          {gstStatus === "gst_enrolment" && (
+            <>
+              <p className="seller-form-hint">Provide the applicable GST portal enrolment details and proof. Eligibility must be verified before sales are enabled.</p>
+              <label className="seller-choice">
+                <input type="checkbox" checked={gstEligibilityConfirmed} onChange={(event) => setGstEligibilityConfirmed(event.target.checked)} />
+                <span>I confirm I am eligible to sell goods under the applicable GST enrolment rules.</span>
+              </label>
+              {attemptedSubmit && businessErrors.gstEligibility && <p className="seller-form-error" role="alert">{businessErrors.gstEligibility}</p>}
+            </>
+          )}
+        </fieldset>
         </section>}
         {currentStep === 2 && <section className="seller-step-panel" aria-label="Document verification">
         {profile && (
@@ -614,28 +934,34 @@ export default function SellerVerificationForm({
               name="sellerChecklistAcknowledged"
               type="checkbox"
               checked={sellerChecklistAcknowledged}
-              onChange={(event) => setSellerChecklistAcknowledged(event.target.checked)}
+              onChange={(event) => {
+                setSellerChecklistAcknowledged(event.target.checked);
+                clearSignature();
+              }}
               required
             />
-            <span>I understand the documents that apply to my profile and products must be provided through a secure verification process before selling or receiving payouts.</span>
+            <span>I confirm that all information and documents submitted in this application are accurate and complete.</span>
           </label>
           <label className="seller-choice">
             <input
               name="sellerDeclarationAccepted"
               type="checkbox"
               checked={sellerDeclarationAccepted}
-              onChange={(event) => setSellerDeclarationAccepted(event.target.checked)}
+              onChange={(event) => {
+                setSellerDeclarationAccepted(event.target.checked);
+                clearSignature();
+              }}
               required
             />
             <span>I confirm that products are genuine, lawful, accurately described and not prohibited, and that ownership/compliance evidence can be provided on request.</span>
           </label>
           {healthcareSelected && <>
             <label className="seller-choice">
-              <input type="checkbox" checked={healthLegalDeclaration} onChange={(event) => setHealthLegalDeclaration(event.target.checked)} required />
+              <input type="checkbox" checked={healthLegalDeclaration} onChange={(event) => { setHealthLegalDeclaration(event.target.checked); clearSignature(); }} required />
               <span>I will list only lawful, non-medicinal Health & Wellness accessories.</span>
             </label>
             <label className="seller-choice">
-              <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => setRestrictedDrugDeclaration(event.target.checked)} required />
+              <input type="checkbox" checked={restrictedDrugDeclaration} onChange={(event) => { setRestrictedDrugDeclaration(event.target.checked); clearSignature(); }} required />
               <span>I will not list medicines, prescription products or pharmaceutical goods on DailyMrt.</span>
             </label>
           </>}
@@ -644,30 +970,89 @@ export default function SellerVerificationForm({
         <fieldset className="seller-agreement">
           <legend>Seller agreement</legend>
           <Button type="button" variant="secondary" onClick={() => setAgreementOpen(true)}>
-            Read Seller Agreement / Marketplace Terms
+            Read Seller Terms &amp; Conditions
           </Button>
-          <label className="seller-choice">
+          <label className="seller-choice seller-terms-acceptance">
             <input
               name="sellerAgreementAccepted"
               type="checkbox"
-              checked={Boolean(agreementAcceptance)}
-              onChange={(event) => setAgreementAcceptance(event.target.checked
-                ? { version: SELLER_AGREEMENT_VERSION, acceptedAt: new Date().toISOString() }
-                : null)}
+              checked={agreementAccepted}
+              onChange={(event) => {
+                const accepted = event.target.checked;
+                setAgreementAcceptance(accepted
+                  ? { version: SELLER_AGREEMENT_VERSION, acceptedAt: new Date().toISOString() }
+                  : null);
+                clearSignature();
+              }}
               required
             />
-            <span>I have read and accept the Seller Agreement / Marketplace Terms ({SELLER_AGREEMENT_VERSION}).</span>
+            <span>
+              <strong>I have read and agree to the Seller Terms &amp; Conditions</strong>
+              <small>By agreeing, I confirm the declarations above and consent to electronic signing.</small>
+            </span>
           </label>
+          <label className="seller-choice"><input type="checkbox" checked={sellerAuthorised} onChange={(event) => { setSellerAuthorised(event.target.checked); clearSignature(); }} required /><span>I confirm that I am authorised to represent this business.</span></label>
+          <label className="seller-choice"><input type="checkbox" checked={eSignConsent} onChange={(event) => { setESignConsent(event.target.checked); clearSignature(); }} required /><span>I consent to electronic signing of this agreement when DailyMrt's signing provider is available.</span></label>
           {agreementAcceptance && <p className="seller-form-hint">Accepted {new Date(agreementAcceptance.acceptedAt).toLocaleString()} · version {agreementAcceptance.version}</p>}
         </fieldset>
 
         </section>}
-        {currentStep === 4 && <section className="seller-step-panel" aria-label="Review and submit"><h3>Review your application</h3><dl className="seller-review-summary"><dt>Seller profile</dt><dd>{profile?.label || "Not selected"}</dd><dt>Categories</dt><dd>{selectedProductTypes.map((id) => PRODUCT_TYPES[id].label).join(", ") || "None selected"}</dd><dt>GST status</dt><dd>{gstStatus === "gst_registered" ? `GST registered · ${gstNumber}` : gstStatus === "gst_enrolment" ? "Eligible unregistered goods seller" : "Not selected"}</dd><dt>Documents</dt><dd>{required.filter(hasSubmittedDocument).length} of {required.length} required documents provided</dd></dl><p>Your application will remain pending until Admin verification is complete.</p></section>}
+        {currentStep === 4 && (
+          <section className="seller-step-panel seller-signature-step" aria-label="Digital signature">
+            <h3>Digital Signature</h3>
+            <p>Sign the agreement using your mouse or touchscreen.</p>
+            <dl className="seller-review-summary">
+              <dt>Seller name</dt><dd>{formRef.current?.elements.namedItem("name")?.value || initialSubmission?.sellerName || "Seller"}</dd>
+              <dt>Business name</dt><dd>{formRef.current?.elements.namedItem("businessName")?.value || initialSubmission?.businessName || "Business"}</dd>
+              <dt>Designation</dt><dd>Owner / Authorised Representative</dd>
+              <dt>Agreement ID</dt><dd>{signatureId}</dd>
+              <dt>Signing date</dt><dd>{signatureCapturedAt ? new Date(signatureCapturedAt).toLocaleDateString("en-IN") : "Set when you sign"}</dd>
+            </dl>
+            <canvas
+              ref={signatureCanvasRef}
+              className="seller-signature-pad"
+              width="900"
+              height="260"
+              aria-label="Draw your signature"
+              onPointerDown={(event) => { event.preventDefault(); drawSignature(event); }}
+              onPointerMove={(event) => { event.preventDefault(); drawSignature(event); }}
+              onPointerUp={(event) => { event.preventDefault(); drawSignature(event); }}
+              onPointerCancel={(event) => { event.preventDefault(); drawSignature(event); }}
+            />
+            <p className={signatureData ? "seller-form-success" : "seller-form-hint"} role={signatureData ? "status" : "note"}>
+              {signatureData
+                ? import.meta.env.DEV
+                  ? "Test signature captured"
+                  : "Signature captured. eSign verification is required before Admin Approval."
+                : "Draw your signature in the box above."}
+            </p>
+            <div className="seller-signature-actions">
+              <Button type="button" variant="secondary" onClick={clearSignature}>Clear Signature</Button>
+              <Button type="button" variant="secondary" onClick={() => setAgreementReviewOpen(true)}>Review Seller Terms &amp; Conditions</Button>
+            </div>
+          </section>
+        )}
+        {currentStep === 5 && (
+          <section className="seller-step-panel" aria-label="Review and submit">
+            <h3>Review your application</h3>
+            <dl className="seller-review-summary">
+              <dt>Seller profile</dt><dd>{profile?.label || "Not selected"}</dd>
+              <dt>Categories</dt><dd>{selectedProductTypes.map((id) => PRODUCT_TYPES[id].label).join(", ") || "None selected"}</dd>
+              <dt>GST status</dt><dd>{gstStatus === "gst_registered" ? `GST registered · ${gstNumber}` : gstStatus === "gst_enrolment" ? "Eligible unregistered goods seller" : "Not selected"}</dd>
+              <dt>Documents</dt><dd>{required.filter(hasSubmittedDocument).length} of {required.length} required documents provided</dd>
+              <dt>Agreement version</dt><dd>{agreementAccepted ? agreementAcceptance.version : "Not accepted"}</dd>
+              <dt>Agreement accepted</dt><dd>{agreementAccepted ? new Date(agreementAcceptance.acceptedAt).toLocaleString() : "Not accepted"}</dd>
+              <dt>Signature</dt><dd>{signatureComplete ? import.meta.env.DEV ? "Test signature captured" : "Captured; eSign verification pending" : "Not captured"}</dd>
+            </dl>
+            <p>Your application will remain pending until Admin verification is complete.</p>
+          </section>
+        )}
         {formError && <p className="seller-form-error" role="alert">{formError}</p>}
         {successMessage && <p className="seller-form-success" role="status">{successMessage}</p>}
         {draftMessage && <p className="seller-form-success" role="status">{draftMessage}</p>}
-        <nav className="seller-step-actions" aria-label="Registration actions">{currentStep > 0 && <Button type="button" variant="secondary" disabled={submitting} onClick={() => { setCurrentStep((step) => step - 1); setFormError(""); }}><ChevronLeft size={16} /> Back</Button>}{children && <Button type="button" variant="secondary" disabled={submitting} onClick={saveDraft}>Save as Draft</Button>}{currentStep < 4 ? <Button type="button" disabled={submitting} onClick={() => { const okay = currentStep === 0 ? accountDetailsComplete && emailIsVerified : currentStep === 1 ? sellerDetailsComplete : currentStep === 2 ? documentsComplete : declarationsComplete; if (!okay) { setFormError(currentStep === 0 ? "Complete account details and verify your email to continue." : currentStep === 1 ? "Complete business details and GST selection." : currentStep === 2 ? "Upload all required documents before continuing." : "Complete all declarations and accept the Seller Agreement."); return; } setFormError(""); setCurrentStep((step) => step + 1); }}>Continue <ChevronRight size={16} /></Button> : <Button type="submit" disabled={submitting || !accountDetailsComplete || !sellerDetailsComplete || !documentsComplete || !declarationsComplete}>{submitting ? "Submitting…" : submitLabel}</Button>}</nav>
-        <Modal open={agreementOpen} onClose={() => setAgreementOpen(false)} title="Seller Agreement / Marketplace Terms">
+        <nav className="seller-step-actions" aria-label="Registration actions">{currentStep > 0 && <Button type="button" variant="secondary" disabled={submitting} onClick={() => { setCurrentStep((step) => step - 1); setFormError(""); }}><ChevronLeft size={16} /> Back</Button>}{children && <Button type="button" variant="secondary" disabled={submitting} onClick={saveDraft}>Save as Draft</Button>}{currentStep < 5 ? <Button type="button" disabled={submitting || checkingEmailStatus} onClick={continueRegistration}>{checkingEmailStatus ? "Checking email…" : currentStep === 3 ? "I Agree & Continue" : "Continue"} <ChevronRight size={16} /></Button> : <Button type="submit" disabled={submitting || !accountDetailsComplete || !sellerDetailsComplete || !documentsComplete || !declarationsComplete || !signatureComplete}>{submitting ? "Submitting…" : submitLabel}</Button>}</nav>
+        <Modal open={agreementReviewOpen} onClose={() => setAgreementReviewOpen(false)} title="Seller Terms &amp; Conditions"><div className="seller-agreement-content"><p><strong>Agreement {signatureId} · version {SELLER_AGREEMENT_VERSION}</strong></p><p>Sellers agree to provide accurate product information, offer genuine and lawful products, maintain applicable licences, and cooperate with marketplace verification.</p><p>This agreement summary remains subject to the complete Seller Terms &amp; Conditions provided by DailyMrt.</p></div></Modal>
+        <Modal open={agreementOpen} onClose={() => setAgreementOpen(false)} title="Seller Terms &amp; Conditions">
           <div className="seller-agreement-content">
             <p><strong>Demo terms · version {SELLER_AGREEMENT_VERSION}</strong></p>
             <p>Sellers agree to provide accurate product information, offer genuine and lawful products, and maintain any licences or approvals that apply to their activity.</p>

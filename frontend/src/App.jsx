@@ -1,3 +1,9 @@
+import VisualResults from "./modules/customer/components/VisualResults";
+import ImageSearch from "./modules/customer/components/ImageSearch";
+import { mobileQuery } from "./modules/customer/mobileDiscovery";
+import { useMobileFashion } from "./modules/customer/components/MobileFashionDiscovery";
+import { productSizes, validSize, itemStock, changeVariant } from "./modules/customer/productSizes";
+import { SizeButtons, SizeDialog, sizeMessage } from "./modules/customer/components/ProductSizes";
 import { Component, createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -24,6 +30,7 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  FileText,
   FileUp,
   House,
   History,
@@ -66,6 +73,8 @@ import wyseleKisanDesktopBanner from "./assets/images/wysele-kisan-desktop-lands
 import sareeCraftsMobileBanner from "./assets/images/sareecrafts-mobile-banner.jpg";
 import wyseleKisanMobileBanner from "./assets/images/wysele-kisan-mobile-banner.jpg";
 import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityToggle, Select } from "./components/Ui";
+import ProductCamera from "./modules/seller/components/ProductCamera";
+import { compressProductPhoto } from "./modules/seller/productPhoto";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
 import SellerVerificationPage, { SellerVerificationErrorBoundary } from "./modules/seller/SellerVerificationPage.jsx";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
@@ -105,7 +114,12 @@ import {
 } from "./modules/seller/businessProfileService.js";
 import { mapStorefrontCategories } from "./modules/customer/storefrontCategoryMapper.js";
 import { cancelCheckout, createCheckout, getCheckout } from "./services/checkoutService";
-import { validatePasswordChange } from "./services/passwordValidation";
+import {
+  getPasswordMatchMessage,
+  getPasswordStrengthError,
+  isStrongPassword,
+  validatePasswordChange,
+} from "./services/passwordValidation";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails, validateCartCoupon } from "./services/cartPricing";
 import { fetchCartAvailability, getCartAvailability, getCartAvailabilityLabel, getCheckoutAvailabilityRefreshIds, isDatabaseCartItem, markCartAvailability, mergeCartAvailability } from "./services/cartAvailability";
@@ -115,6 +129,8 @@ import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
 import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
+import { fashionFilters } from "./modules/customer/fashionFilters";
+import { FashionControls, FashionSummary } from "./modules/customer/components/FashionFilters";
 import ShopByBudget from "./modules/customer/components/ShopByBudget";
 import { getShopByBudgetLimit, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
@@ -1090,9 +1106,24 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const [activeNavigation, setActiveNavigation] = useState("");
   const [overflowNavigationLabels, setOverflowNavigationLabels] = useState([]);
   const navWidthsRef = useRef({});
-  const navAvailableWidthRef = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
+  const compactSearch = useMobileFashion();
+  const displayedSearch = useRef("");
+  useEffect(() => {
+    if (location.pathname === "/shop") {
+      const params = new URLSearchParams(location.search);
+      const path = params.get("categoryPath");
+      const group = params.get("browseGroup");
+      const subcategory = getCategorySubcategory(group, params.get("browseSubcategory"));
+      const base = params.get("q") || (params.getAll("productType").length === 1 && params.get("productType"))
+        || (path && getMenCategoryPathLabel(path)) || subcategory?.name || getCategoryGroup(group)?.name || params.get("category") || "";
+      displayedSearch.current = compactSearch ? mobileQuery(params, base) : base;
+      setQuery(displayedSearch.current);
+      setSearchOpen(false);
+      setDeliveryOpen(false);
+    }
+  }, [location.pathname, location.search, compactSearch]);
   const healthcareMegaMenuGroups = [
     ...HEALTHCARE_MEGA_MENU_SECTIONS.map((section) => ({
       id: `healthcare-${section.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
@@ -1111,6 +1142,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       }),
     })),
   ];
+  const desktopMore = activeNavigation === "MORE" && window.innerWidth > 700;
   const moreMegaMenuGroups = (() => {
     const groups = [];
     const includedSubcategoryKeys = new Set();
@@ -1122,10 +1154,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         : source.subcategories).filter((subcategory) => !includedSubcategoryKeys.has(`${groupId}:${subcategory.id}`));
       if (!subcategories.length) return;
       subcategories.forEach((subcategory) => includedSubcategoryKeys.add(`${groupId}:${subcategory.id}`));
-      groups.push({ ...source, id: `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
+      groups.push({ ...source, id: desktopMore ? source.id : `more-${groupId}-${groups.length}`, name: name || source.name, subcategories });
     };
     const overflowGroups = overflowNavigationLabels.flatMap((label) => {
       if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
+      if (desktopMore) return [];
       const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
       return item ? getCategoryGroupsForNavigation(item) : [];
     });
@@ -1243,12 +1276,14 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   useEffect(() => {
     const nav = navCategoryRef.current;
     if (!nav || typeof ResizeObserver === "undefined") return undefined;
+    const search = searchFormRef.current;
+    if (!search) return;
     const measure = () => {
-      const moreButton = nav.querySelector('[data-nav-label="MORE"]');
-      if (!moreButton) return;
-      const availableWidth = Math.round(nav.clientWidth);
-      if (!availableWidth || availableWidth === navAvailableWidthRef.current) return;
-      navAvailableWidthRef.current = availableWidth;
+      if (!nav.clientWidth || !search.clientWidth) return;
+      // Search grows into spare space. Include it when deciding which links fit
+      // so a wider viewport can restore categories previously moved into MORE.
+      const spare = search.getBoundingClientRect().width - parseFloat(getComputedStyle(search).minWidth);
+      const availableWidth = nav.getBoundingClientRect().width + spare;
       for (const button of nav.querySelectorAll(".nav-category-link")) {
         const label = button.dataset.navLabel;
         if (label) navWidthsRef.current[label] = button.getBoundingClientRect().width;
@@ -1256,18 +1291,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       const gap = Number.parseFloat(getComputedStyle(nav).columnGap || getComputedStyle(nav).gap) || 0;
       const core = CATEGORY_NAVIGATION.filter((item) => item.label !== "MORE");
       let width = core.reduce((sum, item) => sum + (navWidthsRef.current[item.label] || item.label.length * 8), 0)
-        + (navWidthsRef.current.MORE || 55) + gap * CATEGORY_NAVIGATION.length;
+        + (navWidthsRef.current.MORE || 55) + gap * core.length;
       const hidden = [];
-      for (const item of [...core].reverse()) {
-        if (item.label === "HEALTH & WELLNESS") continue;
-        if (width <= nav.clientWidth) break;
+      const priority = core.find(item => item.label === "HEALTH & WELLNESS");
+      const collapseOrder = core.filter(item => item !== priority).reverse();
+      if (priority) collapseOrder.push(priority);
+      for (const item of collapseOrder) {
+        if (width <= availableWidth) break;
         hidden.unshift(item.label);
         width -= (navWidthsRef.current[item.label] || item.label.length * 8) + gap;
       }
       setOverflowNavigationLabels((current) => current.join("|") === hidden.join("|") ? current : hidden);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(nav.parentElement || nav);
+    observer.observe(nav);
+    observer.observe(search);
     measure();
     return () => observer.disconnect();
   }, []);
@@ -1280,14 +1318,15 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     window.clearTimeout(navCloseTimerRef.current);
     hoverOpenedNavigationRef.current = "";
     setActiveNavigation("");
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, location.key]);
 
   useEffect(() => {
     if (!activeNavigation) return undefined;
 
     function handleOutsidePointerDown(event) {
       const target = event.target instanceof Element ? event.target : null;
-      if (target && (navCategoryRef.current?.contains(target) || target.closest(".mega-menu-overlay--navigation"))) return;
+      if (target && (navCategoryRef.current?.contains(target) ||
+        target.closest(".mega-menu-overlay--navigation, .mega-menu-panel--more"))) return;
       setActiveNavigation("");
     }
 
@@ -1329,6 +1368,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   function scheduleCloseCategoryNavigation() {
     window.clearTimeout(navCloseTimerRef.current);
+    if (desktopMore) return;
     navCloseTimerRef.current = window.setTimeout(() => {
       hoverOpenedNavigationRef.current = "";
       setActiveNavigation("");
@@ -1509,6 +1549,11 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     setQuery(searchText);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
+    if (compactSearch && location.pathname === "/shop" && baseHref === "/shop"
+        && new URLSearchParams(location.search).has("f.manual") && searchText === displayedSearch.current) {
+      searchInputRef.current?.blur();
+      return;
+    }
     navigate(buildSearchHref(searchText, baseHref));
   }
 
@@ -1910,6 +1955,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     <>
     <header className={`navbar ${location.pathname === "/" ? "is-home" : ""}${pickerOnly ? " delivery-picker-host" : ""}`}>
       <div className="nav-inner">
+        {location.pathname === "/shop" && <button type="button" className="ff-back" aria-label="Go back"
+          onClick={() => window.history.state?.idx ? navigate(-1) : navigate("/")}><ArrowLeft size={21} /></button>}
         <button className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu"><Icon name="menu" /></button>
         <Logo navbar />
         <nav
@@ -1970,6 +2017,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             title={voiceListening ? "Listening… Click to stop" : "Search by voice"}
             onClick={toggleVoiceSearch}
           ><Icon name="mic" size={21} /></button>
+          {!pickerOnly && <ImageSearch products={catalogueProducts} mobile={compactSearch} key={location.key} onOpen={() => {
+            setSearchOpen(false);
+            if (voiceListening) toggleVoiceSearch();
+          }} />}
           {searchOpen && <div className="nav-search-dropdown" id="navbar-search-suggestions" role="listbox" aria-label="Search suggestions">
             {voiceSearchMessage && <div className={`nav-voice-status${voiceListening ? " is-listening" : ""}`} role="status">{voiceSearchMessage}</div>}
             {!query.trim() ? <>
@@ -2282,6 +2333,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             panelId="category-mega-menu-panel"
             heading={activeNavigation === "WOMEN" ? "Women's Fashion" : activeNavigation}
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
+            variant={desktopMore ? "more" : "navigation"}
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
               { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today's surprise" },
@@ -2439,6 +2491,7 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const categories = marketplace.storefrontCategories;
+  const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = searchParams.toString();
@@ -2527,6 +2580,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         && matchesRequestedProductType
         && matchesHealthcareSubcategory;
     });
+  const fashionRoute = ["fashion-men", "fashion-women", "footwear", "jewellery-accessories"].includes(categoryId)
+    || ["mens-fashion", "womens-fashion", "footwear", "jewellery-accessories"].includes(browseGroupId)
+    || ["kids-clothing", "kids-footwear"].includes(browseSubcategoryId);
+  const fashion = useMemo(() => {
+    if (isBudgetListing || (!searchTerm && !fashionRoute)) return null;
+    if ((categoryId || browseGroupId) && !fashionRoute) return null;
+    return fashionFilters(categoryProducts, searchParams, searchIntent, fashionRoute);
+  }, [searchKey, allProducts, fashionRoute, isBudgetListing, selectedSubcategory]);
+  function clearFashion() {
+    const params = fashion.parameters({}, {});
+    params.delete("f.manual");
+    params.delete("discover");
+    if (fashionRoute) params.delete("q");
+    else params.set("q", "fashion");
+    setSearchParams(params);
+  }
   const shirtFilterSections = getMenShirtFilterSections(categoryPath);
   const formalShirtProducts = getProductsForMenCategoryPath(allProducts, "formal-shirts");
   const filterProducts = isSareeListing
@@ -2560,6 +2629,28 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   const [draftProductType, setDraftProductType] = useState("all");
   const [draftHealthcareSubcategory, setDraftHealthcareSubcategory] = useState("all");
 
+  const matchingSearch = fashion?.results ?? categoryProducts.filter((product) => {
+    if (searchTerm && !matchesSearchQuery(searchIntent, product)) return false;
+    const price = Number(product.price);
+    if (searchMinPrice !== null && (!Number.isFinite(price)
+      || price < searchMinPrice || (minPriceExclusive && price === searchMinPrice))) return false;
+    if (isBudgetListing && !isProductWithinBudget(product, budgetLimit)) return false;
+    if (searchMaxPrice !== null && !isBudgetListing && (!Number.isFinite(price)
+      || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
+    return true;
+  });
+  // Mobile progressive visual recommendations and related chips
+  const categoryTitle = isFormalShirtListing
+    ? "Men's Formal Shirts"
+    : isMenShirtsListing
+      ? "Men's Shirts"
+    : isTopwearListing && categoryPath === "topwear"
+      ? "Men's Topwear"
+    : isTopwearListing
+      ? categoryPathLabel || "Men's Topwear"
+    : categoryId === "fashion-men" && categoryPath !== "men"
+      ? categoryPathLabel || "Men's Fashion"
+      : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
   useEffect(() => setVisibleCount(24), [searchKey, priceRange, availability]);
   useEffect(() => setSelectedSubcategory(searchParams.get("subcategory") || "all"), [searchKey]);
 
@@ -2665,23 +2756,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
-  const matchingSearch = categoryProducts.filter((product) => {
-    if (searchTerm && !matchesSearchQuery(searchIntent, product)) return false;
-    const price = Number(product.price);
-    if (searchMinPrice !== null && (!Number.isFinite(price)
-      || price < searchMinPrice || (minPriceExclusive && price === searchMinPrice))) return false;
-    if (isBudgetListing && !isProductWithinBudget(product, budgetLimit)) return false;
-    if (searchMaxPrice !== null && !isBudgetListing && (!Number.isFinite(price)
-      || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
-    return true;
-  });
   const searchProductScores = new Map(searchIntent.productQuery
     ? matchingSearch.map((product) => [
       String(product.id ?? product.name),
       getSearchProductScore(searchIntent, product),
     ])
     : []);
-  const filteredProducts = isSareeListing
+  const filteredProducts = fashion ? matchingSearch : isSareeListing
     ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
       ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
@@ -2697,7 +2778,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
         || (availability === "out" && product.inStock === false);
       return matchesPrice && matchesAvailability;
     });
-  const visible = [...filteredProducts].sort((a, b) => {
+  let visible = [...filteredProducts].sort((a, b) => {
     if (sortOrder === "price-low") return a.price - b.price;
     if (sortOrder === "price-high") return b.price - a.price;
     if (sortOrder === "recommended" && searchIntent.productQuery) {
@@ -2720,6 +2801,20 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     if (sortOrder === "rating") return (b.rating || 0) - (a.rating || 0);
     return 0;
   });
+  // Show a range of designs before repeating the same photo for other sellers.
+  if (fashion && sortOrder === "recommended") {
+    const seen = new Set();
+    const distinct = [], repeats = [], pending = [];
+    for (const product of visible) {
+      if (!product.image) pending.push(product);
+      else if (seen.has(product.image)) repeats.push(product);
+      else {
+        seen.add(product.image);
+        distinct.push(product);
+      }
+    }
+    visible = distinct.concat(repeats, pending);
+  }
   const visibleProducts = visible.slice(0, visibleCount);
   const filterChips = isMenFashionListing || isSareeListing
     ? activeFilterSections
@@ -2742,17 +2837,6 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       label: preset?.label || `₹${formalFilters.minPrice || "0"} – ₹${formalFilters.maxPrice || "Any"}`,
     });
   }
-  const categoryTitle = isFormalShirtListing
-    ? "Men's Formal Shirts"
-    : isMenShirtsListing
-      ? "Men's Shirts"
-    : isTopwearListing && categoryPath === "topwear"
-      ? "Men's Topwear"
-    : isTopwearListing
-      ? categoryPathLabel || "Men's Topwear"
-    : categoryId === "fashion-men" && categoryPath !== "men"
-      ? categoryPathLabel || "Men's Fashion"
-      : categoryId === "fashion-men" ? "Men's Fashion" : category === "All" ? "All products" : category;
   const shopHeading = isBudgetListing
     ? `${category === "All" ? "Products" : category} Under ${formatCurrency(budgetLimit)}`
     : requestedProductType || browseSubcategory?.name || browseGroup?.name || categoryTitle;
@@ -2841,9 +2925,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           ))}
         </nav>
       )}
-      {!isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
+      {!fashion && !isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {categoryId === "fashion-men" || isSareeListing ? (
+        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
@@ -2879,6 +2963,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           </aside>
         )}
         <section className="shop-results">
+          {fashion ? <FashionSummary model={fashion} change={setSearchParams} clear={clearFashion}
+            heading={searchQuery ? (fashion.selected.category?.join(" · ") || "Fashion") : shopHeading}
+            sort={sortOrder} setSort={value => updateSearchParams(params => params.set("sort", value), false)} /> : <>
           {isMenFashionListing && (
             <nav className="shop-breadcrumb" aria-label="Breadcrumb">
               <Link to="/shop">Shop</Link>
@@ -2945,7 +3032,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
           {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
             <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
-          </> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </> : fashion ? <div className="empty-state compact"><h2>No matching fashion products</h2><p>Remove a filter or try a wider price range.</p><button type="button" className="button primary" onClick={clearFashion}>Clear filters</button></div> : <div className="empty-state compact"><h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2><p>{browseGroup && !browseGroup.listingsEnabled ? browseGroup.disabledReason : searchIntent.isPriceSearch || hasSearchPriceFilter ? "Try a higher budget or a broader product search." : isTopwearListing || isSareeListing ? "Try removing a filter or choose another available product option." : browseGroup ? "Try another product type or browse all products in this category." : "Try a different product, seller or category name."}</p>{isTopwearListing || isSareeListing ? <button type="button" className="button primary" onClick={clearAllShopFilters}>Clear filters</button> : browseGroup?.listingsEnabled ? <Link className="button primary" to={buildCategoryBrowseUrl(browseGroup.id)}>View All Products</Link> : category === HEALTHCARE_CATEGORY_NAME ? <Link className="button primary" to="/health-wellness">Browse health & wellness categories</Link> : <Link className="button primary" to="/shop">Browse all products</Link>}</div>}
+          </>}
         </section>
       </div>
       <UiDrawer open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)} title="Filters" className="shop-filter-drawer">
@@ -3193,7 +3281,7 @@ function FashionProductDetails({ product }) {
   });
 
   const visibleSpecs = expanded ? categorySpecs : categorySpecs.slice(0, 6);
-  const sizes = product.options?.values?.join(", ") || "";
+  const sizes = productSizes(product)?.values.join(", ") || "";
   const careText = typeof existing.washCare === "string" ? existing.washCare : "";
   const packageText = typeof existing.packageContents === "string" ? existing.packageContents : "";
   const additionalText = typeof existing.additionalInformation === "string" ? existing.additionalInformation : "";
@@ -3248,8 +3336,8 @@ function FashionSizeChartModal({ product, open, onClose }) {
             )}
             {chart.note && <p>{chart.note}</p>}
           </>
-        ) : <p>Size chart information is not available for this catalogue item.</p>}
-        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg.</p></div>
+        ) : <p>Available sizes: {productSizes(product)?.values.join(", ")}. The seller has not provided measurements.</p>}
+        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>{product.categoryId === "footwear" ? "Measure both feet from heel to longest toe. Compare the longer measurement with the seller's shoe sizes." : "Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg."}</p></div>
       </div>
     </Modal>
   );
@@ -3300,7 +3388,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist }) {
     );
   }
 
-  return <ProductDetailsContent product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
+  return <ProductDetailsContent key={product.id} product={product} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
 }
 
 function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
@@ -3310,10 +3398,20 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
   const [quantity, setQuantity] = useState(1);
   const [imageFailed, setImageFailed] = useState(false);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
-  const cartItem = cartState?.cart.find((entry) => entry.id === product.id);
+  const navigate = useNavigate();
+  const sizes = productSizes(product);
+  const [selectedSize, setSelectedSize] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const [warning, setWarning] = useState(false);
+  const sizeRef = useRef(null);
+  const variant = sizes ? { ...product, selectedOption: selectedSize } : product;
+  const cartItem = cartState?.cart.find(entry => entry.id === product.id
+    && (!sizes || (selectedSize && entry.selectedOption === selectedSize)));
+  const limit = sizes?.stock[selectedSize] ?? product.stock;
+  const chart = <button type="button" className="fashion-size-chart-button" onClick={() => setSizeChartOpen(true)}>Size Chart</button>;
   const deliveryDetails = deliveryLocation ? getMockDeliveryDetails(deliveryLocation.pinCode) : null;
   const galleryRef = useRef(null);
-  const isOutOfStock = product.inStock === false || product.stock <= 0;
+  const isOutOfStock = product.inStock === false || product.availability === "out_of_stock" || product.stock <= 0 || sizes?.values.every(value => sizes.stock[value] === 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
   const specifications = Object.entries(product.specifications || {});
   const localRecommendations = useMemo(() => getSimilarProducts(allProducts, product), [product]);
@@ -3363,12 +3461,26 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
     }
   }, [product.id, cartState?.user?.id]);
 
+  function validateSize() {
+    if (validSize(sizes, selectedSize)) return true;
+    setInvalid(true);
+    setWarning(true);
+    sizeRef.current?.scrollIntoView({ block: "center" });
+    return false;
+  }
+
   function handleProductCartChange(item, delta) {
+    if (!validateSize()) return;
     if (cartItem) {
-      (cartState?.changeQuantity || onAdd)(item, delta);
+      (cartState?.changeQuantity || onAdd)(cartItem, delta);
       return;
     }
     if (delta > 0) onAdd(item, quantity, galleryRef.current?.querySelector("img"));
+  }
+
+  async function buyNow() {
+    if (!validateSize()) return;
+    if (await onAdd(variant, quantity, null, { buyNow: true })) navigate("/checkout");
   }
 
   return (
@@ -3393,12 +3505,22 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
         {specifications.length > 0 && !["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
-        {["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) ? (
-          <div className="product-variants-row">
-            {product.options ? <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p> : <p className="product-variants"><strong>Size:</strong> Standard dimensions</p>}
-            <button type="button" className="fashion-size-chart-button" onClick={() => setSizeChartOpen(true)}>Size Chart</button>
-          </div>
-        ) : product.options && <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
+        {sizes ? <div ref={sizeRef}>
+          <SizeButtons sizes={sizes} selected={selectedSize} invalid={invalid} chart={chart}
+            choose={value => {
+              setSelectedSize(value);
+              setQuantity(q => Math.min(q, sizes.stock[value] ?? q));
+              setInvalid(false);
+              setWarning(false);
+            }} />
+        </div> : product.fashionSizeChart ? <div className="product-variants-row">
+          <p className="product-variants"><strong>Size:</strong> Standard dimensions</p>{chart}
+        </div> : product.options && !/size|waist/i.test(product.options.label) &&
+          <p className="product-variants"><strong>{product.options.label} options:</strong> {product.options.values.join(", ")}</p>}
+        <Modal open={warning} title="Select a size" onClose={() => setWarning(false)}>
+          <p className="size-warning" role="alert">{sizeMessage}</p>
+          <button className="button primary wide" onClick={() => setWarning(false)}>Choose size</button>
+        </Modal>
         <section className="product-delivery-estimate">
           <strong>Delivery estimate</strong>
           <p>{deliveryLocation ? `${deliveryLocation.city} · ${deliveryLocation.pinCode} · Arrives by ${getEstimatedDeliveryDate(deliveryDetails.deliveryDays)}` : "Choose your location to see the delivery estimate."}</p>
@@ -3410,7 +3532,8 @@ function ProductDetailsContent({ product, onAdd, wishlist, onToggleWishlist }) {
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
           ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Out of stock</button>
-          : <CartQuantityControl product={product} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
+          : <CartQuantityControl product={variant} maxQuantity={limit} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector("img")} />}
+        {!isPurchaseRestricted && !isOutOfStock && <button type="button" className="button size-buy-now" onClick={buyNow}>Buy Now</button>}
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
       <ProductRecommendations
@@ -3451,9 +3574,10 @@ function CartItemRow({ item, availability, selected, onSelectionChange, onQuanti
       <h2><Link to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`}>{item.name}</Link></h2>
       <span className={`stock-status ${isOutOfStock ? "is-out" : hasInsufficientQuantity || (availability.status === "available" && stock <= 2) ? "is-low" : ""}`}>{stockLabel}</span>
       <div className="cart-item-selectors">
-        {item.options?.values?.length > 0 && <label className="cart-option-select">{item.options.label}
-          <select aria-label={`${item.options.label} for ${item.name}`} value={item.selectedOption || item.options.defaultValue} onChange={(event) => onOptionChange(item, event.target.value)}>
-            {item.options.values.map((option) => <option key={option} value={option}>{option}</option>)}
+        {options?.values?.length > 0 && <label className="cart-option-select">{options.label}
+          <select aria-label={options.label + " for " + item.name} value={item.selectedOption || (sizes ? "" : options.defaultValue)} onChange={(event) => onOptionChange(item, event.target.value)}>
+            {sizes && !item.selectedOption && <option disabled value="">Select size</option>}
+            {options.values.map(option => <option key={option} value={option} disabled={sizes?.stock[option] === 0}>{option}</option>)}
           </select>
         </label>}
         <label className="cart-quantity-select">Qty
@@ -3583,6 +3707,13 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const summary = authoritativeSummary || calculateCartSummary(cart, couponCode, deliveryLocation, user?.id);
   return <aside className="order-summary checkout-order-summary">
+    {showDeliveryLocation && cart.some(item => item.selectedOption) && <section className="checkout-variants">
+      <h2>Order items</h2>
+      {cart.map(item => <p key={JSON.stringify([item.id, item.selectedOption])}>
+        <strong>{item.name}</strong>
+        <span>{item.selectedOption && <>{item.options?.label || "Size"}: {item.selectedOption} &middot; </>}Qty {item.quantity}</span>
+      </p>)}
+    </section>}
     {!authoritativeSummary && <section className="checkout-offers">
       <h2>Offers & coupons</h2>
       <CouponEntry cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} />
@@ -3595,7 +3726,7 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
   </aside>;
 }
 
-function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
+function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const selectAllRef = useRef(null);
@@ -3675,8 +3806,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, 
   }
 
   function changeOption(item, selectedOption) {
-    const key = `${item.id}:${item.selectedOption || ""}`;
-    setCart((items) => items.map((entry) => `${entry.id}:${entry.selectedOption || ""}` === key ? { ...entry, selectedOption } : entry));
+    setCart(items => changeVariant(items, item, selectedOption));
   }
 
   async function removeItems(itemsToRemove) {
@@ -3793,7 +3923,7 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, 
       <div className="section-head"><div><span className="eyebrow">Not ready yet?</span><h2>Saved for later</h2></div></div>
       <div className="saved-cart-list">{savedItems.map((item) => <article className="saved-cart-item" key={`${item.id}-${item.selectedOption || ""}`}>
         <Link to={`/product/${item.id}`}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /></Link>
-        <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3><strong>{formatCurrency(item.price)}</strong></div>
+        <div><Link className="cart-item-seller" to={`/business/${item.sellerSlug || item.seller.toLowerCase().replaceAll(" ", "-")}`}>{item.seller}</Link><h3><Link to={`/product/${item.id}`}>{item.name}</Link></h3>{item.selectedOption && <p>{item.options?.label}: {item.selectedOption}</p>}<strong>{formatCurrency(item.price)}</strong></div>
         <div><button type="button" className="cart-text-action" onClick={() => moveToCart(item)}>Move to cart</button><button type="button" className="cart-text-action" onClick={() => setSavedItems((items) => items.filter((entry) => entry !== item))}>Remove</button></div>
       </article>)}</div>
     </section>}
@@ -4505,6 +4635,11 @@ function AuthPage({ mode, onAuthenticated }) {
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [sellerPassword, setSellerPassword] = useState("");
+  const [sellerConfirmPassword, setSellerConfirmPassword] = useState("");
+  const sellerPasswordStrengthError = getPasswordStrengthError(sellerPassword);
+  const sellerPasswordMatchMessage = getPasswordMatchMessage(sellerPassword, sellerConfirmPassword);
   const navigate = useNavigate();
   const allowedReturnPaths = new Set(["/checkout", "/orders", "/coupons", "/vouchers", "/exclusive-offers", "/addresses", "/account"]);
   const returnTo = allowedReturnPaths.has(location.state?.returnTo) ? location.state.returnTo : null;
@@ -4525,10 +4660,15 @@ function AuthPage({ mode, onAuthenticated }) {
   const roleNames = { customer: "Customer", seller: "Seller", admin: "Admin" };
   const developmentAdminLogin = role === "admin" && isDevelopmentAdminLoginAvailable();
 
+  useEffect(() => {
+    setSellerPassword("");
+    setSellerConfirmPassword("");
+    setShowConfirmPassword(false);
+  }, [register, role]);
+
   async function submitSellerRegistration(payload) {
-    if (!sellerService.isDemoEmailVerified(payload.account.email)) {
-      throw new Error("Verify your account email with an OTP before creating your seller account.");
-    }
+    const emailStatus = await getEmailVerificationStatus(payload.account.email);
+    if (!emailStatus.verified) throw new Error("Verify your account email before submitting the seller application.");
     const existingSession = hasApiSession()
       ? await apiRequest("/auth/me", { authenticated: true })
       : null;
@@ -4538,11 +4678,13 @@ function AuthPage({ mode, onAuthenticated }) {
           name: payload.account.name,
           email: payload.account.email,
           password: payload.account.password,
+          confirmPassword: payload.account.confirmPassword,
           role: "seller",
           businessName: payload.account.businessName,
           phoneNumber: payload.account.phoneNumber,
           sellerType: payload.sellerType,
           selectedProductTypes: payload.selectedProductTypes,
+          selectedSubcategories: payload.selectedSubcategories,
           selectedHealthTypes: payload.selectedHealthTypes,
           conditionalIds: payload.conditionalIds,
           gstStatus: payload.gstStatus,
@@ -4553,8 +4695,19 @@ function AuthPage({ mode, onAuthenticated }) {
           restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
           sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
           sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+          sellerAuthorised: payload.sellerAuthorised,
+          eSignConsent: payload.eSignConsent,
           agreementAcceptance: payload.agreementAcceptance,
+          signatureReference: payload.signatureId,
+          signatureData: payload.signatureData,
         });
+    if (existingSession?.role === "seller" && payload.signatureData) {
+      await apiRequest("/auth/seller-signature", {
+        method: "POST",
+        body: { signatureReference: payload.signatureId, signatureData: payload.signatureData },
+        authenticated: true,
+      });
+    }
     for (const [documentType, files] of Object.entries(payload.uploadedFiles || {})) {
       for (const file of files) {
         const body = new FormData();
@@ -4639,16 +4792,23 @@ function AuthPage({ mode, onAuthenticated }) {
             </div>
             <div className="auth-password-field">
               <label htmlFor="seller-register-password">Password</label>
-              <div className="auth-password-input"><input id="seller-register-password" name="password" required minLength={8} type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+              <div className="auth-password-input"><input id="seller-register-password" name="password" required minLength={8} maxLength={128} type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" onChange={(event) => setSellerPassword(event.target.value)} aria-invalid={Boolean(sellerPassword && sellerPasswordStrengthError)} aria-describedby={sellerPassword ? "seller-password-feedback" : undefined} /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+              {sellerPassword && <small id="seller-password-feedback" className={sellerPasswordStrengthError ? "auth-inline-error" : "auth-inline-success"} role={sellerPasswordStrengthError ? "alert" : "status"}>{sellerPasswordStrengthError || "Password meets the strength requirements."}</small>}
+            </div>
+            <div className="auth-password-field">
+              <label htmlFor="seller-register-confirm-password">Confirm Password</label>
+              <div className="auth-password-input"><input id="seller-register-confirm-password" name="confirmPassword" required minLength={8} maxLength={128} type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" value={sellerConfirmPassword} onChange={(event) => setSellerConfirmPassword(event.target.value)} aria-invalid={sellerPasswordMatchMessage === "Passwords do not match"} aria-describedby={sellerPasswordMatchMessage ? "seller-confirm-password-feedback" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+              {sellerPasswordMatchMessage && <small id="seller-confirm-password-feedback" className={sellerPasswordMatchMessage === "Passwords match" ? "auth-inline-success" : "auth-inline-error"} role={sellerPasswordMatchMessage === "Passwords match" ? "status" : "alert"}>{sellerPasswordMatchMessage}</small>}
             </div>
             </SellerVerificationForm>
           </>
         ) : register && role === "customer" ? (
-          <CustomerRegistrationForm onSubmit={async ({ name, email, password, phoneNumber, dateOfBirth }) => {
+          <CustomerRegistrationForm onSubmit={async ({ name, email, password, confirmPassword, phoneNumber, dateOfBirth }) => {
             const account = await registerDemoUser({
               name,
               email,
               password,
+              confirmPassword,
               phoneNumber,
               dateOfBirth,
               emailVerified: true,
@@ -4724,20 +4884,20 @@ function CustomerRegistrationForm({ onSubmit }) {
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const passwordError = password && password.length < 8 ? "Use at least 8 characters." : "";
-  const confirmPasswordError = confirmPassword && password !== confirmPassword ? "Passwords do not match." : "";
+  const passwordError = getPasswordStrengthError(password);
+  const passwordMatchMessage = getPasswordMatchMessage(password, confirmPassword);
   const normalizedEmail = email.trim().toLowerCase();
   const emailIsVerified = Boolean(normalizedEmail && verifiedEmail === normalizedEmail);
 
   async function submit(event) {
     event.preventDefault();
     setFeedback("");
-    if (password.length < 8) {
-      setFeedback("Password must contain at least 8 characters.");
+    if (!isStrongPassword(password)) {
+      setFeedback(password ? passwordError : "Enter a password.");
       return;
     }
-    if (password !== confirmPassword) {
-      setFeedback("Password and confirm password must match.");
+    if (!confirmPassword || password !== confirmPassword) {
+      setFeedback(confirmPassword ? "Passwords do not match." : "Confirm your password.");
       return;
     }
     if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
@@ -4751,7 +4911,7 @@ function CustomerRegistrationForm({ onSubmit }) {
 
     setSubmitting(true);
     try {
-      await onSubmit({ name, email: normalizedEmail, password, phoneNumber: `+91${phoneDigits}`, dateOfBirth });
+      await onSubmit({ name, email: normalizedEmail, password, confirmPassword, phoneNumber: `+91${phoneDigits}`, dateOfBirth });
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not create your customer account.");
     } finally {
@@ -4775,16 +4935,16 @@ function CustomerRegistrationForm({ onSubmit }) {
       <label htmlFor="customer-register-dob">Date of birth <small>Optional</small><input id="customer-register-dob" name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} autoComplete="bday" /></label>
       <div className="auth-password-field">
         <label htmlFor="customer-register-password">Password</label>
-        <div className="auth-password-input"><input id="customer-register-password" name="password" required minLength={8} autoComplete="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
-        {passwordError && <small className="auth-inline-error" role="alert">{passwordError}</small>}
+        <div className="auth-password-input"><input id="customer-register-password" name="password" required minLength={8} maxLength={128} autoComplete="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" aria-invalid={Boolean(password && passwordError)} aria-describedby={password ? "customer-password-feedback" : undefined} /><AuthPasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} /></div>
+        {password && <small id="customer-password-feedback" className={passwordError ? "auth-inline-error" : "auth-inline-success"} role={passwordError ? "alert" : "status"}>{passwordError || "Password meets the strength requirements."}</small>}
       </div>
       <div className="auth-password-field">
-        <label htmlFor="customer-register-confirm-password">Confirm password</label>
-        <div className="auth-password-input"><input id="customer-register-confirm-password" name="confirmPassword" required minLength={8} autoComplete="new-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" aria-invalid={Boolean(confirmPasswordError)} aria-describedby={confirmPasswordError ? "customer-confirm-error" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
-        {confirmPasswordError && <small id="customer-confirm-error" className="auth-inline-error" role="alert">{confirmPasswordError}</small>}
+        <label htmlFor="customer-register-confirm-password">Confirm Password</label>
+        <div className="auth-password-input"><input id="customer-register-confirm-password" name="confirmPassword" required minLength={8} maxLength={128} autoComplete="new-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" aria-invalid={passwordMatchMessage === "Passwords do not match"} aria-describedby={passwordMatchMessage ? "customer-confirm-feedback" : undefined} /><AuthPasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} /></div>
+        {passwordMatchMessage && <small id="customer-confirm-feedback" className={passwordMatchMessage === "Passwords match" ? "auth-inline-success" : "auth-inline-error"} role={passwordMatchMessage === "Passwords match" ? "status" : "alert"}>{passwordMatchMessage}</small>}
       </div>
       <EmailOtpVerification key={normalizedEmail} email={email} verifiedEmail={verifiedEmail} onVerified={setVerifiedEmail} />
-      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified}>{submitting ? "Creating account..." : "Create customer account"}</button>
+      <button className="button primary wide" type="submit" disabled={submitting || !emailIsVerified || !isStrongPassword(password) || !confirmPassword || password !== confirmPassword}>{submitting ? "Creating account..." : "Create customer account"}</button>
       {feedback && <p className="auth-feedback" role="alert">{feedback}</p>}
       <p className="auth-privacy-note">Your account is stored by the backend. Development OTP codes are for local testing only; configure email delivery before production.</p>
     </form>
@@ -6224,6 +6384,13 @@ function SellerDashboard({ user, onSignOut }) {
     { label: "Get Help", detail: "Visit the Help Center", to: "/help-center", icon: CircleHelp, tone: "yellow" },
   ];
 
+  if (user?.role !== "seller") {
+    return <Navigate to="/login/seller" replace state={{ message: "Sign in with your seller account to continue.", returnTo: "/seller" }} />;
+  }
+  if (user.verificationStatus !== "approved") {
+    return <main className="auth-page auth-page-seller"><section className="auth-panel"><h2>Seller dashboard access is pending</h2><p>Complete the required seller verification and wait for admin approval before managing your shop.</p><Link className="button primary" to="/seller/verification">Continue your seller application</Link></section></main>;
+  }
+
   return <Workspace title="Your dashboard" subtitle="A clear view of your shop and next steps" role="seller" user={user} onSignOut={onSignOut}>
     {licenceStatus !== "none" && licenceStatus !== "valid" && <section className="seller-licence-banner" role="status"><b>{licenceStatus === "expired" ? "Your drug licence has expired. Upload a renewed licence to resume selling." : "Your drug licence expires within 30 days. Upload a renewed licence before it expires."}</b></section>}
     <section className="seller-welcome-banner">
@@ -7113,6 +7280,8 @@ function readSellerSettingsPreferences(user) {
 }
 
 function SellerSettingsPage({ user, onSignOut }) {
+  const sellerSubmissions = useSellerSubmissions();
+  const sellerSubmission = sellerSubmissions.find((item) => item.sellerId === user?.id);
   const preferencesKey = `dailymrt:seller-settings:${user?.id || "guest"}`;
   const [savedPreferences, setSavedPreferences] = useState(() => readSellerSettingsPreferences(user));
   const [activeSection, setActiveSection] = useState("profile");
@@ -7289,6 +7458,7 @@ function SellerSettingsPage({ user, onSignOut }) {
     ["accessibility", "Easy Reading", Eye],
     ["notifications", "Notifications", Bell],
     ["shop", "Shop preferences", Store],
+    ["agreements-documents", "Agreements & Documents", FileText],
     ["privacy", "Privacy and permissions", ShieldCheck],
     ["support", "Help and support", CircleHelp],
   ];
@@ -7310,6 +7480,8 @@ function SellerSettingsPage({ user, onSignOut }) {
 
       <div className="seller-settings-content">
         {activeSection === "profile" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><UserRound size={20} /></span><div><h2>Personal information</h2><p>Your seller account details.</p></div></div>{profileEditing ? <form className="seller-settings-profile-form" onSubmit={saveProfile}><label>Full name<input value={profile.name} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} required maxLength={100} /></label><label>Profile photo<span className="seller-settings-photo-actions"><input type="file" accept="image/*" onChange={selectProfilePhoto} /><small>Preview only · maximum 5 MB</small></span></label><label>Mobile number<input value={profile.phone} readOnly /><small>Phone changes require the existing authorized verification process.</small></label><label>Email address<input type="email" value={profile.email} readOnly /><small>Email changes require the existing authorized verification process.</small></label>{profileError && <p className="seller-settings-error" role="alert">{profileError}</p>}<div className="seller-settings-form-actions"><Button type="button" variant="secondary" onClick={() => { setProfileEditing(false); setProfileError(""); setProfile({ name: user?.name || "", email: user?.email || "", phone: user?.phoneNumber || "" }); }}>Cancel</Button><Button type="submit">Save Changes</Button></div></form> : <div className="seller-settings-info-grid"><div><span>Full name</span><strong>{profile.name || "Not provided"}</strong></div><div><span>Email address</span><strong>{profile.email || "Not provided"}</strong></div><div><span>Mobile number</span><strong>{profile.phone || "Not provided"}</strong></div></div>}</section>}
+
+        {activeSection === "agreements-documents" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><FileText size={20} /></span><div><h2>Agreements &amp; Documents</h2><p>Review agreement consent and seller verification documents.</p></div></div><div className="seller-settings-info-grid"><div><span>Agreement version</span><strong>{sellerSubmission?.agreementAcceptance?.version || user?.agreementVersion || "Not accepted"}</strong></div><div><span>Consent recorded</span><strong>{sellerSubmission?.agreementAcceptance?.acceptedAt ? new Date(sellerSubmission.agreementAcceptance.acceptedAt).toLocaleString("en-IN") : "Not recorded"}</strong></div><div><span>Signature verification</span><strong>{user?.signatureStatus === "VERIFIED" ? "Verified" : "Not verified"}</strong></div><div><span>Signed agreement</span><strong>Unavailable until a signing provider is configured</strong></div></div><p className="seller-form-hint">Agreement acceptance is not a verified signature. Seller approval remains blocked until signing is verified.</p><h3>Submitted documents</h3>{sellerSubmission?.documents?.length ? <ul>{sellerSubmission.documents.map((document) => <li key={document.id}>{document.documentName || document.label} \u00b7 {document.status || "pending"}</li>)}</ul> : <p>No documents have been submitted yet.</p>}<Link className="button secondary" to="/seller/verification">Review verification requirements</Link></section>}
 
         {activeSection === "security" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><LockKeyhole size={20} /></span><div><h2>Password and security</h2><p>Use existing account security services.</p></div></div><div className="seller-settings-action-list"><Link to="/forgot-password"><span><LockKeyhole size={18} /></span><div><strong>Change Password</strong><small>Open the existing password recovery and account security flow.</small></div><ChevronRight size={17} /></Link><Link to="/forgot-password"><span><Mail size={18} /></span><div><strong>Forgot Password</strong><small>Request account recovery through the existing sign-in process.</small></div><ChevronRight size={17} /></Link><button type="button" disabled><span><ShieldCheck size={18} /></span><div><strong>Two-step verification</strong><small>Not connected. No fake verification status is shown.</small></div><ChevronRight size={17} /></button><button type="button" disabled><span><History size={18} /></span><div><strong>Active login sessions</strong><small>Session management is not available in this seller frontend.</small></div><ChevronRight size={17} /></button><button type="button" onClick={onSignOut}><span><Power size={18} /></span><div><strong>Sign Out</strong><small>End this seller session using existing authentication.</small></div><ChevronRight size={17} /></button></div></section>}
 
@@ -7765,6 +7937,7 @@ function SellerBusinessProfile({ user }) {
   }
 
   return <section className="seller-business-profile">
+    <div className="seller-profile-demo-notice" role="note"><CircleHelp size={18} /><p>Profile edits and photos are local drafts on this page. They are not sent to DailyMrt and clear if you refresh.</p></div>
     {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <article className="seller-business-hero">
       <div className="seller-business-cover">
@@ -8580,7 +8753,6 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
   }));
   const formRef = useRef(null);
   const galleryInput = useRef(null);
-  const cameraInput = useRef(null);
   const category = categories.find((item) => item.id === form.categoryId);
   const isFashion = isSellerFashionCategory(category);
   const discount = form.mrp !== "" && form.sellingPrice !== "" && Number(form.mrp) > 0 && Number(form.sellingPrice) < Number(form.mrp)
@@ -8596,9 +8768,7 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
     setForm((current) => ({ ...current, fashionAttributes: { ...current.fashionAttributes, [key]: value } }));
   }
 
-  async function addPhotos(event) {
-    const files = Array.from(event.currentTarget.files || []);
-    event.currentTarget.value = "";
+  async function addPhotos(files) {
     if (!files.length) return;
     setPhotoError("");
     if (files.length > 5 - form.photos.length) {
@@ -8742,9 +8912,11 @@ function SellerProductEditor({ product, user, categories, hasBackendCategories, 
               <strong>Choose photos of your product</strong>
               <span>You can add more than one photo. Choose one as the main photo.</span>
               <div className="seller-product-upload-actions">
-                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={addPhotos} aria-label="Choose photos from gallery" />
-                <input ref={cameraInput} className="seller-product-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={addPhotos} aria-label="Take a product photo" />
-                <Button type="button" variant="secondary" onClick={() => cameraInput.current?.click()}><Camera size={17} />Take a photo</Button>
+                <input ref={galleryInput} className="seller-product-file-input" type="file" accept="image/*" multiple onChange={(event) => {
+                  addPhotos(Array.from(event.currentTarget.files || []));
+                  event.currentTarget.value = "";
+                }} aria-label="Choose photos from gallery" />
+                <ProductCamera onPhoto={(file) => addPhotos([file])} onGallery={() => galleryInput.current?.click()} />
                 <Button type="button" onClick={() => galleryInput.current?.click()}><ImagePlus size={17} />Choose from gallery</Button>
               </div>
               {photoError && <p className="seller-product-form-error" role="alert">{photoError}</p>}
@@ -8933,6 +9105,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [guestCart, setGuestCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
   const [backendCart, setBackendCart] = useState({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
+  const [sizeRequests, setSizeRequests] = useState([]);
   const [cartSyncStatus, setCartSyncStatus] = useState("idle");
   const [cartApiError, setCartApiError] = useState("");
   const [cartSyncRequest, setCartSyncRequest] = useState(0);
@@ -9024,8 +9197,10 @@ export default function App() {
   const [catalogueState, setCatalogueState] = useState({ status: "loading", items: [], error: "" });
   const navigate = useNavigate();
   const location = useLocation();
+  const pendingSize = sizeRequests[0];
 
   useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
+  useEffect(() => setSizeRequests([]), [location.key]);
 
   useEffect(() => {
     let active = true;
@@ -9380,10 +9555,16 @@ export default function App() {
     }
   }
 
-  async function addToCart(product, quantity = 1, sourceElement) {
-    let requestedQuantity = Math.max(1, quantity);
+  async function addToCart(product, quantity = 1, sourceElement, { buyNow = false, onAdded } = {}) {
+    const details = CART_PRODUCT_DETAILS[product.id] || {};
+    const sizes = productSizes(product);
+    const requestedQuantity = Math.max(1, quantity);
     if (product.isPurchaseRestricted) {
       showActionToast("This product is unavailable in the demo.");
+      return false;
+    }
+    if (!validSize(sizes, product.selectedOption)) {
+      setSizeRequests((queue) => [...queue, { product, quantity: requestedQuantity, onAdded }]);
       return false;
     }
     if (apiCartSession && isDatabaseProductId(product.id)) {
@@ -9394,6 +9575,7 @@ export default function App() {
       try {
         applyCustomerCart(await addCustomerCartItem(product.id, requestedQuantity));
         showActionToast(`${product.name} added to cart.`);
+        onAdded?.();
         return true;
       } catch (error) {
         setCartApiError(error instanceof Error ? error.message : "Could not add this product to your cart.");
@@ -9401,18 +9583,23 @@ export default function App() {
         return false;
       }
     }
-    const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.originalPrice || product.price, stock: product.stock ?? 10, deliveryDays: 3, returnPolicy: "7-day returns" };
-    const selectedOption = details.options?.defaultValue || "";
-    const newItem = { ...product, ...details, selectedOption, quantity: Math.max(1, quantity), selected: true };
-    setCart((items) => {
-      const existing = items.find((item) => item.id === product.id && (item.selectedOption || "") === selectedOption);
-      const limit = details.stock;
-      const nextQuantity = Math.max(1, Math.min(limit || details.stock || 1, (existing?.quantity || 0) + requestedQuantity));
-      return existing
-        ? items.map((item) => item === existing ? { ...item, quantity: nextQuantity, selected: true } : item)
-        : [...items, { ...newItem, quantity: details.stock > 0 ? Math.min(details.stock, requestedQuantity) : requestedQuantity }];
+    const selectedOption = product.selectedOption || details?.options?.defaultValue || "";
+    const newItem = {
+      originalPrice: product.price, deliveryDays: 3, returnPolicy: "7-day returns",
+      ...product, ...details,
+      stock: product.stock ?? details?.stock ?? 10,
+      options: sizes || details?.options || product.options,
+      selectedOption, selected: true,
+    };
+    setCart(items => {
+      const matches = row => row.id === product.id && (row.selectedOption || "") === selectedOption;
+      const existing = items.find(matches);
+      const next = { ...newItem, quantity: Math.min(itemStock(newItem), Math.max(1, quantity) + (existing?.quantity || 0)) };
+      const rows = buyNow ? items.map(row => ({ ...row, selected: false })) : items;
+      return existing ? rows.map(row => matches(row) ? next : row) : [...rows, next];
     });
     showActionToast(`${product.name} added to cart.`);
+    onAdded?.();
     return true;
   }
 
@@ -9445,7 +9632,7 @@ export default function App() {
       return;
     }
     const details = CART_PRODUCT_DETAILS[product.id] || {};
-    const option = details.options?.defaultValue || "";
+    const option = product.selectedOption || details.options?.defaultValue || "";
     setCart((items) => items.flatMap((item) => {
       if (item.id !== product.id || (item.selectedOption || "") !== option) return [item];
       return item.quantity <= 1 ? [] : [{ ...item, quantity: item.quantity - 1 }];
@@ -9588,6 +9775,12 @@ export default function App() {
       {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
       {!isAdminRoute && !isSellerRoute && <IntroSplash />}
       {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span>{actionToast}</div>}
+      {pendingSize && <SizeDialog key={pendingSize.product.id} product={pendingSize.product}
+        onClose={() => setSizeRequests([])}
+        onConfirm={selectedOption => {
+          setSizeRequests(queue => queue.slice(1));
+          addToCart({ ...pendingSize.product, selectedOption }, pendingSize.quantity, null, { onAdded: pendingSize.onAdded });
+        }} />}
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
@@ -9599,6 +9792,8 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueState.status} catalogueDemoFallback={useDemoCatalogue} />}
             />
           ))}
+          <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
+            loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} catalogueDemoFallback={useDemoCatalogue} />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
@@ -9614,7 +9809,7 @@ export default function App() {
           <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} />} />
           <Route path="/product/:id" element={<ProductDetails onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
-          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
+          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
           <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
             ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />

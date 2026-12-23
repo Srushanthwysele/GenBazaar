@@ -219,16 +219,70 @@ describe('AdminService', () => {
   });
 
   it('requires document verification for seller approval and does not activate a business', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+      sellerType: 'individual',
+      selectedProductTypes: [],
+      conditionalIds: [],
+      gstStatus: 'gst_enrolment',
+      healthBusinessType: null,
+      signatureStatus: 'VERIFIED',
+      businesses: [{ id: 'business-1', documents: [] }],
+    });
     await expect(
       service.updateSellerStatus(
         '00000000-0000-4000-8000-000000000002',
         { action: 'approve' },
         actor,
       ),
-    ).rejects.toThrow(
-      'Seller approval and rejection must use the document verification workflow.',
+    ).rejects.toThrow('Cannot approve this seller until required verification documents');
+  });
+
+  it('persists seller approval and an audit record', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+      sellerType: 'individual',
+      selectedProductTypes: [],
+      conditionalIds: [],
+      gstStatus: 'gst_enrolment',
+      healthBusinessType: null,
+      signatureStatus: 'VERIFIED',
+      businesses: [{ id: 'business-1', documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({ type })) }],
+    });
+
+    await service.updateSellerStatus(
+      '00000000-0000-4000-8000-000000000002',
+      { action: 'approve' },
+      actor,
     );
-    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+
+    expect(transaction.sellerProfile.update).toHaveBeenCalledWith({
+      where: { userId: '00000000-0000-4000-8000-000000000002' },
+      data: {
+        verificationStatus: VerificationStatus.APPROVED,
+        statusReason: null,
+      },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'Seller approved' }),
+      }),
+    );
+    expect(prismaMock.$transaction).toHaveBeenCalled();
+  });
+
+  it('blocks seller approval until the agreement signature is verified', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+      signatureStatus: 'NOT_STARTED',
+    });
+
+    await expect(service.updateSellerStatus(
+      '00000000-0000-4000-8000-000000000002',
+      { action: 'approve' },
+      actor,
+    )).rejects.toThrow('eSign must be verified');
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
   });
 
   it('revokes seller refresh tokens when suspending the account', async () => {

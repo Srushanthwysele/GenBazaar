@@ -16,6 +16,8 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthUser } from './auth/auth-user.interface';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { isValidGstin } from './gstin';
+import { getRegistrationPasswordError } from './password-validation';
 
 interface TokenClaims {
   sub: string;
@@ -49,6 +51,15 @@ type UserWithAuthRelations = Prisma.UserGetPayload<{
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function isValidPngDataUrl(value: string): boolean {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return false;
+  const image = Buffer.from(match[1], 'base64');
+  return image.length >= 8
+    && image.toString('base64') === match[1]
+    && image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 }
 
 function toSlug(value: string): string {
@@ -85,6 +96,9 @@ export class AuthService {
   private readonly accessLifetime: string;
   private readonly refreshLifetime: string;
   private readonly accessLifetimeSeconds: number;
+  private readonly emailApiKey: string;
+  private readonly emailFrom: string;
+  private readonly developmentOtpEnabled: boolean;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -101,14 +115,19 @@ export class AuthService {
 
     this.accessLifetime = config.get<string>('JWT_ACCESS_EXPIRES_IN', '15m');
     this.refreshLifetime = config.get<string>('JWT_REFRESH_EXPIRES_IN', '30d');
+    this.emailApiKey = config.get<string>('RESEND_API_KEY', '').trim();
+    this.emailFrom = config.get<string>('EMAIL_FROM', '').trim();
+    const nodeEnvironment = config.get<string>('NODE_ENV', process.env.NODE_ENV ?? 'development');
+    this.developmentOtpEnabled =
+      nodeEnvironment === 'development' || nodeEnvironment === 'test';
     this.accessLifetimeSeconds = parseDuration(this.accessLifetime);
     parseDuration(this.refreshLifetime);
   }
 
   async requestEmailVerification(emailInput: string) {
-    if (!this.isDevelopment()) {
+    if (!this.developmentOtpEnabled && (!this.emailApiKey || !this.emailFrom)) {
       throw new ServiceUnavailableException(
-        'Email delivery is not configured for this environment.',
+        'Email verification delivery is not configured. Contact the administrator.',
       );
     }
 
@@ -134,6 +153,26 @@ export class AuthService {
       verifiedAt: null,
     };
 
+    if (!this.developmentOtpEnabled) {
+      const delivery = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.emailApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.emailFrom,
+          to: [email],
+          subject: 'Your DailyMrt verification code',
+          text: `Your DailyMrt verification code is ${code}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
+          html: `<p>Your DailyMrt verification code is <strong>${code}</strong>.</p><p>It expires in 5 minutes. If you did not request this code, you can ignore this email.</p>`,
+        }),
+      });
+      if (!delivery.ok) {
+        throw new ServiceUnavailableException('We could not send the verification email. Please try again later.');
+      }
+    }
+
     await this.prisma.emailVerificationChallenge.upsert({
       where: { email },
       update: challenge,
@@ -144,8 +183,8 @@ export class AuthService {
       email,
       expiresAt: challenge.expiresAt.toISOString(),
       resendAt: challenge.resendAt.toISOString(),
-      testCode: code,
-      delivery: 'mock',
+      delivery: this.developmentOtpEnabled ? 'mock' : 'email',
+      ...(this.developmentOtpEnabled ? { testCode: code } : {}),
     };
   }
 
@@ -193,17 +232,78 @@ export class AuthService {
     return { email, verifiedAt: now.toISOString() };
   }
 
+  async getEmailVerificationStatus(emailInput: string) {
+    const email = this.normalizeEmail(emailInput);
+    const challenge = await this.prisma.emailVerificationChallenge.findUnique({
+      where: { email },
+      select: { verifiedAt: true, expiresAt: true },
+    });
+    const verified = Boolean(challenge?.verifiedAt && challenge.expiresAt > new Date());
+    return {
+      email,
+      verified,
+      verifiedAt: verified ? challenge!.verifiedAt!.toISOString() : null,
+    };
+  }
+
+  async captureSellerSignature(userId: string, signatureReference: string, signatureData: string) {
+    if (!signatureReference.trim() || !isValidPngDataUrl(signatureData)) {
+      throw new UnprocessableEntityException('A PNG signature capture is required.');
+    }
+    const seller = await this.prisma.sellerProfile.findUnique({ where: { userId } });
+    if (!seller) throw new UnprocessableEntityException('Seller profile was not found.');
+    await this.prisma.sellerProfile.update({
+      where: { userId },
+      data: {
+        signatureStatus: 'PROTOTYPE',
+        signatureReference,
+        signatureData,
+        signatureCapturedAt: new Date(),
+      },
+    });
+    return { signatureReference, signatureStatus: 'PROTOTYPE' };
+  }
+
   async register(input: RegisterDto): Promise<AuthResult> {
     const email = this.normalizeEmail(input.email);
     const name = input.name.trim();
     if (!name) {
       throw new UnprocessableEntityException('Name cannot be blank.');
     }
+    const passwordError = getRegistrationPasswordError(
+      input.password,
+      input.confirmPassword,
+    );
+    if (passwordError) {
+      throw new UnprocessableEntityException(passwordError);
+    }
 
     if (input.role === 'seller') {
+      const allowedProductTypes = new Set(['food', 'electronics', 'beauty', 'general', 'healthcare']);
+      if (!input.selectedProductTypes?.length || input.selectedProductTypes.some((category) => !allowedProductTypes.has(category))) {
+        throw new UnprocessableEntityException('Choose at least one supported product category.');
+      }
+      const subcategories = input.selectedSubcategories ?? {};
+      const sellerSubcategoryOptions: Record<string, string[]> = {
+        food: ['Grocery and staples', 'Fruits and vegetables', 'Packaged foods', 'Snacks and beverages', 'Homemade food products', 'Bakery products', 'Dairy products', 'Spices and dry fruits'],
+        electronics: ['Mobile accessories', 'Computers and accessories', 'Home appliances', 'Kitchen appliances', 'Electrical products', 'Electronic gadgets'],
+        beauty: ['Skincare', 'Haircare', 'Makeup', 'Fragrances', 'Bath and body care', 'Personal care products', 'Beauty accessories'],
+        general: ["Men's fashion", "Women's fashion", "Kids' fashion", 'Footwear', 'Jewellery and accessories', 'Handmade products', 'Home and living', 'Stationery', 'Gifts', 'Sports accessories', 'Other products'],
+      };
+      if (Object.keys(subcategories).some((category) => !input.selectedProductTypes?.includes(category))) {
+        throw new UnprocessableEntityException('Choose subcategories only for selected seller categories.');
+      }
+      if (Object.entries(subcategories).some(([category, values]) => !Array.isArray(values) || values.length > 30 || values.some((value) => typeof value !== 'string' || !sellerSubcategoryOptions[category]?.includes(value)))) {
+        throw new UnprocessableEntityException('Seller subcategory selections are invalid.');
+      }
+      if (Object.entries(sellerSubcategoryOptions).some(([category]) => input.selectedProductTypes?.includes(category) && !subcategories[category]?.length)) {
+        throw new UnprocessableEntityException('Choose at least one subcategory for each selected seller category.');
+      }
       if (
         !input.sellerChecklistAcknowledged ||
-        !input.sellerDeclarationAccepted
+        !input.sellerDeclarationAccepted ||
+        !input.sellerAuthorised ||
+        !input.eSignConsent
       ) {
         throw new UnprocessableEntityException(
           'Seller declarations must be accepted.',
@@ -211,6 +311,7 @@ export class AuthService {
       }
       if (
         input.agreementAcceptance?.version !== 'demo-v1' ||
+        typeof input.agreementAcceptance.acceptedAt !== 'string' ||
         !input.agreementAcceptance.acceptedAt ||
         Number.isNaN(Date.parse(input.agreementAcceptance.acceptedAt))
       ) {
@@ -218,7 +319,15 @@ export class AuthService {
           'Accept the current Seller Agreement before registering.',
         );
       }
-      if (input.gstStatus === 'gst_registered' && !/^\d{2}[A-Z0-9]{13}$/.test(input.gstNumber ?? '')) {
+      if (
+        !input.signatureReference?.trim() ||
+        !isValidPngDataUrl(input.signatureData ?? '')
+      ) {
+        throw new UnprocessableEntityException(
+          'A PNG signature capture is required before registering.',
+        );
+      }
+      if (input.gstStatus === 'gst_registered' && !isValidGstin(input.gstNumber ?? '')) {
         throw new UnprocessableEntityException('Enter a valid GSTIN for a GST-registered seller.');
       }
       if (input.gstStatus === 'gst_enrolment' && !input.gstEligibilityConfirmed) {
@@ -272,20 +381,29 @@ export class AuthService {
                     create: {
                       sellerType: input.sellerType,
                       selectedProductTypes: input.selectedProductTypes ?? [],
+                      selectedSubcategories: input.selectedSubcategories ?? {},
                       selectedHealthTypes: input.selectedHealthTypes ?? [],
                       conditionalIds: input.conditionalIds ?? [],
                       gstStatus: input.gstStatus,
-                      gstNumber: input.gstNumber,
+                      gstNumber: input.gstStatus === 'gst_registered'
+                        ? input.gstNumber?.trim().toUpperCase()
+                        : undefined,
                       gstEligibilityConfirmed: input.gstEligibilityConfirmed ?? false,
                       healthBusinessType: input.healthBusinessType,
                       healthLegalDeclaration: input.healthLegalDeclaration ?? false,
                       restrictedDrugDeclaration: input.restrictedDrugDeclaration ?? false,
                       sellerChecklistAcknowledged: input.sellerChecklistAcknowledged ?? false,
                       sellerDeclarationAccepted: input.sellerDeclarationAccepted ?? false,
+                      sellerAuthorised: input.sellerAuthorised ?? false,
+                      eSignConsent: input.eSignConsent ?? false,
                       agreementVersion: input.agreementAcceptance?.version,
                       agreementAcceptedAt:
                         input.agreementAcceptance?.acceptedAt,
-                      verificationStatus: 'DRAFT',
+                      signatureStatus: input.signatureData ? 'PROTOTYPE' : 'NOT_STARTED',
+                      signatureReference: input.signatureReference,
+                      signatureData: input.signatureData,
+                      signatureCapturedAt: input.signatureData ? new Date() : undefined,
+                      verificationStatus: 'PENDING',
                       businesses: {
                         create: {
                           name: input.businessName!.trim(),
@@ -533,6 +651,8 @@ export class AuthService {
             businessName: business?.name,
             sellerType: profile?.sellerType,
             selectedProductTypes: profile?.selectedProductTypes ?? [],
+            selectedSubcategories: profile?.selectedSubcategories ?? {},
+            signatureStatus: profile?.signatureStatus ?? 'NOT_STARTED',
             verificationStatus:
               profile?.verificationStatus.toLowerCase() ?? 'not_submitted',
           }
@@ -553,10 +673,6 @@ export class AuthService {
       throw new Error(`${name} must be at least 32 characters long.`);
     }
     return secret;
-  }
-
-  private isDevelopment(): boolean {
-    return process.env.NODE_ENV === 'development';
   }
 
   private expiryDate(lifetime: string): Date {

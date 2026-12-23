@@ -368,6 +368,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         seller: business.name,
         sellerId: business.id,
         businessId: business.id,
+        deliveryOptions: product.deliveryOptions ?? business.deliveryOptions,
         sellerSlug: business.slug,
         category: business.category,
         categoryId: business.categoryId,

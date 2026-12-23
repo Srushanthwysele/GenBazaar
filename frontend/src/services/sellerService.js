@@ -1,4 +1,5 @@
 import { GST_CONDITION_IDS, SELLER_AGREEMENT_VERSION, sellerDocumentRequirements } from "../modules/seller/verificationConfig.js";
+import { areSellerDeclarationsComplete, isValidSellerAgreementAcceptance, isValidSellerSignatureCapture } from "../modules/seller/agreementValidation.js";
 import { isEmailVerified, requestEmailOtp, verifyEmailOtp } from "./authService";
 import { repairMojibakeData } from "../utils/textEncoding";
 
@@ -14,12 +15,31 @@ function isValidEmail(email) {
 }
 
 function assertAgreementAcceptance(agreementAcceptance) {
-  if (
-    agreementAcceptance?.version !== SELLER_AGREEMENT_VERSION
-    || !agreementAcceptance.acceptedAt
-    || !Number.isFinite(Date.parse(agreementAcceptance.acceptedAt))
-  ) {
-    throw new Error("Accept the current Seller Agreement / Marketplace Terms before submitting.");
+  if (!isValidSellerAgreementAcceptance(agreementAcceptance, SELLER_AGREEMENT_VERSION)) {
+    throw new Error("Accept the current Seller Terms & Conditions before submitting.");
+  }
+}
+
+function assertSellerRequirements(input) {
+  const healthcareSelected = (input.selectedProductTypes || []).includes("healthcare");
+  if (!areSellerDeclarationsComplete({
+    sellerChecklistAcknowledged: input.sellerChecklistAcknowledged,
+    sellerDeclarationAccepted: input.sellerDeclarationAccepted,
+    sellerAuthorised: input.sellerAuthorised,
+    eSignConsent: input.eSignConsent,
+    agreementAccepted: true,
+    healthcareSelected,
+    healthLegalDeclaration: input.healthLegalDeclaration,
+    restrictedDrugDeclaration: input.restrictedDrugDeclaration,
+  })) {
+    throw new Error("Complete each required declaration and accept the Seller Terms & Conditions.");
+  }
+  if (!isValidSellerSignatureCapture({
+    signatureData: input.signatureData,
+    signatureReference: input.signatureReference || input.signatureId,
+    signatureCapturedAt: input.signatureCapturedAt,
+  })) {
+    throw new Error("Capture your signature before continuing to Review.");
   }
 }
 
@@ -45,12 +65,15 @@ function saveDraft(draft) {
   const savedDraft = {
     sellerType: draft.sellerType || "",
     selectedProductTypes: [...(draft.selectedProductTypes || [])],
+    selectedSubcategories: { ...(draft.selectedSubcategories || {}) },
     selectedHealthTypes: [...(draft.selectedHealthTypes || [])],
     conditionalIds: [...(draft.conditionalIds || [])],
     healthLegalDeclaration: Boolean(draft.healthLegalDeclaration),
     restrictedDrugDeclaration: Boolean(draft.restrictedDrugDeclaration),
     sellerChecklistAcknowledged: Boolean(draft.sellerChecklistAcknowledged),
     sellerDeclarationAccepted: Boolean(draft.sellerDeclarationAccepted),
+    sellerAuthorised: Boolean(draft.sellerAuthorised),
+    eSignConsent: Boolean(draft.eSignConsent),
     agreementAcceptance: draft.agreementAcceptance
       ? { version: draft.agreementAcceptance.version, acceptedAt: draft.agreementAcceptance.acceptedAt }
       : null,
@@ -232,7 +255,7 @@ const mockSellerVerificationAdapter = {
 
   async requestDemoEmailOtp(email) {
     const result = await requestEmailOtp(email);
-    return { email: result.email, code: result.testCode || "" };
+    return { email: result.email, code: result.testCode || "", expiresAt: result.expiresAt, resendAt: result.resendAt };
   },
 
   async verifyDemoEmailOtp(email, code) {
@@ -245,6 +268,7 @@ const mockSellerVerificationAdapter = {
 
   async submitVerification(input) {
     assertAgreementAcceptance(input.agreementAcceptance);
+    assertSellerRequirements(input);
     const email = normalizeEmail(input.email);
     if (!isValidEmail(email)) throw new Error("Enter a valid account email address.");
     const conditionalIds = input.conditionalIds || [];
@@ -253,7 +277,7 @@ const mockSellerVerificationAdapter = {
     }
     const previous = submissions.find((submission) => submission.sellerId === input.sellerId);
     const previousEmailVerified = previous?.emailVerified && normalizeEmail(previous.email) === email;
-    if (!isEmailVerified(email) && !previousEmailVerified) {
+    if (!input.emailVerified && !isEmailVerified(email) && !previousEmailVerified) {
       throw new Error("Verify your account email with an OTP before submitting.");
     }
     const previousDocuments = new Map((previous?.documents || []).map((document) => [document.id, document]));
@@ -361,6 +385,7 @@ const mockSellerVerificationAdapter = {
       emailVerified: true,
       sellerType: input.sellerType,
       selectedProductTypes: [...(input.selectedProductTypes || [])],
+      selectedSubcategories: { ...(input.selectedSubcategories || {}) },
       selectedHealthTypes: [...selectedHealthTypes],
       healthLegalDeclaration: healthcareSelected && Boolean(input.healthLegalDeclaration),
       restrictedDrugDeclaration: healthcareSelected && Boolean(input.restrictedDrugDeclaration),
@@ -368,7 +393,13 @@ const mockSellerVerificationAdapter = {
       gstEligibilityStatus,
       sellerChecklistAcknowledged: Boolean(input.sellerChecklistAcknowledged),
       sellerDeclarationAccepted: Boolean(input.sellerDeclarationAccepted),
+      sellerAuthorised: Boolean(input.sellerAuthorised),
+      eSignConsent: Boolean(input.eSignConsent),
       agreementAcceptance: { ...input.agreementAcceptance },
+      signatureData: input.signatureData || null,
+      signatureId: input.signatureId || null,
+      signatureCapturedAt: input.signatureCapturedAt,
+      signatureStatus: input.signatureData ? "PROTOTYPE" : "NOT_STARTED",
       documents,
       status: "pending",
       reviewReason: getLatestReviewReason(documents),

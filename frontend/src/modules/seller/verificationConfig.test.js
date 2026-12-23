@@ -14,8 +14,9 @@ test("electronics evidence is requested only for applicable certification or res
 });
 
 test("food product and food seller condition share one FSSAI upload", () => {
-  const documents = requiredDocs("individual", [], ["food"]);
+  const documents = requiredDocs("individual", ["food_fssai"], ["food"]);
   assert.equal(ids(documents).filter((id) => id === "fssai").length, 1);
+  assert.ok(!ids(requiredDocs("individual", [], ["food"])).includes("fssai"));
 });
 
 test("manufacturer with only general products receives core documents only", () => {
@@ -63,13 +64,13 @@ test("general wellness types add no medicine or pharmacy documents", () => {
   assert.deepEqual(ids(documents), ids(SELLER_TYPES.shop_owner.required));
 });
 
-test("medical shop alone requires pharmacy documents and GST choices are independent", () => {
+test("health sellers receive only product-specific requirements and GST choices are independent", () => {
   const general = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"], { gstStatus: "gst_enrolment", healthBusinessType: "general_store" });
   const medical = requiredDocs("shop_owner", [], ["healthcare"], ["monitoring"], { gstStatus: "gst_registered", healthBusinessType: "medical_shop" });
   assert.ok(!ids(general).includes("retail_drug_licence"));
   assert.ok(ids(general).includes("gst_enrolment"));
-  assert.ok(ids(medical).includes("retail_drug_licence"));
-  assert.ok(ids(medical).includes("registered_pharmacist_certificate"));
+  assert.ok(!ids(medical).includes("retail_drug_licence"));
+  assert.ok(!ids(medical).includes("registered_pharmacist_certificate"));
   assert.ok(ids(medical).includes("gst_registration"));
   assert.deepEqual(Object.keys(HEALTH_TYPES), ["monitoring", "first_aid", "hygiene", "fitness", "orthopaedic", "elderly", "oral", "baby", "daily"]);
 });

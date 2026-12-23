@@ -22,7 +22,7 @@ test("repairs mojibake, normalizes fashion categories, and preserves other Unico
 
   assert.equal(
     repairMojibakeText(corrupted),
-    "Fashion - Men|Fashion - Women|₹499|We'll|\"quoted\"|—|—|•|→|✓|×|·",
+    "Fashion \u2013 Men|Fashion \u2013 Women|\u20b9499|We'll|\"quoted\"|\u2014|\u2014|\u2022|\u2192|\u2713|\u00d7|\u00b7",
   );
   assert.equal(repairMojibakeText("Fashion - Women"), "Fashion - Women");
   assert.equal(
@@ -36,7 +36,7 @@ test("repairs mojibake, normalizes fashion categories, and preserves other Unico
       items: [{ name: `${sequence(0xe2, 0x201a, 0x00b9)}499` }],
     }),
     {
-      category: "Fashion - Men",
+      category: "Fashion \u2013 Men",
       items: [{ name: "₹499" }],
     },
   );

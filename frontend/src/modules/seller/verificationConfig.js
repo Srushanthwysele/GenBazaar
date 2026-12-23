@@ -19,7 +19,7 @@ export const SELLER_TYPES = {
       { id: "pan", label: "Owner/proprietor PAN card" },
       { id: "photo_id", label: "Valid owner identity proof", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
       { id: "address_proof", label: "Residential or business address proof" },
-      { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
+      { id: "bank_proof", label: "Cancelled cheque or bank statement for settlement verification", hint: "Do not enter bank details in an unverified form. Admin review of this document is required before payout setup." },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
     conditional: [],
@@ -30,7 +30,7 @@ export const SELLER_TYPES = {
       { id: "pan", label: "Owner/business PAN card" },
       { id: "photo_id", label: "Valid owner identity proof", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
       { id: "address_proof", label: "Business or shop address proof" },
-      { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
+      { id: "bank_proof", label: "Cancelled cheque or bank statement for settlement verification", hint: "Do not enter bank details in an unverified form. Admin review of this document is required before payout setup." },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
     conditional: [
@@ -44,7 +44,7 @@ export const SELLER_TYPES = {
       { id: "pan", label: "Business/entity PAN card" },
       { id: "photo_id", label: "Valid identity proof for the authorised owner or representative", hint: "Aadhaar only where legally necessary; do not upload a full Aadhaar copy by default." },
       { id: "address_proof", label: "Business or registered address proof" },
-      { id: "bank_proof", label: "Bank proof showing account holder name, account number and IFSC" },
+      { id: "bank_proof", label: "Cancelled cheque or bank statement for settlement verification", hint: "Do not enter bank details in an unverified form. Admin review of this document is required before payout setup." },
     ],
     optional: [{ id: "udyam", label: "Udyam/MSME certificate (optional)" }],
     conditional: [
@@ -56,24 +56,55 @@ export const SELLER_TYPES = {
 };
 
 export const PRODUCT_TYPES = {
-  food: { label: "Food, snacks & grocery", icon: "basket", docs: [fssaiDocument] },
+  food: {
+    label: "Food, snacks & grocery", icon: "basket", docs: [],
+    subcategories: ["Grocery and staples", "Fruits and vegetables", "Packaged foods", "Snacks and beverages", "Homemade food products", "Bakery products", "Dairy products", "Spices and dry fruits"],
+    conditional: [
+      { id: "food_fssai", when: "I sell food products and an FSSAI registration or licence applies to my activity", docs: [fssaiDocument] },
+      { id: "food_manufacturing", when: "I manufacture or process food products and a manufacturing licence applies", docs: [{ id: "food_manufacturing_licence", label: "Applicable food manufacturing licence" }] },
+      { id: "food_supplier_invoices", when: "My food or grocery products require sourcing verification", docs: [{ id: "food_supplier_invoices", label: "Supplier or purchase invoices", multiple: true }] },
+      { id: "food_premises_permission", when: "My food storage or premises activity requires additional permission", docs: [{ id: "food_premises_permission", label: "Applicable storage or premises permission", multiple: true }] },
+    ],
+  },
   electronics: {
     label: "Electronics & appliances", icon: "monitor",
+    subcategories: ["Mobile accessories", "Computers and accessories", "Home appliances", "Kitchen appliances", "Electrical products", "Electronic gadgets"],
     docs: [],
     conditional: [
       { id: "electronics_bis", when: "My selected products require BIS certification", docs: [{ id: "bis_certificate", label: "Applicable BIS certificate or evidence", multiple: true }] },
-      { id: "electronics_brand_authorisation", when: "I resell products under a brand I do not own", docs: [{ id: "brand_authorisation", label: "Brand authorisation or supplier evidence", multiple: true }] },
+      { id: "electronics_brand_authorisation", when: "Brand authorisation is required for products I distribute", docs: [{ id: "brand_authorisation", label: "Brand authorisation or supplier evidence", multiple: true }] },
+      { id: "electronics_import", when: "I directly import products that require import compliance evidence", docs: [{ id: "electronics_import_compliance", label: "Applicable import compliance documents", multiple: true }] },
     ],
   },
   beauty: {
     label: "Beauty, cosmetics & personal care", icon: "sparkles", docs: [],
+    subcategories: ["Skincare", "Haircare", "Makeup", "Fragrances", "Bath and body care", "Personal care products", "Beauty accessories"],
     conditional: [
-      { id: "beauty_manufacturing", when: "I manufacture cosmetics", docs: [{ id: "cosmetics_manufacturing_licence", label: "Applicable cosmetics manufacturing licence", multiple: true }] },
-      { id: "beauty_import", when: "I import cosmetics", docs: [{ id: "cosmetics_import_registration", label: "Applicable cosmetics import registration", multiple: true }] },
+      { id: "beauty_manufacturing", when: "I manufacture regulated cosmetic products", docs: [{ id: "cosmetics_manufacturing_licence", label: "Applicable cosmetics manufacturing licence", multiple: true }] },
+      { id: "beauty_import", when: "I directly import regulated cosmetic products", docs: [{ id: "cosmetics_import_registration", label: "Applicable cosmetics import registration", multiple: true }] },
+      { id: "beauty_supplier_evidence", when: "Supplier invoices or manufacturer details are required for verification", docs: [{ id: "beauty_supplier_evidence", label: "Supplier invoices or manufacturer information", multiple: true }] },
+      { id: "beauty_brand_authorisation", when: "Brand authorisation is required for products I distribute", docs: [{ id: "brand_authorisation", label: "Brand authorisation", multiple: true }] },
     ],
   },
-  general: { label: "Clothing, handmade, home, stationery, gifts & other", icon: "layers", docs: [] },
-  healthcare: { label: "Health & Wellness", icon: "heart", docs: [] },
+  general: {
+    label: "Clothing, handmade, home, stationery, gifts & other", icon: "layers", docs: [],
+    subcategories: ["Men's fashion", "Women's fashion", "Kids' fashion", "Footwear", "Jewellery and accessories", "Handmade products", "Home and living", "Stationery", "Gifts", "Sports accessories", "Other products"],
+    conditional: [
+      { id: "general_supplier_invoices", when: "Supplier invoices are needed to verify my products", docs: [{ id: "general_supplier_invoices", label: "Supplier or purchase invoices", multiple: true }] },
+      { id: "general_brand_authorisation", when: "Brand authorisation is required for products I distribute", docs: [{ id: "brand_authorisation", label: "Brand authorisation", multiple: true }] },
+      { id: "general_safety_certification", when: "My products require mandatory safety or certification evidence", docs: [{ id: "product_safety_certification", label: "Applicable product safety or certification evidence", multiple: true }] },
+    ],
+  },
+  healthcare: {
+    label: "Health & Wellness", icon: "heart", docs: [],
+    subcategories: [],
+    conditional: [
+      { id: "health_medical_device", when: "I sell regulated medical devices that require sale registration or a licence", docs: [{ id: "medical_device_sale_registration", label: "Applicable medical-device sale registration (such as MD-42) or licence", multiple: true }] },
+      { id: "health_cosmetics", when: "I sell regulated cosmetic products", docs: [{ id: "health_cosmetics_compliance", label: "Applicable cosmetic compliance evidence", multiple: true }] },
+      { id: "health_food", when: "I sell food-based wellness products that require food-business compliance", docs: [fssaiDocument] },
+      { id: "health_other_regulated", when: "I sell another regulated product that requires product-specific evidence", docs: [{ id: "health_product_compliance", label: "Applicable product-specific compliance evidence", multiple: true }] },
+    ],
+  },
 };
 
 export const HEALTH_TYPES = {
@@ -142,7 +173,6 @@ export function requiredDocs(sellerType, tickedConditionalIds = [], selectedProd
 
   addDocuments(profile?.required);
   if (GST_CONDITION_IDS.includes(options.gstStatus)) addDocuments([gstDocuments[options.gstStatus]]);
-  if (selectedProducts.has("healthcare") && options.healthBusinessType === "medical_shop") addDocuments(medicalDocuments);
   (profile?.conditional || [])
     .filter((condition) => selectedConditions.has(condition.id))
     .forEach((condition) => addDocuments(condition.docs));

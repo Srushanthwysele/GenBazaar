@@ -3,6 +3,7 @@ import { adminService } from "../modules/admin/adminService";
 import { isEmailVerified } from "./authService";
 import { apiRequest, clearApiTokens, getRefreshToken, hasApiSession, saveApiSession, updateApiSessionUser } from "./api";
 import { repairMojibakeData } from "../utils/textEncoding";
+import { getPasswordStrengthError } from "./passwordValidation";
 
 const USERS_KEY = "genbazaar:demo-users";
 const SESSION_KEY = "genbazaar:demo-session";
@@ -114,6 +115,9 @@ function asPublicUser(user) {
     publicUser.phoneNumber = user.phoneNumber || "";
     publicUser.verificationStatus = VERIFICATION_STATUSES[user.verificationStatus] ? user.verificationStatus : "not_submitted";
     publicUser.selectedProductTypes = Array.isArray(user.selectedProductTypes) ? user.selectedProductTypes : [];
+    publicUser.selectedSubcategories = user.selectedSubcategories || {};
+    publicUser.signatureStatus = user.signatureStatus || "NOT_STARTED";
+    publicUser.agreementVersion = user.agreementVersion || user.sellerAgreementAcceptance?.version || null;
     publicUser.verificationReason = user.verificationReason || "";
     publicUser.sellerAgreementAcceptance = user.sellerAgreementAcceptance || null;
   }
@@ -129,6 +133,7 @@ export async function registerDemoUser({
   name,
   email,
   password,
+  confirmPassword,
   role,
   phoneNumber,
   dateOfBirth,
@@ -136,6 +141,7 @@ export async function registerDemoUser({
   emailVerified = false,
   sellerType,
   selectedProductTypes = [],
+  selectedSubcategories = {},
   selectedHealthTypes = [],
   conditionalIds = [],
   gstStatus,
@@ -146,13 +152,22 @@ export async function registerDemoUser({
   restrictedDrugDeclaration = false,
   sellerChecklistAcknowledged,
   sellerDeclarationAccepted,
+  sellerAuthorised = false,
+  eSignConsent = false,
   agreementAcceptance,
+  signatureReference,
+  signatureData,
   invitationToken,
 }) {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanName || !cleanEmail || !password) throw new Error("Complete all required fields.");
   if (!ROLES.has(role)) throw new Error("Choose a valid account type.");
+  if (role !== "admin") {
+    const passwordError = getPasswordStrengthError(password);
+    if (passwordError) throw new Error(passwordError);
+    if (password !== confirmPassword) throw new Error("Passwords do not match.");
+  }
   if (role === "customer") {
     if (!/^\+91[6-9]\d{9}$/.test(phoneNumber || "")) {
       throw new Error("Enter a valid 10-digit Indian mobile number.");
@@ -168,7 +183,7 @@ export async function registerDemoUser({
     if (!/^\+91[6-9]\d{9}$/.test(phoneNumber || "")) {
       throw new Error("Enter a valid 10-digit Indian mobile number.");
     }
-    if (!sellerChecklistAcknowledged || !sellerDeclarationAccepted) {
+    if (!sellerChecklistAcknowledged || !sellerDeclarationAccepted || !sellerAuthorised || !eSignConsent) {
       throw new Error("Review the verification checklist and accept the seller declarations.");
     }
     if (
@@ -190,6 +205,7 @@ export async function registerDemoUser({
         name: cleanName,
         email: cleanEmail,
         password,
+        confirmPassword,
         role,
         phoneNumber,
         ...(role === "customer" && dateOfBirth ? { dateOfBirth } : {}),
@@ -197,6 +213,7 @@ export async function registerDemoUser({
           businessName: businessName.trim(),
           sellerType,
           selectedProductTypes,
+          selectedSubcategories,
           selectedHealthTypes,
           conditionalIds,
           gstStatus,
@@ -207,7 +224,10 @@ export async function registerDemoUser({
           restrictedDrugDeclaration,
           sellerChecklistAcknowledged,
           sellerDeclarationAccepted,
+          sellerAuthorised,
+          eSignConsent,
           agreementAcceptance,
+          ...(signatureReference && signatureData ? { signatureReference, signatureData } : {}),
         } : {}),
       },
     });
@@ -242,6 +262,7 @@ export async function registerDemoUser({
       phoneNumber,
       sellerType,
       selectedProductTypes,
+      selectedSubcategories,
       verificationStatus: "not_submitted",
       sellerAgreementAcceptance: { ...agreementAcceptance },
     } : {}),

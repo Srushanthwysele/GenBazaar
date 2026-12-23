@@ -18,6 +18,7 @@ import { AuthModule } from './auth.module';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
   UpdateAdminCustomerStatusDto,
+  UpdateAdminSellerDocumentDto,
   UpdateAdminSellerStatusDto,
 } from './dto/admin-management.dto';
 import { AdminService } from './admin.service';
@@ -114,6 +115,12 @@ export class AdminController {
             disposition: `attachment; filename="${name.replace(/[\r\n"\\]/g, '_')}"`,
           }),
       );
+  }
+
+  @Patch('sellers/:id/documents/:documentId')
+  reviewSellerDocument(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) sellerId: string, @Param('documentId', new ParseUUIDPipe()) documentId: string, @Body() input: UpdateAdminSellerDocumentDto) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.updateSellerDocument(sellerId, documentId, input, user);
   }
 
   @Patch('sellers/:id/status')

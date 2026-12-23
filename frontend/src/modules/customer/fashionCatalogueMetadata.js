@@ -5,7 +5,8 @@ export function fashionGarmentType(categoryId, name) {
   if (/trouser|chino|palazzo|pants/.test(text)) return "trousers";
   if (/kurti|kurta|sherwani|ethnic|anarkali|salwar|churidar/.test(text)) return "ethnic";
   if (/dress|gown|frock/.test(text)) return "dress";
-  if (/shirt/.test(text)) return "shirt";
+  if (/sweatshirt/.test(text)) return "outerwear";
+  if (/\bshirt/.test(text) && !/t-shirt/.test(text)) return "shirt";
   if (/t-shirt|tee|polo|top|tunic|blouse|shrug/.test(text)) return "tops";
   if (/lehenga/.test(text)) return "lehenga";
   if (/jacket|blazer|hoodie|sweatshirt|sweater|coat|waistcoat/.test(text)) return "outerwear";
@@ -14,7 +15,7 @@ export function fashionGarmentType(categoryId, name) {
   return "apparel";
 }
 
-const COLOUR_NAMES = ["Charcoal", "Navy", "Olive", "Rust", "Ivory", "Wine", "Teal"];
+const COLOUR_NAMES = ["Charcoal", "Navy", "Olive", "Rust", "Ivory", "Wine", "Teal", "Black", "White", "Blue"];
 
 function alphaChart(gender = "Men") {
   if (gender === "Women") {
@@ -29,10 +30,11 @@ function alphaChart(gender = "Men") {
   };
 }
 
-export function createFashionMetadata(categoryId, name, productIndex = 0) {
+export function createFashionMetadata(categoryId, name, productIndex = 0, sellerIndex = 0) {
   const type = fashionGarmentType(categoryId, name);
   const text = name.toLowerCase();
-  const colour = COLOUR_NAMES[productIndex % COLOUR_NAMES.length];
+  const colour = /silk saree/.test(text) ? "Wine" : /men.s cotton shirt/.test(text) ? "Olive"
+    : COLOUR_NAMES[productIndex % COLOUR_NAMES.length];
   const isWomen = categoryId === "fashion-women";
   const isKids = categoryId === "kids-baby";
   let fabric = "Cotton blend";
@@ -101,8 +103,6 @@ export function createFashionMetadata(categoryId, name, productIndex = 0) {
     fabric = "Soft cotton blend";
     description = `${name} in a child-friendly ${colour.toLowerCase()} design. This is fictional demo metadata intended for a kids' clothing catalogue; final size and care labels should be confirmed by the seller.`;
     specifications = { "Age group": "2-8 years (demo range)", Fabric: fabric, Fit: "Comfort regular", Pattern: "Coordinated kids' print or solid", "Wash care": "Gentle machine wash cold" };
-    options = { label: "Size", values: ["2-3Y", "4-5Y", "6-7Y", "8Y"], defaultValue: "4-5Y" };
-    sizeChart = { headers: ["Age", "Chest (in)", "Height (in)"], rows: [["2-3Y", "20", "38"], ["4-5Y", "22", "44"], ["6-7Y", "24", "50"], ["8Y", "26", "54"]] };
   } else {
     fabric = "Woven cotton blend";
     description = `${name} in ${colour.toLowerCase()} with a coordinated silhouette and everyday styling. This is fictional demo metadata.`;
@@ -111,6 +111,38 @@ export function createFashionMetadata(categoryId, name, productIndex = 0) {
     sizeChart = alphaChart(isWomen ? "Women" : "Men");
   }
 
+  specifications.Colour = colour;
+  specifications["Country of origin"] = "India";
+  if (type === "shirt") {
+    if (/formal/.test(text) && sellerIndex % 3) specifications.Fit = "Slim";
+    specifications["Shirt style"] = /formal/.test(text) ? "Dress shirt" : /oxford/.test(text) ? "Oxford shirt"
+      : /party/.test(text) ? "Party shirt" : "Casual shirt";
+    specifications["Pocket type"] = ["Chest pocket", "No pocket", "Flap pocket"][productIndex % 3];
+    specifications["Special features"] = /linen/.test(text) ? ["Lightweight", "Breathable"]
+      : productIndex % 2 ? ["Easy iron"] : ["Breathable", "Soft touch"];
+  }
+  if (/georgette/.test(text)) specifications.Fabric = "Georgette";
+  if (type === "ethnic" && /kurti/.test(text)) {
+    specifications.Design = /anarkali/.test(text) ? "Anarkali" : /chikankari/.test(text) ? "Chikankari" : "Straight";
+    if (/printed/.test(text)) specifications.Pattern = "Printed";
+  }
+  if (type === "dress" && /maxi/.test(text)) specifications["Dress length"] = "Maxi";
+  if (type === "jeans") specifications.Material = fabric;
+  if (type === "lehenga") specifications.Stitching = productIndex % 2 ? "Stitched" : "Semi-stitched";
+  if (/t-shirt/.test(text)) {
+    specifications.Neckline = /polo/.test(text) ? "Polo" : "Crew neck";
+    specifications.Print = /graphic/.test(text) ? "Graphic" : /printed/.test(text) ? "Printed" : "Solid";
+  }
+  if (isKids) {
+    // Use the kids' catalogue chart even when a garment matches an adult style.
+    specifications["Age group"] = "2\u20138 years";
+    options = { label: "Size", values: ["2-3Y", "4-5Y", "6-7Y", "8Y"], defaultValue: "4-5Y" };
+    sizeChart = { headers: ["Age", "Chest (in)", "Height (in)"], rows: [["2-3Y", "20", "38"], ["4-5Y", "22", "44"], ["6-7Y", "24", "50"], ["8Y", "26", "54"]] };
+    if (/towel|swaddle/.test(text)) {
+      options = null;
+      sizeChart = null;
+    }
+  }
   specifications["Demo metadata"] = "Fictional catalogue information; verify with seller";
   return {
     description,

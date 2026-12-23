@@ -14,6 +14,12 @@ import {
   type VerificationDocumentUpload,
 } from './verification-document-storage.service';
 
+type SellerDocumentUpload = {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+  size: number;
+};
 const DOC_TYPES = new Set([
   'pan',
   'photo_id',
@@ -34,6 +40,16 @@ const DOC_TYPES = new Set([
   'gst_enrolment',
   'retail_drug_licence',
   'registered_pharmacist_certificate',
+  'food_manufacturing_licence',
+  'food_supplier_invoices',
+  'food_premises_permission',
+  'electronics_import_compliance',
+  'beauty_supplier_evidence',
+  'general_supplier_invoices',
+  'product_safety_certification',
+  'medical_device_sale_registration',
+  'health_cosmetics_compliance',
+  'health_product_compliance',
 ]);
 const LOW_STOCK_THRESHOLD = 10;
 const MAX_INT = 2_147_483_647;
