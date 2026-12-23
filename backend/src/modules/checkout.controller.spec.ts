@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CheckoutController } from './checkout.controller';
+import { CheckoutService } from './checkout.service';
 
 describe('CheckoutController', () => {
   let controller: CheckoutController;
@@ -7,6 +8,15 @@ describe('CheckoutController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CheckoutController],
+      providers: [
+        {
+          provide: CheckoutService,
+          useValue: {
+            createCheckout: jest.fn(),
+            cancelCheckout: jest.fn(),
+          },
+        },
+      ],
     }).compile();
 
     controller = module.get<CheckoutController>(CheckoutController);

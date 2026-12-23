@@ -2,6 +2,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Module,
   Param,
   ParseUUIDPipe,
@@ -21,18 +22,52 @@ import {
   UpdateAdminSellerStatusDto,
 } from './dto/admin-management.dto';
 import { AdminService } from './admin.service';
+import { AdminProductStatusDto } from './dto/admin-product-status.dto';
+import { VerificationModule } from './verification.module';
+import { VerificationService } from './verification.service';
 
 @ApiTags('admin')
 @ApiBearerAuth()
 @Controller('admin')
 @UseGuards(JwtAuthGuard)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly verificationService: VerificationService,
+  ) {}
 
   @Get('dashboard')
   dashboard(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
     return this.adminService.getDashboard();
+  }
+
+  @Get('products')
+  products(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.listProducts();
+  }
+
+  @Patch('products/:id/status')
+  updateProductStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) productId: string,
+    @Body() input: AdminProductStatusDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'operations_admin']);
+    return this.adminService.updateProductStatus(productId, input.status, user);
+  }
+
+  @Get('orders')
+  orders(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.listOrders();
+  }
+
+  @Get('reports')
+  reports(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user);
+    return this.adminService.getReports();
   }
 
   @Get('audit')
@@ -66,12 +101,18 @@ export class AdminController {
   }
 
   @Get('sellers/:id/documents/:documentId')
+  @Header('Cache-Control', 'private, no-store')
   sellerDocument(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) sellerId: string, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
     this.assertAdmin(user, ['super_admin', 'verification_admin']);
-    return this.adminService.getSellerDocument(sellerId, documentId).then(({ stream, name, mime }) => new StreamableFile(stream, {
-      type: mime,
-      disposition: `attachment; filename="${name.replace(/[\r\n"\\]/g, '_')}"`,
-    }));
+    return this.verificationService
+      .getAdminDocumentStream(documentId, sellerId)
+      .then(
+        ({ stream, name, mimeType }) =>
+          new StreamableFile(stream, {
+            type: mimeType,
+            disposition: `attachment; filename="${name.replace(/[\r\n"\\]/g, '_')}"`,
+          }),
+      );
   }
 
   @Patch('sellers/:id/documents/:documentId')
@@ -105,7 +146,7 @@ export class AdminController {
 }
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, VerificationModule],
   controllers: [AdminController],
   providers: [AdminService],
 })

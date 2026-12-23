@@ -1,6 +1,16 @@
+import { resolveApiAssetUrl } from "./api.js";
+
 export function mapDatabaseProduct(product) {
+  const images = Array.isArray(product.images)
+    ? product.images.map((image) => ({
+      ...image,
+      url: resolveApiAssetUrl(image.url),
+    }))
+    : product.images;
   return {
     ...product,
+    image: resolveApiAssetUrl(product.image),
+    images,
     isDatabaseProduct: true,
     hoverImage: null,
   };

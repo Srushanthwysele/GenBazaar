@@ -8,6 +8,10 @@ export function listAdminAuditLogs() {
   return apiRequest("/admin/audit", { authenticated: true });
 }
 
+export function getAdminReports() {
+  return apiRequest("/admin/reports", { authenticated: true });
+}
+
 export function listAdminCustomers() {
   return apiRequest("/admin/customers", { authenticated: true });
 }
@@ -30,6 +34,58 @@ export function updateAdminSellerStatus(sellerId, action, details = {}) {
     body: { action, ...details },
     authenticated: true,
   });
+}
+
+export function listAdminProducts() {
+  return apiRequest("/admin/products", { authenticated: true });
+}
+
+export function updateAdminProductStatus(productId, status) {
+  return apiRequest(`/admin/products/${productId}/status`, {
+    method: "PATCH",
+    body: { status },
+    authenticated: true,
+  });
+}
+
+export function listAdminCategories() {
+  return apiRequest("/admin/categories", { authenticated: true });
+}
+
+export function createAdminCategory(category) {
+  return apiRequest("/admin/categories", {
+    method: "POST",
+    body: category,
+    authenticated: true,
+  });
+}
+
+export function updateAdminCategory(categoryId, category) {
+  return apiRequest(`/admin/categories/${encodeURIComponent(categoryId)}`, {
+    method: "PATCH",
+    body: category,
+    authenticated: true,
+  });
+}
+
+export function updateAdminCategoryStatus(categoryId, active) {
+  return apiRequest(`/admin/categories/${encodeURIComponent(categoryId)}/status`, {
+    method: "PATCH",
+    body: { active },
+    authenticated: true,
+  });
+}
+
+export function reorderAdminCategories(parentId, categoryIds) {
+  return apiRequest("/admin/categories/reorder", {
+    method: "PATCH",
+    body: { parentId, categoryIds },
+    authenticated: true,
+  });
+}
+
+export function listAdminOrders() {
+  return apiRequest("/admin/orders", { authenticated: true });
 }
 
 export function downloadAdminSellerDocument(sellerId, documentId) {

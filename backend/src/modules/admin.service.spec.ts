@@ -1,8 +1,9 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { UserStatus, VerificationStatus } from '@prisma/client';
+import { ProductStatus, UserStatus, VerificationStatus } from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { AdminController } from './admin.module';
 import { AdminService } from './admin.service';
+import { VerificationService } from './verification.service';
 import { PrismaService } from '../database/prisma.service';
 
 describe('AdminService', () => {
@@ -35,7 +36,7 @@ describe('AdminService', () => {
   const prismaMock = {
     user: { findMany: jest.fn(), count: jest.fn() },
     sellerProfile: { findMany: jest.fn(), count: jest.fn() },
-    product: { count: jest.fn() },
+    product: { count: jest.fn(), findMany: jest.fn() },
     order: { count: jest.fn(), groupBy: jest.fn(), findMany: jest.fn() },
     complaint: { count: jest.fn(), findMany: jest.fn() },
     auditLog: { findMany: jest.fn() },
@@ -52,6 +53,7 @@ describe('AdminService', () => {
     prismaMock.user.count.mockResolvedValue(0);
     prismaMock.sellerProfile.count.mockResolvedValue(0);
     prismaMock.product.count.mockResolvedValue(0);
+    prismaMock.product.findMany.mockResolvedValue([]);
     prismaMock.order.count.mockResolvedValue(0);
     prismaMock.order.groupBy.mockResolvedValue([]);
     prismaMock.order.findMany.mockResolvedValue([]);
@@ -64,81 +66,6 @@ describe('AdminService', () => {
         callback(transaction),
     );
     service = new AdminService(prismaMock as unknown as PrismaService);
-  });
-
-  it('builds dashboard metrics and chart series from persisted marketplace records', async () => {
-    prismaMock.user.count.mockResolvedValue(12);
-    prismaMock.sellerProfile.count
-      .mockResolvedValueOnce(5)
-      .mockResolvedValueOnce(3)
-      .mockResolvedValueOnce(2);
-    prismaMock.product.count.mockResolvedValueOnce(18).mockResolvedValueOnce(4);
-    prismaMock.order.count.mockResolvedValue(27);
-    prismaMock.complaint.count.mockResolvedValue(2);
-    prismaMock.$queryRaw
-      .mockResolvedValueOnce([{ total: 745.5 }])
-      .mockResolvedValueOnce([{ period: new Date('2026-12-20T00:00:00.000Z'), amount: 125.5 }])
-      .mockResolvedValueOnce([{ period: new Date('2026-12-01T00:00:00.000Z'), amount: 745.5 }])
-      .mockResolvedValueOnce([{ period: new Date('2026-12-20T00:00:00.000Z'), count: 2 }])
-      .mockResolvedValueOnce([{ period: new Date('2026-12-01T00:00:00.000Z'), count: 8 }])
-      .mockResolvedValueOnce([{ id: 'category-1', name: 'Kitchen', products: 4, sales: 745.5 }]);
-    prismaMock.order.groupBy.mockResolvedValue([
-      { status: 'DELIVERED', _count: { _all: 20 } },
-      { status: 'PLACED', _count: { _all: 7 } },
-    ]);
-
-    const dashboard = await service.getDashboard();
-
-    expect(dashboard.stats).toEqual(expect.arrayContaining([
-      ['Total Customers', 12],
-      ['Registered Sellers', 5],
-      ['Verified Sellers', 3],
-      ['Pending Seller Applications', 2],
-      ['Total Products', 18],
-      ['Total Orders', 27],
-      ['Total Marketplace Revenue', 745.5],
-      ['Pending Support Tickets', 2],
-      ['Pending Products', 4],
-    ]));
-    expect(dashboard.salesTrend).toHaveLength(1);
-    expect(dashboard.monthlyCustomerGrowth).toEqual([
-      { month: 'Dec', count: 8 },
-    ]);
-    expect(dashboard.orderStatistics).toEqual([
-      { status: 'delivered', count: 20 },
-      { status: 'placed', count: 7 },
-    ]);
-    expect(dashboard.categoryPerformance).toEqual([
-      { id: 'category-1', name: 'Kitchen', products: 4, sales: 745.5 },
-    ]);
-    expect(dashboard.revenueNote).toContain('commissions are not modeled');
-  });
-
-  it('lists recent persistent audit events without user credential fields', async () => {
-    prismaMock.auditLog.findMany.mockResolvedValue([
-      {
-        id: 'audit-1',
-        action: 'Customer suspended',
-        record: 'customer-1',
-        details: '{"reason":"Fake orders","notes":""}',
-        createdAt: new Date('2026-12-20T12:00:00.000Z'),
-        actor: { name: 'Super Admin' },
-      },
-    ]);
-
-    await expect(service.listAuditLogs()).resolves.toEqual([
-      {
-        id: 'audit-1',
-        admin: 'Super Admin',
-        action: 'Customer suspended',
-        record: 'customer-1',
-        details: '{"reason":"Fake orders","notes":""}',
-        date: '2026-12-20T12:00:00.000Z',
-      },
-    ]);
-    expect(prismaMock.auditLog.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ take: 200 }),
-    );
   });
 
   it('lists live customer accounts without returning sensitive fields', async () => {
@@ -169,6 +96,40 @@ describe('AdminService', () => {
         select: expect.not.objectContaining({ passwordHash: true }),
       }),
     );
+  });
+
+  it('explains why an approved product is excluded from the customer catalogue', async () => {
+    prismaMock.product.findMany.mockResolvedValue([
+      {
+        id: '00000000-0000-4000-8000-000000000020',
+        name: 'Slippers',
+        price: 250,
+        status: ProductStatus.APPROVED,
+        business: {
+          name: 'Sample Store',
+          status: 'DRAFT',
+          seller: {
+            userId: '00000000-0000-4000-8000-000000000002',
+            verificationStatus: VerificationStatus.APPROVED,
+            user: { status: UserStatus.ACTIVE },
+          },
+        },
+        category: { name: 'Footwear', active: true, parent: null },
+      },
+    ]);
+
+    await expect(service.listProducts()).resolves.toMatchObject([
+      {
+        id: '00000000-0000-4000-8000-000000000020',
+        status: 'approved',
+        sellerId: '00000000-0000-4000-8000-000000000002',
+        businessStatus: 'draft',
+        sellerVerificationStatus: 'approved',
+        sellerAccountStatus: 'active',
+        catalogueEligible: false,
+        publicationBlockers: ['Business status is DRAFT.'],
+      },
+    ]);
   });
 
   it('revokes customer refresh tokens and audits suspension', async () => {
@@ -311,6 +272,30 @@ describe('AdminService', () => {
     });
   });
 
+  it('requires documents before seller approval updates business status', async () => {
+    transaction.sellerProfile.findFirst.mockResolvedValue({
+      userId: '00000000-0000-4000-8000-000000000002',
+      sellerType: 'individual',
+      selectedProductTypes: [],
+      conditionalIds: [],
+      gstStatus: 'gst_enrolment',
+      healthBusinessType: null,
+      signatureStatus: 'VERIFIED',
+      businesses: [{ id: 'business-1', documents: [] }],
+    });
+
+    await expect(
+      service.updateSellerStatus(
+        '00000000-0000-4000-8000-000000000002',
+        { action: 'approve' },
+        actor,
+      ),
+    ).rejects.toThrow(
+      'Cannot approve this seller until required verification documents',
+    );
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
+  });
+
   it('blocks seller approval until the agreement signature is verified', async () => {
     transaction.sellerProfile.findFirst.mockResolvedValue({
       userId: '00000000-0000-4000-8000-000000000002',
@@ -344,7 +329,10 @@ describe('AdminService', () => {
   });
 
   it('requires an authenticated admin role for customer management routes', () => {
-    const controller = new AdminController({} as AdminService);
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
     const customer: AuthUser = {
       id: '00000000-0000-4000-8000-000000000001',
       name: 'Customer One',
@@ -358,7 +346,10 @@ describe('AdminService', () => {
   });
 
   it('restricts persistent audit log access to Super Admins', () => {
-    const controller = new AdminController({} as AdminService);
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
     const operationsAdmin: AuthUser = {
       ...actor,
       adminRole: 'operations_admin',

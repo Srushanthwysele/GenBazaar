@@ -103,6 +103,7 @@ describe('AuthService', () => {
 
   it('rejects registration passwords that do not match before persisting', async () => {
     await expect(service.register({
+      policyAccepted: true,
       name: 'Alex Customer',
       email: 'alex@example.com',
       password: 'StrongPassword123!',
@@ -115,6 +116,7 @@ describe('AuthService', () => {
 
   it('rejects weak registration passwords before persisting', async () => {
     await expect(service.register({
+      policyAccepted: true,
       name: 'Alex Customer',
       email: 'alex@example.com',
       password: 'weak',

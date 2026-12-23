@@ -87,6 +87,10 @@ The operation preserves the customer profile tombstone and order, payment, refun
 - CORS defaults to `http://localhost:5173`.
 - Customer and seller login/registration use the backend. The frontend stores access and refresh tokens in `sessionStorage`.
 - Customer profile details and delivery addresses are stored in PostgreSQL; email changes require a verified email code.
+- Seller My Products listing, creation, editing, approval-aware activation, archival, and product-image upload use authenticated backend APIs. Seller stock changes reuse the reservation-aware inventory service.
+- Seller verification and Admin document review use authenticated APIs. Private document files are stored under `SELLER_DOCUMENT_STORAGE_DIR` (default: `backend/private/seller-documents`), outside the public directory; production deployments must configure a persistent private volume and backups.
+- The additive seller verification migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the verification APIs before it is applied.
+- The additive seller product migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the new API before it is applied.
 - Other marketplace services remain scaffolded and are not yet integrated.
 
 ## AI Virtual Try-On

@@ -1,50 +1,279 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { VerificationStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, VerificationStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
 import { PrismaService } from '../database/prisma.service';
+import { InventoryUpdateDto } from './dto/inventory-update.dto';
+import { setProductQuantity } from './inventory-quantity';
+import {
+  VerificationDocumentStorageService,
+  type VerificationDocumentUpload,
+} from './verification-document-storage.service';
 
-type SellerDocumentUpload = { buffer: Buffer; mimetype: string; originalname: string; size: number };
-const DOC_TYPES = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof', 'udyam', 'shop_permission', 'letter_of_authority', 'manufacturing_licence', 'importer_exporter_code', 'import_compliance', 'fssai', 'bis_certificate', 'brand_authorisation', 'cosmetics_manufacturing_licence', 'cosmetics_import_registration', 'gst_registration', 'gst_enrolment', 'retail_drug_licence', 'registered_pharmacist_certificate', 'food_manufacturing_licence', 'food_supplier_invoices', 'food_premises_permission', 'electronics_import_compliance', 'beauty_supplier_evidence', 'general_supplier_invoices', 'product_safety_certification', 'medical_device_sale_registration', 'health_cosmetics_compliance', 'health_product_compliance']);
+type SellerDocumentUpload = {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+  size: number;
+};
+const DOC_TYPES = new Set([
+  'pan',
+  'photo_id',
+  'address_proof',
+  'bank_proof',
+  'udyam',
+  'shop_permission',
+  'letter_of_authority',
+  'manufacturing_licence',
+  'importer_exporter_code',
+  'import_compliance',
+  'fssai',
+  'bis_certificate',
+  'brand_authorisation',
+  'cosmetics_manufacturing_licence',
+  'cosmetics_import_registration',
+  'gst_registration',
+  'gst_enrolment',
+  'retail_drug_licence',
+  'registered_pharmacist_certificate',
+  'food_manufacturing_licence',
+  'food_supplier_invoices',
+  'food_premises_permission',
+  'electronics_import_compliance',
+  'beauty_supplier_evidence',
+  'general_supplier_invoices',
+  'product_safety_certification',
+  'medical_device_sale_registration',
+  'health_cosmetics_compliance',
+  'health_product_compliance',
+]);
+const LOW_STOCK_THRESHOLD = 10;
+const MAX_INT = 2_147_483_647;
+
+type InventoryProduct = Prisma.ProductGetPayload<{
+  include: {
+    images: true;
+    inventory: true;
+    business: true;
+  };
+}>;
+
+function inventoryItem(product: InventoryProduct) {
+  const quantity = product.inventory?.quantity ?? 0;
+  const reserved = product.inventory?.reserved ?? 0;
+  const availableQuantity = Math.max(0, quantity - reserved);
+  const stockStatus =
+    availableQuantity === 0
+      ? 'out_of_stock'
+      : availableQuantity <= LOW_STOCK_THRESHOLD
+        ? 'low_stock'
+        : 'in_stock';
+  return {
+    productId: product.id,
+    name: product.name,
+    description: product.description,
+    price: Number(product.price),
+    image: product.images[0]?.url ?? null,
+    images: product.images,
+    seller: product.business.name,
+    sellerSlug: product.business.slug,
+    quantity,
+    reserved,
+    availableQuantity,
+    lowStock: stockStatus === 'low_stock',
+    stockStatus,
+    updatedAt: product.updatedAt,
+  };
+}
 
 @Injectable()
 export class SellersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly documentStorage: VerificationDocumentStorageService,
+  ) {}
 
-  async saveVerificationDocument(userId: string, documentType: string, file: SellerDocumentUpload) {
-    if (!DOC_TYPES.has(documentType)) throw new BadRequestException('Unknown verification document type.');
-    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('Files must be 5 MB or smaller.');
-    const signatures: Record<string, { mime: string; bytes: number[] }> = {
-      'application/pdf': { mime: 'application/pdf', bytes: [0x25, 0x50, 0x44, 0x46] },
-      'image/jpeg': { mime: 'image/jpeg', bytes: [0xff, 0xd8, 0xff] },
-      'image/png': { mime: 'image/png', bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-    };
-    const signature = signatures[file.mimetype];
-    if (!signature || !signature.bytes.every((byte, index) => file.buffer[index] === byte)) throw new BadRequestException('File content does not match a supported PDF, JPG or PNG format.');
+  async listInventory(userId: string) {
+    const products = await this.prisma.product.findMany({
+      where: { business: { seller: { userId } } },
+      include: {
+        images: { orderBy: { sortOrder: 'asc' } },
+        inventory: true,
+        business: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return products.map(inventoryItem);
+  }
 
-    const business = await this.prisma.business.findFirst({ where: { seller: { userId } }, orderBy: { createdAt: 'asc' } });
-    if (!business) throw new NotFoundException('Seller business profile was not found.');
-    const privateDirectory = resolve(process.env.SELLER_DOCUMENT_STORAGE_DIR || join(process.cwd(), 'private', 'seller-documents'));
-    await mkdir(privateDirectory, { recursive: true, mode: 0o700 });
-    const extension = signature.mime === 'application/pdf' ? '.pdf' : signature.mime === 'image/jpeg' ? '.jpg' : '.png';
-    const storageName = `${randomUUID()}${extension}`;
-    const storagePath = join(privateDirectory, storageName);
-    await writeFile(storagePath, file.buffer, { mode: 0o600, flag: 'wx' });
-    try {
-      const name = file.originalname.slice(0, 160) || `Seller document${extname(file.originalname)}`;
-      const prior = await this.prisma.businessDocument.findFirst({ where: { businessId: business.id, type: documentType, name }, select: { id: true, fileUrl: true } });
-      const document = prior
-        ? await this.prisma.businessDocument.update({ where: { id: prior.id }, data: { fileUrl: storagePath, status: VerificationStatus.PENDING, reason: null }, select: { id: true, name: true, type: true, status: true, createdAt: true } })
-        : await this.prisma.businessDocument.create({ data: { businessId: business.id, name, type: documentType, fileUrl: storagePath, status: VerificationStatus.PENDING }, select: { id: true, name: true, type: true, status: true, createdAt: true } });
-      if (prior && prior.fileUrl !== storagePath) {
-        const { unlink } = await import('node:fs/promises');
-        await unlink(prior.fileUrl).catch(() => undefined);
+  async getInventory(userId: string, productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        business: { seller: { userId } },
+      },
+      include: {
+        images: { orderBy: { sortOrder: 'asc' } },
+        inventory: true,
+        business: true,
+      },
+    });
+    if (!product) {
+      throw new NotFoundException('Product was not found for this seller.');
+    }
+    return inventoryItem(product);
+  }
+
+  async updateInventory(
+    userId: string,
+    productId: string,
+    input: InventoryUpdateDto,
+  ) {
+    const operation = input.operation ?? 'set';
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        business: { seller: { userId } },
+      },
+      select: { id: true },
+    });
+    if (!product) {
+      throw new NotFoundException('Product was not found for this seller.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (operation === 'set') {
+        await setProductQuantity(tx, productId, input.quantity);
+        return;
       }
-      return { ...document, status: document.status.toLowerCase(), createdAt: document.createdAt.toISOString() };
+
+      if (operation === 'increase') {
+        const updated = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          INSERT INTO "Inventory" ("id", "productId", "variantId", "quantity", "reserved")
+          VALUES (${randomUUID()}::uuid, ${productId}::uuid, NULL, ${input.quantity}, 0)
+          ON CONFLICT ("productId") DO UPDATE
+          SET "quantity" = "Inventory"."quantity" + EXCLUDED."quantity"
+          WHERE "Inventory"."quantity" <= ${MAX_INT} - EXCLUDED."quantity"
+            AND "Inventory"."reserved" - "Inventory"."quantity" <= EXCLUDED."quantity"
+          RETURNING "id"
+        `);
+        if (updated.length !== 1) {
+          const inventory = await tx.inventory.findUnique({
+            where: { productId },
+            select: { quantity: true, reserved: true },
+          });
+          if (inventory && inventory.quantity > MAX_INT - input.quantity) {
+            throw new BadRequestException(
+              'The stock quantity exceeds the supported maximum.',
+            );
+          }
+          throw new BadRequestException(
+            'The stock increase must leave quantity at or above the reserved amount.',
+          );
+        }
+        return;
+      }
+
+      const updated = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        UPDATE "Inventory"
+        SET "quantity" = "quantity" - ${input.quantity}
+        WHERE "productId" = ${productId}::uuid
+          AND "quantity" >= ${input.quantity}
+          AND "reserved" <= "quantity" - ${input.quantity}
+        RETURNING "id"
+      `);
+      if (updated.length !== 1) {
+        throw new BadRequestException(
+          'Stock cannot be decreased below the quantity already reserved or below zero.',
+        );
+      }
+    });
+
+    return this.getInventory(userId, productId);
+  }
+
+  async saveVerificationDocument(
+    userId: string,
+    documentType: string,
+    file: VerificationDocumentUpload,
+  ) {
+    if (!DOC_TYPES.has(documentType)) {
+      throw new BadRequestException('Unknown verification document type.');
+    }
+    const business = await this.prisma.business.findFirst({
+      where: { seller: { userId } },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        seller: { select: { verificationStatus: true } },
+      },
+    });
+    if (!business) {
+      throw new NotFoundException('Seller business profile was not found.');
+    }
+    const latestDocument = await this.prisma.businessDocument.findFirst({
+      where: { businessId: business.id, type: documentType },
+      orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+      select: { status: true, submissionId: true, version: true },
+    });
+    if (
+      latestDocument?.submissionId &&
+      latestDocument.status === VerificationStatus.PENDING
+    ) {
+      throw new ConflictException(
+        'Documents cannot be changed while a submission is under review.',
+      );
+    }
+    if (
+      business.seller.verificationStatus === VerificationStatus.APPROVED &&
+      latestDocument?.status === VerificationStatus.APPROVED
+    ) {
+      throw new ConflictException(
+        'Approved documents can only be replaced after an Admin requests changes.',
+      );
+    }
+
+    const storedFile = await this.documentStorage.save(file);
+    try {
+      const document = await this.prisma.businessDocument.create({
+        data: {
+          businessId: business.id,
+          name: storedFile.originalFilename.slice(0, 160),
+          type: documentType,
+          fileUrl: storedFile.storageKey,
+          originalFilename: storedFile.originalFilename,
+          mimeType: storedFile.mimeType,
+          fileSize: storedFile.fileSize,
+          version: (latestDocument?.version ?? 0) + 1,
+          status: VerificationStatus.DRAFT,
+        },
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          status: true,
+          version: true,
+          createdAt: true,
+        },
+      });
+      return {
+        ...document,
+        status: document.status.toLowerCase(),
+        createdAt: document.createdAt.toISOString(),
+      };
     } catch (error) {
-      const { unlink } = await import('node:fs/promises');
-      await unlink(storagePath).catch(() => undefined);
+      try {
+        await this.documentStorage.remove(storedFile.storageKey);
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          'The document record failed and its uploaded file could not be removed.',
+        );
+      }
       throw error;
     }
   }

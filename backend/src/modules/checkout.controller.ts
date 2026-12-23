@@ -5,6 +5,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -14,7 +16,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from './auth/auth-user.interface';
 import { CurrentUser } from './auth/current-user.decorator';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
-import { CheckoutQuoteDto, CreateCheckoutOrderDto } from './dto/checkout.dto';
+import {
+  CheckoutDto,
+  CheckoutQuoteDto,
+  CreateCheckoutOrderDto,
+} from './dto/checkout.dto';
 import { CheckoutService } from './checkout.service';
 
 @ApiTags('checkout')
@@ -23,6 +29,32 @@ import { CheckoutService } from './checkout.service';
 @UseGuards(JwtAuthGuard)
 export class CheckoutController {
   constructor(private readonly checkout: CheckoutService) {}
+
+  @Post()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.CREATED)
+  create(@CurrentUser() user: AuthUser, @Body() input: CheckoutDto) {
+    this.assertCustomer(user);
+    return this.checkout.createCheckout(user.id, input);
+  }
+
+  @Post(':orderId/cancel')
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+  ) {
+    this.assertCustomer(user);
+    return this.checkout.cancelCheckout(user.id, orderId);
+  }
+
+  @Get(':orderId')
+  get(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+  ) {
+    this.assertCustomer(user);
+    return this.checkout.getCheckout(user.id, orderId);
+  }
 
   @Get('options')
   options(

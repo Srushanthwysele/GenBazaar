@@ -1,18 +1,39 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { ForbiddenException } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { CartController } from './cart.controller';
+import { JwtAuthGuard } from './auth/jwt-auth.guard';
 
 describe('CartController', () => {
-  let controller: CartController;
+  const user = {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Synthetic customer',
+    email: 'customer@example.invalid',
+    role: 'customer' as const,
+  };
+  const cart = {
+    getCart: jest.fn(),
+    addItem: jest.fn(),
+    synchronizeGuestCart: jest.fn(),
+    updateItem: jest.fn(),
+    removeItem: jest.fn(),
+    clearCart: jest.fn(),
+  };
+  const controller = new CartController(cart as never);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [CartController],
-    }).compile();
+  beforeEach(() => jest.clearAllMocks());
 
-    controller = module.get<CartController>(CartController);
+  it('requires the JWT guard and derives the owner from the authenticated user', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, CartController)).toContain(
+      JwtAuthGuard,
+    );
+    void controller.getCart(user);
+    expect(cart.getCart).toHaveBeenCalledWith(user.id);
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('rejects non-customer roles', () => {
+    expect(() => controller.getCart({ ...user, role: 'seller' })).toThrow(
+      ForbiddenException,
+    );
+    expect(cart.getCart).not.toHaveBeenCalled();
   });
 });

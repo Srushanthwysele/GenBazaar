@@ -3,9 +3,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { UserStatus, VerificationStatus } from '@prisma/client';
-import { createReadStream } from 'node:fs';
+import {
+  BusinessStatus,
+  OrderStatus,
+  PaymentStatus,
+  ProductStatus,
+  UserStatus,
+  VerificationStatus,
+} from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
+import { createReadStream } from 'node:fs';
 import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerStatusDto,
@@ -86,6 +93,7 @@ export class AdminService {
       recentOrders,
       pendingSellers,
       recentComplaints,
+      activeProducts, pendingOrders, pendingPayments, recentAuditLogs,
     ] = await Promise.all([
       this.prisma.user.count({
         where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
@@ -221,6 +229,31 @@ export class AdminService {
         orderBy: { createdAt: 'desc' },
         select: { id: true, subject: true, status: true, createdAt: true },
       }),
+      this.prisma.product.count({
+        where: { status: ProductStatus.APPROVED },
+      }),
+      this.prisma.order.count({
+        where: {
+          status: {
+            in: [OrderStatus.PLACED, OrderStatus.CONFIRMED, OrderStatus.PROCESSING],
+          },
+        },
+      }),
+      this.prisma.payment.count({
+        where: { status: PaymentStatus.PENDING },
+      }),
+      this.prisma.auditLog.findMany({
+        take: 8,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          action: true,
+          record: true,
+          details: true,
+          createdAt: true,
+          actor: { select: { name: true } },
+        },
+      }),
     ]);
 
     const revenue = revenueRows[0]?.total ?? 0;
@@ -249,6 +282,16 @@ export class AdminService {
     }));
 
     return {
+      totalCustomers, totalSellers: registeredSellers, activeProducts, totalOrders,
+      pendingOrders, pendingPayments, revenue, pendingSellerCount: pendingSellerApplications,
+      recentActivities: recentAuditLogs.map((log) => ({
+        id: log.id,
+        admin: log.actor.name,
+        action: log.action,
+        record: log.record,
+        details: log.details,
+        date: log.createdAt.toISOString(),
+      })),
       stats: [
         ['Total Customers', totalCustomers],
         ['Registered Sellers', registeredSellers],
@@ -451,7 +494,25 @@ export class AdminService {
             name: true,
             description: true,
             createdAt: true,
-            documents: { select: { id: true, name: true, type: true, status: true, reason: true, createdAt: true } },
+            documents: {
+              select: {
+                id: true,
+                name: true,
+                type: true,
+                originalFilename: true,
+                mimeType: true,
+                fileSize: true,
+                version: true,
+                status: true,
+                reason: true,
+                reviewedBy: true,
+                reviewerName: true,
+                reviewedAt: true,
+                submittedAt: true,
+                submissionId: true,
+                createdAt: true,
+              },
+            },
             _count: { select: { products: true } },
           },
           orderBy: { createdAt: 'asc' },
@@ -550,6 +611,15 @@ export class AdminService {
           type: document.type,
           status: document.status.toLowerCase(),
           adminRemarks: document.reason ?? '',
+          originalFilename: document.originalFilename,
+          mimeType: document.mimeType,
+          fileSize: document.fileSize,
+          version: document.version,
+          reviewedBy: document.reviewedBy,
+          reviewerName: document.reviewerName,
+          reviewDate: document.reviewedAt?.toISOString() ?? null,
+          submittedAt: document.submittedAt?.toISOString() ?? null,
+          submissionId: document.submissionId,
           uploadedAt: document.createdAt.toISOString(),
           required: true,
           files: [{ name: document.name }],
@@ -751,6 +821,177 @@ export class AdminService {
     });
     return { sellerId, action: input.action };
   }
+
+  async listProducts() {
+    const products = await this.prisma.product.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        business: {
+          select: {
+            name: true,
+            status: true,
+            seller: {
+              select: {
+                userId: true,
+                verificationStatus: true,
+                user: { select: { status: true } },
+              },
+            },
+          },
+        },
+        category: {
+          select: {
+            name: true,
+            active: true,
+            parent: { select: { active: true } },
+          },
+        },
+      },
+    });
+    return products.map((product) => {
+      const publicationBlockers: string[] = [];
+      if (product.status !== ProductStatus.APPROVED) {
+        publicationBlockers.push(`Product status is ${product.status}.`);
+      }
+      if (product.business.status !== BusinessStatus.ACTIVE) {
+        publicationBlockers.push(
+          `Business status is ${product.business.status}.`,
+        );
+      }
+      if (
+        product.business.seller.verificationStatus !==
+        VerificationStatus.APPROVED
+      ) {
+        publicationBlockers.push(
+          `Seller verification is ${product.business.seller.verificationStatus}.`,
+        );
+      }
+      if (product.business.seller.user.status !== UserStatus.ACTIVE) {
+        publicationBlockers.push(
+          `Seller account is ${product.business.seller.user.status}.`,
+        );
+      }
+      if (
+        !product.category.active ||
+        (product.category.parent && !product.category.parent.active)
+      ) {
+        publicationBlockers.push('Product category is inactive.');
+      }
+
+      return {
+        id: product.id,
+        name: product.name,
+        seller: product.business.name,
+        sellerId: product.business.seller.userId,
+        category: product.category.name,
+        price: Number(product.price),
+        status: product.status.toLowerCase(),
+        businessStatus: product.business.status.toLowerCase(),
+        sellerVerificationStatus:
+          product.business.seller.verificationStatus.toLowerCase(),
+        sellerAccountStatus: product.business.seller.user.status.toLowerCase(),
+        catalogueEligible: publicationBlockers.length === 0,
+        publicationBlockers,
+      };
+    });
+  }
+
+  async updateProductStatus(
+    productId: string,
+    status: 'approved' | 'rejected' | 'inactive',
+    actor: AuthUser,
+  ) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Product not found.');
+    const nextStatus =
+      status === 'approved'
+        ? ProductStatus.APPROVED
+        : status === 'rejected'
+          ? ProductStatus.REJECTED
+          : ProductStatus.INACTIVE;
+    await this.prisma.$transaction([
+      this.prisma.product.update({
+        where: { id: product.id },
+        data: { status: nextStatus },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: `Product ${status}`,
+          record: product.id,
+          details: JSON.stringify({ status }),
+        },
+      }),
+    ]);
+    return { productId, status };
+  }
+
+  async listOrders() {
+    const orders = await this.prisma.order.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        customer: { select: { user: { select: { name: true } } } },
+        sellerOrders: {
+          select: {
+            seller: { select: { user: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+    return orders.map((order) => ({
+      id: order.orderNumber,
+      customer: order.customer.user.name,
+      seller: order.sellerOrders.map((item) => item.seller.user.name).join(', '),
+      status: order.status.toLowerCase(),
+      paymentStatus: order.paymentStatus.toLowerCase(),
+      date: order.createdAt.toISOString(),
+      total: Number(order.total),
+    }));
+  }
+
+  async getReports() {
+    const [topProducts, categories, orderStatuses] = await Promise.all([
+      this.prisma.product.findMany({
+        take: 10,
+        orderBy: { price: 'desc' },
+        include: {
+          business: { select: { name: true } },
+          category: { select: { name: true } },
+        },
+      }),
+      this.prisma.category.findMany({
+        include: { _count: { select: { products: true } } },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.order.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+    return {
+      topProducts: topProducts.map((product) => ({
+        id: product.id,
+        name: product.name,
+        seller: product.business.name,
+        category: product.category.name,
+        price: Number(product.price),
+      })),
+      categories: categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        products: category._count.products,
+        status: category.active ? 'active' : 'inactive',
+      })),
+      orderStatuses: orderStatuses.map((item) => ({
+        status: item.status.toLowerCase(),
+        count: item._count._all,
+      })),
+    };
+  }
+
 
   private assertReason(
     reason: string | undefined,

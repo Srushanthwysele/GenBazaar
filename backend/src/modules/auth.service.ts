@@ -118,7 +118,9 @@ export class AuthService {
     this.refreshLifetime = config.get<string>('JWT_REFRESH_EXPIRES_IN', '30d');
     this.emailApiKey = config.get<string>('RESEND_API_KEY', '').trim();
     this.emailFrom = config.get<string>('EMAIL_FROM', '').trim();
-    this.developmentOtpEnabled = config.get<string>('NODE_ENV', process.env.NODE_ENV ?? 'development') === 'development';
+    const nodeEnvironment = config.get<string>('NODE_ENV', process.env.NODE_ENV ?? 'development');
+    this.developmentOtpEnabled =
+      nodeEnvironment === 'development' || nodeEnvironment === 'test';
     this.accessLifetimeSeconds = parseDuration(this.accessLifetime);
     parseDuration(this.refreshLifetime);
   }

@@ -1,4 +1,5 @@
 import { apiRequest } from "./api.js";
+import { mapDatabaseProduct } from "./catalogueMapper.js";
 
 export function getProducts(params = {}) {
   const searchParams = new URLSearchParams();
@@ -20,9 +21,11 @@ export function getFeaturedProducts() {
 }
 
 export function getProductById(id) {
-  return apiRequest(`/products/${encodeURIComponent(id)}`);
+  return apiRequest(`/products/${encodeURIComponent(id)}`).then(mapDatabaseProduct);
 }
 
 export function getProductRecommendations(id) {
-  return apiRequest(`/products/${encodeURIComponent(id)}/recommendations`);
+  return apiRequest(`/products/${encodeURIComponent(id)}/recommendations`).then(
+    (products) => products.map(mapDatabaseProduct),
+  );
 }

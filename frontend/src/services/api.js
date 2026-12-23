@@ -1,7 +1,7 @@
 import { repairMojibakeData } from "../utils/textEncoding.js";
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
+  import.meta.env?.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
 ).replace(/\/+$/, "");
 const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
@@ -9,6 +9,11 @@ const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
 
 export function getApiUrl(path) {
   return `${API_BASE_URL}${path}`;
+}
+
+export function resolveApiAssetUrl(url) {
+  if (typeof url !== "string" || !url.startsWith("/media/")) return url;
+  return `${API_BASE_URL}${url}`;
 }
 
 function readStoredSession() {
@@ -38,7 +43,7 @@ function removeApiTokens() {
   sessionStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
-async function send(path, { method = "GET", body, accessToken } = {}) {
+async function send(path, { method = "GET", body, accessToken, responseType } = {}) {
   const headers = { Accept: "application/json" };
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
@@ -63,6 +68,7 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
     throw error;
   }
   if (response.status === 204) return null;
+  if (response.ok && responseType === "blob") return response.blob();
 
   const contentType = response.headers.get("content-type") || "";
   const parsedPayload = contentType.includes("application/json")
@@ -84,10 +90,16 @@ async function send(path, { method = "GET", body, accessToken } = {}) {
   return payload;
 }
 
-export async function apiRequest(path, { method, body, authenticated = false, retry = true } = {}) {
+export async function apiRequest(path, {
+  method,
+  body,
+  authenticated = false,
+  retry = true,
+  responseType,
+} = {}) {
   const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
   try {
-    return await send(path, { method, body, accessToken });
+    return await send(path, { method, body, accessToken, responseType });
   } catch (error) {
     if (
       !(error instanceof Error)
@@ -111,7 +123,7 @@ export async function apiRequest(path, { method, body, authenticated = false, re
       removeApiTokens();
       throw refreshError;
     }
-    return apiRequest(path, { method, body, authenticated, retry: false });
+    return apiRequest(path, { method, body, authenticated, retry: false, responseType });
   }
 }
 

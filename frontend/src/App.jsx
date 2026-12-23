@@ -6,7 +6,7 @@ import { productSizes, productColors, validSize, validColor, itemStock, changeVa
 import { SizeButtons, ColorButtons, SizeDialog, sizeMessage, colorMessage } from "./modules/customer/components/ProductSizes";
 import { initialProductColor, productImageViews, productVariantKey, selectedProductVariant } from "./modules/customer/productVariants";
 import ProductGallery from "./components/product/ProductGallery";
-import { Component, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -79,6 +79,7 @@ import { Badge, Button, Drawer as UiDrawer, Input, Modal, PasswordVisibilityTogg
 import ProductCamera from "./modules/seller/components/ProductCamera";
 import { compressProductPhoto } from "./modules/seller/productPhoto";
 import SellerVerificationForm from "./modules/seller/SellerVerificationForm";
+import SellerVerificationPage, { SellerVerificationErrorBoundary } from "./modules/seller/SellerVerificationPage.jsx";
 import EmailOtpVerification from "./modules/auth/components/EmailOtpVerification";
 import AdminPortal, { AdminInviteAcceptance, AdminLogin, AdminRenderErrorBoundary } from "./modules/admin/AdminPortal";
 import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, getLicenceExpiryStatus, normalizeSellerType, sellerDocumentRequirements } from "./modules/seller/verificationConfig";
@@ -86,17 +87,48 @@ import { sellerService } from "./services/sellerService";
 import { getOrdersForSeller } from "./modules/seller/sellerDashboardData";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
 import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
-import { apiRequest, hasApiSession, isBackendSession } from "./services/api";
+import { apiRequest, hasApiSession, isBackendSession, resolveApiAssetUrl } from "./services/api";
 import { getEmailVerificationStatus, resetPassword } from "./services/authService";
 import { getAuthErrorMessage } from "./services/authFeedback";
 import { addCustomerWishlistItem, getCustomerWishlist, removeCustomerWishlistItem, wishlistEntryFromApi } from "./services/wishlistService";
 import { getPasswordMatchMessage, getPasswordStrengthError, isStrongPassword, validatePasswordChange } from "./services/passwordValidation";
-import { createCheckoutOrder, getCheckoutOptions, getCheckoutQuote } from "./services/checkoutService";
-import { clearCheckoutRequestId, getCheckoutRequestId } from "./services/checkoutRequest";
+import { cancelCheckout, clearCheckoutRequestId, createCheckout, createCheckoutOrder, getCheckout, getCheckoutOptions, getCheckoutQuote, getCheckoutRequestId } from "./services/checkoutService";
 import { CART_COUPONS, CART_PRODUCT_DETAILS, CART_STORAGE_KEY, ORDER_HISTORY_STORAGE_KEY, SAVED_CART_STORAGE_KEY } from "./config/cartConfig";
 import { calculateCartSummary, formatCurrency, getDeliveryFee, getDiscountPercentage, getEstimatedDeliveryDate, getMockDeliveryDetails, validateCartCoupon } from "./services/cartPricing";
+import { getProductCategories } from "./services/productService";
+import { addCustomerCartItem, clearCustomerCart, getCustomerCart, removeCustomerCartItem, synchronizeGuestCart, updateCustomerCartItem } from "./services/cartService";
+import { cartFromApi } from "./services/cartEntryMapper";
+import { fetchAndMergeGuestCart } from "./services/guestCartSync";
+import { getSellerInventory, updateSellerInventoryItem } from "./services/sellerInventoryService";
+import { buildInventoryUpdate } from "./services/sellerInventoryState";
+import {
+  archiveSellerProduct,
+  createSellerProduct,
+  getSellerParentCategoryId,
+  getSellerProductCategories,
+  getSellerProducts,
+  getSellerProductCategoryId,
+  isSellerFashionCategory,
+  mapSellerProduct,
+  mapSellerProductCategories,
+  setSellerProductStatus,
+  updateSellerProduct,
+  uploadSellerProductImages,
+} from "./modules/seller/productService";
+import {
+  buildSellerBusinessProfilePayload,
+  createSellerBusinessProfile,
+  getSellerBusinessProfile,
+  mapSellerBusinessProfile,
+  updateSellerBusinessProfile,
+} from "./modules/seller/businessProfileService.js";
+import { mapStorefrontCategories } from "./modules/customer/storefrontCategoryMapper.js";
+import { fetchCartAvailability, getCartAvailability, getCartAvailabilityLabel, getCheckoutAvailabilityRefreshIds, isDatabaseCartItem, markCartAvailability, mergeCartAvailability } from "./services/cartAvailability";
+import { isScratchRewardCode, markCustomerScratchRewardUsed } from "./services/scratchRewards";
+import { isDemoVoucherCode, markCustomerDemoVoucherUsed } from "./services/rewardsHub";
+import { createPendingMockPrescription, isPrescriptionCartLineValid, isPrescriptionDemoProduct, withSimulatedPrescriptionStatus } from "./modules/customer/prescriptionWorkflow.js";
 import { repairMojibakeData, repairMojibakeText } from "./utils/textEncoding";
-import { WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
+import { WISHLIST_PRODUCT_DETAILS, WISHLIST_STORAGE_KEY } from "./config/wishlistConfig";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "./config/supportNavigation";
 import FeaturedProducts, { createDemoFeaturedProducts, createDemoSellerProfiles, FeaturedProductCard } from "./modules/customer/components/FeaturedProducts";
 import { fashionFilters } from "./modules/customer/fashionFilters";
@@ -114,6 +146,7 @@ import { getSimilarProducts } from "./modules/customer/recommendationService";
 import { getProductById, getProductRecommendations, getProducts } from "./services/productService";
 import { isDatabaseProductId, mapDatabaseProduct } from "./services/catalogueMapper";
 import { MarketplaceDemoContext } from "./marketplaceContext";
+import { resolveCatalogueDisplay } from "./services/catalogueDisplay";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
@@ -418,7 +451,7 @@ const salesSlides = [
     imageMobile: sareeCraftsMobileBanner,
     dailymrtLogo: "/images/sales/dailymrt-logo.svg",
     logo: "/images/sales/sareecrafts-logo.png",
-    imagePosition: "50% 50%",
+    imagePosition: "50% 0%",
     imagePositionMobile: "50% 50%",
     alt: "DailyMrt × Saree Crafts: Timeless Tradition. Modern Elegance. Explore Collection.",
     link: "https://sareecrafts.com/",
@@ -2518,13 +2551,14 @@ function CategoryCard({ category, onSelect, selectedCategoryId }) {
       aria-expanded={selectedCategoryId === category.id}
       onClick={() => category.id === HEALTHCARE_CATEGORY_ID ? navigate("/health-wellness") : onSelect(category)}
     >
-      <span className="category-photo-wrap"><img src={category.image} alt="" loading="lazy" /></span>
+      <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
       <h3>{category.name}</h3>
     </button>
   );
 }
 
 function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus }) {
+  const marketplace = useContext(MarketplaceDemoContext);
   const allProducts = catalogueProducts;
   const cartState = useContext(CartQuantityContext);
   return (
@@ -2559,7 +2593,7 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} user={cartState?.user} /></Reveal>
         <Reveal><ShopNearMe user={cartState?.user} products={allProducts} /></Reveal>
 
-        <Reveal><FeaturedProducts categories={categories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
+        <Reveal><FeaturedProducts categories={marketplace.storefrontCategories} products={allProducts} demoProducts={catalogueStatus === "success" ? [] : demoFeaturedProducts} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
       </main>
     </>
   );
@@ -2610,9 +2644,12 @@ function HealthcareLandingPage({ onAdd, wishlist, onToggleWishlist, cataloguePro
 }
 
 function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts, catalogueStatus = "success", catalogueError = "", catalogueDemoFallback = false }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const searchKey = searchParams.toString();
   const [selectedSubcategory, setSelectedSubcategory] = useState(searchParams.get("subcategory") || "all");
   const requestedCategory = repairMojibakeText(searchParams.get("category") || "");
@@ -2829,7 +2866,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       params.delete("productType");
       params.delete("filter_occasion");
       params.delete("filter_type");
-      params.set("category", "Fashion - Men");
+      params.set("category", "Fashion – Men");
       params.set("categoryId", "fashion-men");
       params.set("categoryPath", path);
     });
@@ -3045,8 +3082,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
   }
 
   return (
-    <main className={`inner-page shop-page${fashion ? " fashion-shop" : isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
-      {catalogueDemoFallback && catalogueStatus === "success" && <p className="auth-feedback" role="status">The live catalogue is empty. Showing local demo products.</p>}
+    <main className={`inner-page shop-page${isTopwearListing ? " formal-shirt-listing" : isMenFashionListing ? " men-fashion-listing" : isSareeListing ? " saree-listing" : ""}`}>
+      {catalogueDemoFallback && catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
       {categoryBrowseBreadcrumb.length > 0 && (
         <nav className="shop-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Home</Link>
@@ -3169,9 +3206,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             </div>
           )}
           </>}
-          {catalogueStatus === "loading" ? <div className="ff-loading" role="status" aria-label="Loading products" /> : visible.length > 0 ? <>
-            {catalogueStatus === "error" && <p className="auth-feedback" role="alert">{catalogueError} Showing the demo catalogue as a fallback.</p>}
-            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard fashion={Boolean(fashion)} key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+          {catalogueStatus === "loading" ? <div className="empty-state compact" role="status"><p>Loading products…</p></div> : visible.length > 0 ? <>
+            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
           </> : fashion ? <div className="empty-state compact"><h2>No matching fashion products</h2><p>Remove a filter or try a wider price range.</p><button type="button" className="button primary" onClick={clearFashion}>Clear filters</button></div> : <div className="empty-state compact">
             <h2>{browseGroup && !browseGroup.listingsEnabled ? "Listings are not available yet" : searchIntent.isPriceSearch || hasSearchPriceFilter ? "No products match this budget" : "No matching products found"}</h2>
@@ -3195,6 +3231,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
 }
 
 function Categories() {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const [selectedCategory, setSelectedCategory] = useState(null);
   const selectedGroup = selectedCategory ? getCategoryGroupForCanonicalCategory(selectedCategory.id) : null;
 
@@ -3202,7 +3240,7 @@ function Categories() {
     <>
       <main className="inner-page">
         <div className="page-heading"><div><span className="eyebrow">Find your next favourite</span><h1>Shop by category</h1></div><span>{categories.length} categories</span></div>
-        <div className="category-grid page-categories">
+        {marketplace.categoryLoading ? <div className="empty-state compact" role="status"><p>Loading categories…</p></div> : categories.length === 0 ? <div className="empty-state compact"><p>No active product categories are configured yet.</p></div> : <div className="category-grid page-categories">
           {categories.map((category) => (
             <CategoryCard
               category={category}
@@ -3211,7 +3249,7 @@ function Categories() {
               selectedCategoryId={selectedCategory?.id}
             />
           ))}
-        </div>
+        </div>}
       </main>
       {selectedCategory && selectedGroup && (
         <MegaMenu
@@ -3479,7 +3517,7 @@ function FashionSizeChartModal({ product, open, onClose }) {
     <Modal open={open} onClose={onClose} title="Size Chart">
       <div className="fashion-size-chart">
         <h3>{product.name}</h3>
-        {chart && <p className="fashion-size-demo-note">Sample catalogue measurements are not verified seller measurements.</p>}
+        <p className="fashion-size-demo-note">Sample catalogue measurements — not verified seller measurements.</p>
         {chart ? (
           <>
             <div className="fashion-unit-toggle" aria-label="Measurement units"><button type="button" className={unit === "in" ? "active" : ""} onClick={() => setUnit("in")}>Inches</button><button type="button" className={unit === "cm" ? "active" : ""} onClick={() => setUnit("cm")}>Centimetres</button></div>
@@ -3539,7 +3577,7 @@ function ProductDetails({ onAdd, wishlist, onToggleWishlist, catalogueProducts =
       <main className="inner-page product-detail product-detail-unavailable">
         {productLoading
           ? <p role="status">Loading product details...</p>
-          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn’t load this product right now." : "This product could not be found."}</p>}
+          : <p role={productError ? "alert" : "status"}>{productError ? "We couldn't load this product right now." : "This product could not be found."}</p>}
       </main>
     );
   }
@@ -3653,9 +3691,9 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
     if (delta > 0) onAdd(item, quantity, galleryRef.current?.querySelector("img"));
   }
 
-  function buyNow() {
+  async function buyNow() {
     if (!validateVariants()) return;
-    if (onAdd(variant, quantity, null, { buyNow: true })) navigate("/checkout");
+    if (await onAdd(variant, quantity, null, { buyNow: true })) navigate("/checkout");
   }
 
   return (
@@ -3711,7 +3749,7 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
           <p>Delivery fee: {deliveryLocation ? formatCurrency(getDeliveryFee(product.price * quantity, deliveryLocation)) : "Choose location"}</p>
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
-        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button disabled={quantity >= limit} onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
         {isPurchaseRestricted
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
@@ -3746,15 +3784,20 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
   );
 }
 
-function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation }) {
-  const stock = itemStock(item);
+function CartItemRow({ item, availability, selected, onSelectionChange, onQuantityChange, onOptionChange, onRemove, onSaveForLater, deliveryLocation, actionsDisabled = false }) {
+  const stock = availability.stock;
   const sizes = productSizes(item);
   const colors = productColors(item);
   const options = sizes || (!/size|waist|colou?r/i.test(item.options?.label) ? item.options : null);
-  const stockLabel = stock <= 0 ? "Out of stock" : stock <= 2 ? `Only ${stock} left` : "In stock";
+  const stockLabel = getCartAvailabilityLabel(item, availability);
+  const isOutOfStock = availability.status === "out_of_stock" || availability.status === "unavailable";
+  const hasInsufficientQuantity = availability.status === "available" && item.quantity > stock;
   const discount = getDiscountPercentage(item.originalPrice || item.price, item.price);
   const sellerSlug = item.sellerSlug || (item.seller || "dailymrt").toLowerCase().replaceAll(" ", "-");
-  const quantityOptions = Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
+  const quantityOptions = stock === null
+    ? Array.from({ length: Math.max(1, item.quantity) }, (_, index) => index + 1)
+    : Array.from({ length: Math.max(1, stock) }, (_, index) => index + 1);
+  if (!quantityOptions.includes(item.quantity)) quantityOptions.push(item.quantity);
 
   return <article className={`cart-item${selected ? " is-selected" : ""}`} key={productVariantKey(item)}>
     <label className="cart-item-checkbox">
@@ -3765,7 +3808,7 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       {item.isDemoGiftCard ? <Link className="cart-item-seller" to="/gift-cards">DailyMrt demo</Link> : <Link className="cart-item-seller" to={`/business/${sellerSlug}`}>{item.seller}</Link>}
       <h2><Link to={item.isDemoGiftCard ? "/gift-cards" : `/product/${item.id}`}>{item.name}</Link></h2>
       {cartVariantLabel(item) && <p className="cart-item-variant">{cartVariantLabel(item)}</p>}
-      <span className={`stock-status ${stock <= 0 ? "is-out" : stock <= 2 ? "is-low" : ""}`}>{stockLabel}</span>
+      <span className={`stock-status ${isOutOfStock ? "is-out" : hasInsufficientQuantity || (availability.status === "available" && stock <= 2) ? "is-low" : ""}`}>{stockLabel}</span>
       <div className="cart-item-selectors">
         {options?.values?.length > 0 && <label className="cart-option-select">{options.label}
           <select aria-label={options.label + " for " + item.name} value={item.selectedOption || (sizes ? "" : options.defaultValue)} onChange={(event) => onOptionChange(item, event.target.value)}>
@@ -3781,14 +3824,14 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
           </select>
         </label>}
         <label className="cart-quantity-select">Qty
-          <select aria-label={`Quantity for ${item.name}`} value={item.quantity} disabled={stock <= 0} onChange={(event) => onQuantityChange(item, Number(event.target.value))}>
-            {quantityOptions.map((quantity) => <option key={quantity} value={quantity}>{quantity}</option>)}
+          <select aria-label={`Quantity for ${item.name}`} value={item.quantity} disabled={stock === 0 || availability.status === "unavailable" || actionsDisabled} onChange={(event) => onQuantityChange(item, Number(event.target.value))}>
+            {quantityOptions.map((quantity) => <option key={quantity} value={quantity} disabled={stock !== null && quantity > stock}>{quantity}</option>)}
           </select>
         </label>
       </div>
       <p className="cart-delivery-note">{deliveryLocation ? `Delivery to ${deliveryLocation.city} by ${getEstimatedDeliveryDate(getMockDeliveryDetails(deliveryLocation.pinCode).deliveryDays)}` : "Choose your location to see delivery estimate"} · Returns: {item.returnPolicy || "7-day returns"}</p>
       <div className="cart-item-actions">
-        <button type="button" className="cart-text-action" onClick={() => onSaveForLater(item)}>Save for later</button>
+        <button type="button" className="cart-text-action" disabled={actionsDisabled} onClick={() => onSaveForLater(item)}>Save for later</button>
       </div>
     </div>
     <div className="cart-line-price">
@@ -3796,11 +3839,11 @@ function CartItemRow({ item, selected, onSelectionChange, onQuantityChange, onOp
       <div><span>{formatCurrency(item.price)}</span> <del>{formatCurrency(item.originalPrice || item.price)}</del></div>
       {discount > 0 && <small>{discount}% off</small>}
     </div>
-    <button type="button" className="cart-item-remove" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
+    <button type="button" className="cart-item-remove" disabled={actionsDisabled} onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from cart`}>×</button>
   </article>;
 }
 
-function OrderBreakdown({ summary, priceLabel }) {
+function OrderBreakdown({ summary, priceLabel, authoritative = false }) {
   const safeSummary = {
     price: 0,
     discount: 0,
@@ -3819,16 +3862,18 @@ function OrderBreakdown({ summary, priceLabel }) {
     handlingFee: "Covers careful preparation and packing of your order.",
     convenienceFee: "Helps maintain a safe and reliable checkout experience.",
   };
-  const rows = [
-    { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
-    { label: "Product discount", value: `−${formatCurrency(safeSummary.discount)}` },
-    { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
-    ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
-    { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
-    ...(safeSummary.platformFee > 0 ? [{ label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) }] : []),
-    ...(safeSummary.handlingFee > 0 ? [{ label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) }] : []),
-    ...(safeSummary.convenienceFee > 0 ? [{ label: "Convenience fee", key: "convenienceFee", value: formatCurrency(safeSummary.convenienceFee) }] : []),
-  ];
+  const rows = authoritative
+    ? [{ label: "Items subtotal", value: formatCurrency(safeSummary.price) }]
+    : [
+        { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
+        { label: "Product discount", value: `−${formatCurrency(safeSummary.discount)}` },
+        { label: "Coupon discount", value: `−${formatCurrency(safeSummary.couponDiscount)}` },
+        ...(safeSummary.deliveryDiscount > 0 ? [{ label: "Delivery coupon", value: `−${formatCurrency(safeSummary.deliveryDiscount)}` }] : []),
+        { label: "Delivery fee", value: safeSummary.deliveryFee === null ? "Choose location" : safeSummary.deliveryFee ? formatCurrency(safeSummary.deliveryFee) : "FREE" },
+        ...(safeSummary.platformFee > 0 ? [{ label: "Platform fee", key: "platformFee", value: formatCurrency(safeSummary.platformFee) }] : []),
+        ...(safeSummary.handlingFee > 0 ? [{ label: "Handling fee", key: "handlingFee", value: formatCurrency(safeSummary.handlingFee) }] : []),
+        ...(safeSummary.convenienceFee > 0 ? [{ label: "Convenience fee", key: "convenienceFee", value: formatCurrency(safeSummary.convenienceFee) }] : []),
+      ];
   return <div className="order-breakdown">
     {rows.map((row) => <div className="order-summary-row" key={row.label}>
       <span>{row.label}{row.key && <button type="button" className="fee-info" title={feeDescriptions[row.key]} aria-label={`${row.label}: ${feeDescriptions[row.key]}`}>i</button>}</span>
@@ -3885,10 +3930,29 @@ function DeliveryPincode({ variant = "summary" }) {
   </div>;
 }
 
-function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true, summaryOverride = null }) {
+function makeAuthoritativeCartSummary(cart) {
+  const subtotal = cart.reduce(
+    (sum, item) => sum + Number(item.price) * item.quantity,
+    0,
+  );
+  return {
+    price: subtotal,
+    discount: 0,
+    couponDiscount: 0,
+    deliveryDiscount: 0,
+    deliveryFee: 0,
+    platformFee: 0,
+    handlingFee: 0,
+    convenienceFee: 0,
+    total: subtotal,
+    savings: 0,
+  };
+}
+
+function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true, summaryOverride = null, authoritativeSummary = null }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const couponSupported = !isBackendSession();
-  const summary = summaryOverride || calculateCartSummary(
+  const summary = summaryOverride || authoritativeSummary || calculateCartSummary(
     cart,
     couponSupported ? couponCode : "",
     deliveryLocation,
@@ -3902,25 +3966,45 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
         <span>{cartVariantLabel(item)}{cartVariantLabel(item) ? " · " : ""}Qty {item.quantity}</span>
       </p>)}
     </section>}
-    <section className="checkout-offers">
+    {!authoritativeSummary && <section className="checkout-offers">
       <h2>Offers & coupons</h2>
       <CouponEntry cart={cart} couponCode={couponSupported ? couponCode : ""} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} supported={couponSupported} />
-    </section>
+    </section>}
     <section className="checkout-price-details">
       <h2>Price details</h2>
-      <OrderBreakdown summary={summary} priceLabel="Total MRP" />
+      <OrderBreakdown summary={summary} priceLabel="Total MRP" authoritative={Boolean(authoritativeSummary)} />
     </section>
     {showDeliveryLocation && <DeliveryPincode />}
   </aside>;
 }
 
-function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishlisted, onToggleWishlist, couponCode, setCouponCode, onAdd, user }) {
+function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const selectAllRef = useRef(null);
+  const requestedAvailabilityIds = useRef(new Set());
+  const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
+  onRefreshAvailabilityRef.current = onRefreshAvailability;
+  const onRefreshCustomerCartRef = useRef(onRefreshCustomerCart);
+  onRefreshCustomerCartRef.current = onRefreshCustomerCart;
+  const [verifiedAvailabilityIds, setVerifiedAvailabilityIds] = useState(() => new Set());
   const [removedItem, setRemovedItem] = useState(null);
+  const databaseProductIds = [...new Set(cart.filter(isDatabaseCartItem).map((item) => String(item.id)))].sort();
+  const databaseProductIdsKey = databaseProductIds.join(",");
   const selectedItems = cart.filter((item) => item.selected !== false);
-  const outOfStock = selectedItems.some((item) => itemStock(item) <= 0);
+  function currentAvailability(item) {
+    if (isDatabaseCartItem(item) && !verifiedAvailabilityIds.has(String(item.id))) {
+      return { status: "checking", stock: null };
+    }
+    return getCartAvailability(item, cartAvailability);
+  }
+  const outOfStock = selectedItems.some((item) => ["out_of_stock", "unavailable"].includes(currentAvailability(item).status));
+  const insufficientQuantity = selectedItems.some((item) => {
+    const availability = currentAvailability(item);
+    return availability.status === "available" && item.quantity > availability.stock;
+  });
+  const checkingAvailability = selectedItems.some((item) => currentAvailability(item).status === "checking");
+  const availabilityUnavailable = selectedItems.some((item) => currentAvailability(item).status === "unknown");
   const recommendations = products
     .filter((product) => !cart.some((item) => item.id === product.id) && !savedItems.some((item) => item.id === product.id))
     .map(getCatalogProduct);
@@ -3928,6 +4012,21 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = selectedItems.length > 0 && selectedItems.length < cart.length;
   }, [selectedItems.length, cart.length]);
+
+  useEffect(() => {
+    if (cartSyncStatus === "ready") {
+      void onRefreshCustomerCartRef.current();
+    }
+  }, [cartSyncStatus]);
+
+  useEffect(() => {
+    const productIds = databaseProductIds.filter((id) => !requestedAvailabilityIds.current.has(id));
+    if (!productIds.length) return;
+    productIds.forEach((id) => requestedAvailabilityIds.current.add(id));
+    onRefreshAvailabilityRef.current(productIds).then(() => {
+      setVerifiedAvailabilityIds((current) => new Set([...current, ...productIds]));
+    });
+  }, [databaseProductIdsKey]);
 
   function getItemKey(item) {
     return productVariantKey(item);
@@ -3943,10 +4042,18 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
   }
 
   function changeQuantity(item, quantity) {
+    if (item.cartItemId) {
+      void onUpdateCartItem(item, quantity);
+      return;
+    }
     const key = getItemKey(item);
     setCart((items) => items.map((entry) => {
       if (getItemKey(entry) !== key) return entry;
-      const stock = itemStock(entry);
+      const variantStock = itemStock(entry);
+      const availability = currentAvailability(entry);
+      const stock = availability.status === "available"
+        ? Math.min(availability.stock, variantStock)
+        : variantStock;
       return { ...entry, quantity: stock > 0 ? Math.max(1, Math.min(stock, quantity)) : entry.quantity };
     }));
   }
@@ -3955,12 +4062,26 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     setCart(items => changeVariant(items, item, selectedOption, selectedColor));
   }
 
-  function removeItems(itemsToRemove) {
+  async function removeItems(itemsToRemove) {
     if (!itemsToRemove.length) return;
-    const keys = new Set(itemsToRemove.map(getItemKey));
-    const entries = itemsToRemove.map((item) => ({ item, index: cart.findIndex((entry) => getItemKey(entry) === getItemKey(item)) }));
-    setRemovedItem({ entries });
-    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+    const localItems = itemsToRemove.filter((item) => !item.cartItemId);
+    const persistentItems = itemsToRemove.filter((item) => item.cartItemId);
+    const removedItems = [...localItems];
+    if (localItems.length) {
+      const localKeys = new Set(localItems.map(getItemKey));
+      setCart((items) => items.filter((item) => !localKeys.has(getItemKey(item))));
+    }
+    if (persistentItems.length) {
+      removedItems.push(...await onRemoveCartItems(persistentItems));
+    }
+    if (!removedItems.length) return;
+    const removedKeys = new Set(removedItems.map(getItemKey));
+    setRemovedItem({
+      entries: removedItems.map((item) => ({
+        item,
+        index: cart.findIndex((entry) => getItemKey(entry) === getItemKey(item)),
+      })),
+    });
   }
 
   function removeItem(item) {
@@ -3971,50 +4092,59 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
     removeItems(selectedItems);
   }
 
-  function undoRemove() {
+  async function undoRemove() {
     if (!removedItem) return;
+    const localEntries = removedItem.entries.filter(({ item }) => !item.cartItemId);
+    const persistentEntries = removedItem.entries.filter(({ item }) => item.cartItemId);
     setCart((items) => {
       const next = [...items];
-      [...removedItem.entries].sort((left, right) => left.index - right.index).forEach(({ item, index }) => {
+      [...localEntries].sort((left, right) => left.index - right.index).forEach(({ item, index }) => {
         next.splice(Math.min(index, next.length), 0, item);
       });
       return next;
     });
+    if (persistentEntries.length) {
+      await onRestoreCartItems(persistentEntries.map(({ item }) => item));
+    }
     setRemovedItem(null);
   }
 
-  function moveSelectedToWishlist() {
+  async function moveSelectedToWishlist() {
     if (!selectedItems.length) return;
-    const keys = new Set(selectedItems.map(getItemKey));
-    selectedItems.forEach((item) => ensureWishlisted(item.id));
-    setCart((items) => items.filter((item) => !keys.has(getItemKey(item))));
+    await onMoveItemsToWishlist(selectedItems);
   }
 
-  function saveForLater(item) {
-    setCart((items) => items.filter((entry) => entry !== item));
+  async function saveForLater(item) {
+    if (item.cartItemId) {
+      const removed = await onRemoveCartItems([item]);
+      if (!removed.length) return;
+    } else {
+      setCart((items) => items.filter((entry) => entry !== item));
+    }
     setSavedItems((items) => [...items.filter((entry) => getItemKey(entry) !== getItemKey(item)), item]);
   }
 
-  function moveToCart(item) {
-    if (!validSize(productSizes(item), item.selectedOption) || !validColor(productColors(item), item.selectedColor)) {
-      onAdd(item, item.quantity, null, { onAdded: () => setSavedItems(items => items.filter(entry => entry !== item)) });
-      return;
-    }
+  async function moveToCart(item) {
     const cartItem = { ...item, selected: true };
-    setSavedItems((items) => items.filter((entry) => entry !== item));
-    setCart((items) => {
-      const key = getItemKey(cartItem);
-      const existing = items.find((entry) => getItemKey(entry) === key);
-      if (!existing) return [...items, cartItem];
-      return items.map((entry) => getItemKey(entry) === key
-        ? { ...entry, selected: true, quantity: itemStock(entry) > 0 ? Math.min(itemStock(entry), entry.quantity + item.quantity) : entry.quantity }
-        : entry);
+    const hasValidVariant = validSize(productSizes(item), item.selectedOption)
+      && validColor(productColors(item), item.selectedColor);
+    const added = await onAdd(cartItem, item.quantity || 1, null, {
+      onAdded: hasValidVariant ? undefined : () => {
+        setSavedItems((items) => items.filter((entry) => entry !== item));
+      },
     });
+    if (added === false) return;
+    if (!hasValidVariant) return;
+    setSavedItems((items) => items.filter((entry) => entry !== item));
   }
 
   return <main className={`inner-page cart-page${cart.length === 0 ? " is-empty" : ""}`}>
+    {cartSyncStatus === "loading" && <p className="checkout-stock-warning" role="status">Loading your saved cart…</p>}
+    {cartApiError && <p className="checkout-stock-warning" role="alert">{cartApiError} <button type="button" className="cart-text-action" onClick={onRetryCartSync}>Retry sync</button></p>}
     {cart.length > 0 && <div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div><span>{cart.reduce((sum, item) => sum + item.quantity, 0)} items</span></div>}
-    {cart.length === 0 ? <section className="empty-cart" aria-labelledby="cart-empty-title">
+    {cart.length === 0 ? cartSyncStatus === "loading"
+      ? <section className="empty-cart" role="status"><span className="eyebrow">Saved cart</span><h2>Loading your saved cart…</h2><p>Your cart items are being synchronized.</p></section>
+      : <section className="empty-cart" aria-labelledby="cart-empty-title">
       <div className="empty-cart-illustration" aria-hidden="true"><span className="empty-cart-orbit" /><span className="empty-cart-package empty-cart-package-one" /><span className="empty-cart-package empty-cart-package-two" /><span className="empty-cart-spark"><Icon name="spark" size={18} /></span><span className="empty-cart-symbol"><Icon name="cart" size={62} /></span></div>
       <span className="eyebrow">Room for a local find</span><h2 id="cart-empty-title">Your cart is ready for something lovely.</h2>
       <p>Discover thoughtful products from independent makers and nearby businesses.</p>
@@ -4026,23 +4156,26 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
         <div className="cart-selection-bar">
           <label className="cart-select-all"><input ref={selectAllRef} type="checkbox" checked={cart.length > 0 && selectedItems.length === cart.length} onChange={(event) => selectAllItems(event.target.checked)} /><span>{selectedItems.length}/{cart.length} ITEMS SELECTED</span></label>
           <div className="cart-selection-actions">
-            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={removeSelectedItems}>Remove</button>
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length || cartSyncStatus === "loading"} onClick={removeSelectedItems}>Remove</button>
             <span aria-hidden="true" />
-            <button type="button" className="cart-text-action" disabled={!selectedItems.length} onClick={moveSelectedToWishlist}>Move to wishlist</button>
+            <button type="button" className="cart-text-action" disabled={!selectedItems.length || cartSyncStatus === "loading"} onClick={moveSelectedToWishlist}>Move to wishlist</button>
           </div>
         </div>
         <div className="cart-items">
-          {cart.map((item) => <CartItemRow key={getItemKey(item)} item={item} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} />)}
+          {cart.map((item) => <CartItemRow key={getItemKey(item)} item={item} availability={currentAvailability(item)} selected={item.selected !== false} onSelectionChange={changeSelection} onQuantityChange={changeQuantity} onOptionChange={changeOption} onRemove={removeItem} onSaveForLater={saveForLater} deliveryLocation={deliveryLocation} actionsDisabled={cartSyncStatus === "loading"} />)}
         </div>
         {!user && <div className="cart-saved-login"><span className="cart-saved-avatars" aria-hidden="true"><Icon name="heart" size={18} /></span><strong>Login to see your saved items.</strong><Link to="/login/customer">Login now</Link></div>}
       </div>
       <div className="cart-summary-column">
-        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} />
+        <OrderSummary cart={selectedItems} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} authoritativeSummary={selectedItems.length > 0 && selectedItems.every((item) => item.cartItemId) ? makeAuthoritativeCartSummary(selectedItems) : null} />
         <p className="cart-legal-links">By placing your order, you agree to our <Link to="/terms-of-use">Terms of Use</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.</p>
-        <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
+        <button type="button" className="button primary wide cart-checkout-button" disabled={!selectedItems.length || outOfStock || insufficientQuantity || checkingAvailability} onClick={() => navigate("/checkout")} title={!selectedItems.length ? "Select at least one item to continue" : undefined}>
           Place Order
         </button>
         {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items from your selection to continue.</p>}
+        {insufficientQuantity && <p className="checkout-stock-warning" role="alert">Update quantities for products with insufficient stock before continuing.</p>}
+        {checkingAvailability && <p className="checkout-stock-warning" role="status">Checking current product availability…</p>}
+        {availabilityUnavailable && <p className="checkout-stock-warning" role="status">Availability could not be verified. Inventory will be checked again when you place your order.</p>}
       </div>
     </div>}
     {removedItem && <p className="cart-undo" role="status">Item removed. <button type="button" onClick={undoRemove}>Undo</button></p>}
@@ -4068,7 +4201,10 @@ function Cart({ cart, setCart, savedItems, setSavedItems, wishlist, ensureWishli
 function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
   const [feedback, setFeedback] = useState("");
   const { product, entry } = savedProduct;
-  const details = CART_PRODUCT_DETAILS[product.id] || { originalPrice: product.price, stock: product.stock ?? 10 };
+  const details = CART_PRODUCT_DETAILS[product.id] || {
+    originalPrice: product.price,
+    stock: product.stock ?? (isDatabaseProductId(product.id) ? 0 : 10),
+  };
   const rating = Number(product.rating);
   const ratingCount = Number(product.ratingCount);
   const hasProductRating = !product.isDemoListing
@@ -4078,8 +4214,9 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
     && Number.isFinite(ratingCount)
     && ratingCount > 0;
   const originalPrice = details.originalPrice || product.originalPrice || product.price;
-  const isOutOfStock = details.stock <= 0;
-  const stockLabel = isOutOfStock ? "Out of stock" : details.stock <= 2 ? `Only ${details.stock} left` : "In stock";
+  const isUnavailable = product.availability === "unavailable";
+  const isOutOfStock = details.stock <= 0 || isUnavailable;
+  const stockLabel = isUnavailable ? "Product unavailable" : isOutOfStock ? "Out of stock" : details.stock <= 2 ? `Only ${details.stock} left` : "In stock";
   const priceDropped = Number(entry.savedPrice) > product.price;
 
   async function shareProduct() {
@@ -4125,7 +4262,7 @@ function WishlistProductCard({ savedProduct, onMoveToCart, onRemove }) {
         <span className={`stock-status${isOutOfStock ? " is-out" : details.stock <= 2 ? " is-low" : ""}`}>{stockLabel}</span>
         <div className="wishlist-product-actions">
           {isOutOfStock
-            ? <button type="button" className="button secondary wishlist-notify" onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>Notify me</button>
+            ? <button type="button" className="button secondary wishlist-notify" disabled={isUnavailable} onClick={() => setFeedback(`We’ll notify you when ${product.name} is back in stock.`)}>{isUnavailable ? "Unavailable" : "Notify me"}</button>
             : <button type="button" className="button primary wishlist-move" onClick={() => onMoveToCart(savedProduct)}>Move to cart</button>}
           <button type="button" className="wishlist-action-button" onClick={shareProduct}><Icon name="share" size={17} />Share</button>
         </div>
@@ -4144,7 +4281,12 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
     return product ? [{ product, entry, savedIndex }] : [];
   });
   const availableCategories = [...new Set([...allProducts, ...savedProducts.map(({ product }) => product)].map((product) => product.category).filter(Boolean))].sort();
-  const inStockItems = savedProducts.filter(({ product }) => (CART_PRODUCT_DETAILS[product.id]?.stock ?? 10) > 0);
+  const inStockItems = savedProducts.filter(({ product }) => (
+    product.availability !== "unavailable"
+    && (CART_PRODUCT_DETAILS[product.id]?.stock
+      ?? product.stock
+      ?? (isDatabaseProductId(product.id) ? 0 : 10)) > 0
+  ));
   const recommendations = products.filter((product) => !wishlist.includes(product.id)).map(getCatalogProduct);
   const visibleProducts = savedProducts
     .filter(({ product }) => selectedCategory === "All categories" || product.category === selectedCategory)
@@ -4154,28 +4296,33 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
       return new Date(right.entry.savedAt).getTime() - new Date(left.entry.savedAt).getTime() || right.savedIndex - left.savedIndex;
     });
 
-  function moveToCart({ product }) {
-    onAdd(product, 1, null, { onAdded: () => {
-      onToggleWishlist(product.id, product);
-      setWishlistEntries(items => items.filter(entry => entry.id !== product.id));
-      setRemovedItem(null);
-    } });
+  async function moveToCart(savedProduct) {
+    if (await onAdd(savedProduct.product, 1) === false) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
+    setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
+    setRemovedItem(null);
   }
 
-  function moveAllToCart() {
-    inStockItems.forEach(moveToCart);
+  async function moveAllToCart() {
+    if (!inStockItems.length) return;
+    for (const savedProduct of inStockItems) {
+      await moveToCart(savedProduct);
+    }
   }
 
-  function removeItem(savedProduct) {
+  async function removeItem(savedProduct) {
     const index = wishlistEntries.findIndex((entry) => entry.id === savedProduct.product.id);
     if (index < 0) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
     setRemovedItem({ entry: wishlistEntries[index], index });
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
 
-  function undoRemove() {
+  async function undoRemove() {
     if (!removedItem) return;
+    const product = allProducts.find((item) => String(item.id) === String(removedItem.entry.id))
+      || removedItem.entry.productSnapshot;
+    if (await onToggleWishlist(removedItem.entry.id, product) === false) return;
     setWishlistEntries((items) => {
       if (items.some((entry) => entry.id === removedItem.entry.id)) return items;
       const next = [...items];
@@ -4228,7 +4375,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
           </div>
           <span className="eyebrow">A little space for lovely things</span>
           <h2 id="wishlist-empty-title">Your wishlist is waiting.</h2>
-          <p>Save the local finds you love and they’ll be here when you’re ready.</p>
+          <p>Save the local finds you love and they'll be here when you're ready.</p>
           <Link className="button primary" to="/shop">Continue shopping <Icon name="arrow" /></Link>
         </section>
       )}
@@ -4244,7 +4391,7 @@ function Wishlist({ wishlist, wishlistEntries, setWishlistEntries, onAdd, onTogg
   );
 }
 
-function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, onStepChange, draft, setDraft }) {
+function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, onStepChange, draft, setDraft }) {
   const savedDraft = draft?.ownerId === user?.id ? draft : null;
   const [addresses, setAddresses] = useState(Array.isArray(user?.addresses) ? user.addresses : []);
   const [addressesLoading, setAddressesLoading] = useState(false);
@@ -4419,7 +4566,7 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, o
       cart.map((item) => [item.id, item.variantId || "", item.quantity]).sort(),
     ]);
     try {
-      const order = await createCheckoutOrder({
+      const result = await createCheckoutOrder({
         requestId: getCheckoutRequestId(requestScope),
         addressId: selectedAddress.id,
         items: cart,
@@ -4428,7 +4575,14 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, o
         paymentMethod,
       });
       clearCheckoutRequestId(requestScope);
-      onPlaceOrder(order, cart);
+      await onPlaceOrder({
+        ...result,
+        id: result.id || result.orderId,
+        customerId: result.customerId || user.id,
+        items: Array.isArray(result.items) ? result.items : cart,
+        isBackendOrder: true,
+        supportsCancellation: false,
+      }, cart);
     } catch (error) {
       setCheckoutError(error instanceof Error ? error.message : "Your order could not be placed. Please try again.");
     } finally {
@@ -4521,12 +4675,257 @@ function Checkout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, o
   </main>;
 }
 
-function OrderConfirmation({ orders }) {
+function Checkout(props) {
+  const [flow, setFlow] = useState(null);
+  const isApiCustomer = Boolean(props.isApiCustomer);
+
+  useEffect(() => {
+    let active = true;
+    if (!isApiCustomer) {
+      setFlow("reservation");
+      return () => { active = false; };
+    }
+    setFlow(null);
+    getCheckoutOptions()
+      .then(() => { if (active) setFlow("account"); })
+      .catch((error) => {
+        if (active) setFlow(error?.status === 404 || error?.status === 405 ? "reservation" : "account");
+      });
+    return () => { active = false; };
+  }, [isApiCustomer]);
+
+  if (!flow) return <main className="inner-page checkout" role="status"><p>Checking checkout availability…</p></main>;
+  if (flow === "reservation") return <ReservationCheckout {...props} />;
+  return <AccountCheckout {...props} />;
+}
+
+function ReservationCheckout({
+  cart,
+  user,
+  couponCode,
+  setCouponCode,
+  onPlaceOrder,
+  prescriptionRequests = [],
+  cartAvailability,
+  onRefreshAvailability,
+  cartUpdatedAt,
+  isApiCustomer,
+  isPersistentCart,
+  cartSyncStatus,
+  cartSyncError,
+  onRefreshCustomerCart,
+}) {
+  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
+  const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
+  onRefreshAvailabilityRef.current = onRefreshAvailability;
+  const missingProductIds = [...new Set(
+    cart.filter(isDatabaseCartItem)
+      .map((item) => String(item.id))
+      .filter((id) => !cartAvailability.has(id)),
+  )].sort();
+  const missingProductIdsKey = missingProductIds.join(",");
+  const databaseItems = cart.filter((item) => isDatabaseProductId(item.id));
+  const outOfStock = cart.some((item) => ["out_of_stock", "unavailable"].includes(getCartAvailability(item, cartAvailability).status));
+  const insufficientQuantity = cart.some((item) => {
+    const availability = getCartAvailability(item, cartAvailability);
+    return availability.status === "available" && item.quantity > availability.stock;
+  });
+  const checkingAvailability = cart.some((item) => getCartAvailability(item, cartAvailability).status === "checking");
+  const invalidPrescription = cart.some((item) =>
+    item.categoryId === HEALTHCARE_CATEGORY_ID
+    && item.prescriptionRequired === true
+    && !isPrescriptionCartLineValid(item, prescriptionRequests, user),
+  );
+  const demoGiftCardInCart = cart.some((item) => item.isDemoGiftCard);
+  const mixedCartTypes = databaseItems.length > 0 && databaseItems.length < cart.length;
+  const databaseCheckoutWithoutApiSession = databaseItems.length === cart.length && !isApiCustomer;
+  const firstAddress = user.addresses?.[0];
+  const formattedAddress = firstAddress
+    ? [firstAddress.house, firstAddress.street, firstAddress.landmark, `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}`].filter(Boolean).join(", ")
+    : "";
+  const [checkoutError, setCheckoutError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (missingProductIds.length) void onRefreshAvailabilityRef.current(missingProductIds);
+  }, [missingProductIdsKey]);
+
+  function handleLocationKeyDown(event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      requestDeliveryPicker();
+    }
+  }
+
+  if (!cart.length) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">No items selected</span><h1>Select items for checkout</h1><p>Choose at least one item in your cart to continue.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
+  if (user?.role !== "customer") {
+    return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Customer account required</span><h1>Sign in to place your order</h1><p>You can browse DailyMrt without an account. Sign in or create a customer account when you are ready to order.</p><Link className="button primary" to="/login/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Customer sign in</Link><Link className="text-link" to="/register/customer" state={{ message: "Please sign in to place your order", returnTo: "/checkout" }}>Create customer account</Link></div></main>;
+  }
+
+  return <main className="inner-page checkout">
+    <div className="page-heading"><div><span className="eyebrow">Checkout</span><h1>Delivery details</h1></div></div>
+    <div className="checkout-layout">
+      <form onSubmit={async (event) => {
+        event.preventDefault();
+        setCheckoutError("");
+        const formData = new FormData(event.currentTarget);
+        const summary = isPersistentCart
+          ? makeAuthoritativeCartSummary(cart)
+          : calculateCartSummary(cart, couponCode, deliveryLocation, user.id);
+        if (mixedCartTypes) {
+          setCheckoutError("Choose database products or demo products separately to continue checkout.");
+          return;
+        }
+        if (databaseCheckoutWithoutApiSession) {
+          setCheckoutError("Sign in to your customer account to check out catalogue products.");
+          return;
+        }
+        if (databaseItems.length === cart.length && isApiCustomer) {
+          if (!isPersistentCart) {
+            setCheckoutError(cartSyncError || "Your cart must finish syncing before checkout.");
+            return;
+          }
+          if (!firstAddress?.id) {
+            setCheckoutError("Choose a saved delivery address before reserving stock.");
+            return;
+          }
+          setSubmitting(true);
+          try {
+            const checkout = await createCheckout({
+              addressId: firstAddress.id,
+              expectedCartUpdatedAt: cartUpdatedAt,
+              items: databaseItems.map((item) => ({ productId: item.id, quantity: item.quantity })),
+            });
+            await onPlaceOrder({
+              id: checkout.orderId,
+              orderNumber: checkout.orderNumber,
+              placedAt: new Date().toISOString(),
+              customerId: user.id,
+              items: cart.map((item) => ({ ...item })),
+              summary: { ...summary, price: Number(checkout.subtotal), total: Number(checkout.total) },
+              couponCode: summary.couponCode,
+              pincode: deliveryLocation?.pinCode || firstAddress.pinCode || "",
+              deliveryCity: deliveryLocation?.city || firstAddress.city || "",
+              customerName: String(formData.get("fullName") || ""),
+              mobile: String(formData.get("mobile") || ""),
+              address: String(formData.get("address") || ""),
+              deliveryOption: String(formData.get("deliveryOption") || "seller"),
+              status: "Reserved",
+              isBackendOrder: true,
+              supportsCancellation: true,
+              fulfilmentStatus: "reserved",
+              paymentStatus: "Payment pending",
+              reservationExpiresAt: checkout.reservationExpiresAt,
+              statusHistory: [
+                { key: "placed", label: "Order Placed", at: new Date().toISOString() },
+                { key: "reserved", label: "Stock Reserved", at: new Date().toISOString() },
+              ],
+            });
+            return;
+          } catch (error) {
+            const refreshIds = getCheckoutAvailabilityRefreshIds(error, databaseItems);
+            if (refreshIds) {
+              setCheckoutError("This product is no longer available in the requested quantity. Please update your cart.");
+              await onRefreshAvailabilityRef.current(refreshIds);
+            } else if (error?.status === 409 && isPersistentCart) {
+              setCheckoutError(error instanceof Error ? error.message : "Your cart changed. Refresh it before checking out.");
+              await onRefreshCustomerCart();
+            } else {
+              setCheckoutError(error instanceof Error ? error.message : "Could not reserve inventory.");
+            }
+            return;
+          } finally {
+            setSubmitting(false);
+          }
+        }
+        await onPlaceOrder({
+          id: crypto.randomUUID(),
+          orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
+          placedAt: new Date().toISOString(),
+          customerId: user.id,
+          items: cart.map((item) => ({ ...item })),
+          summary,
+          couponCode: summary.couponCode,
+          pincode: deliveryLocation?.pinCode || "",
+          deliveryCity: deliveryLocation?.city || "",
+          customerName: String(formData.get("fullName") || ""),
+          mobile: String(formData.get("mobile") || ""),
+          address: String(formData.get("address") || ""),
+          deliveryOption: String(formData.get("deliveryOption") || "seller"),
+          status: "Confirmed",
+          fulfilmentStatus: "confirmed",
+          paymentStatus: "Demo payment not collected",
+          statusHistory: [
+            { key: "placed", label: "Order Placed", at: new Date().toISOString() },
+            { key: "confirmed", label: "Order Confirmed", at: new Date().toISOString() },
+          ],
+        });
+      }}>
+        <label htmlFor="checkout-full-name">Full name<input id="checkout-full-name" name="fullName" required autoComplete="name" defaultValue={user.name} /></label>
+        <label htmlFor="checkout-mobile">Mobile number<input id="checkout-mobile" name="mobile" required type="tel" autoComplete="tel" defaultValue={user.phoneNumber} /></label>
+        <label htmlFor="checkout-address">Delivery address<textarea id="checkout-address" name="address" required autoComplete="street-address" defaultValue={formattedAddress} placeholder="House, street and area" /></label>
+        <div className="checkout-location-fields">
+          <label htmlFor="checkout-city">City<input id="checkout-city" name="city" autoComplete="address-level2" value={deliveryLocation?.city || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery city" /></label>
+          <label htmlFor="checkout-pincode">PIN code<input id="checkout-pincode" name="pincode" autoComplete="postal-code" value={deliveryLocation?.pinCode || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery PIN code" /></label>
+        </div>
+        <button type="button" className="cart-text-action checkout-location-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change delivery location" : "Choose delivery location"}</button>
+        <fieldset><legend>Delivery option</legend>
+          <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
+          <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
+        </fieldset>
+        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}>{submitting ? "Reserving stock…" : "Place order"}</button>
+        {isApiCustomer && databaseItems.length > 0 && !isPersistentCart && <p className="checkout-stock-warning" role={cartSyncError ? "alert" : "status"}>{cartSyncError || (cartSyncStatus === "loading" ? "Loading your saved cart…" : "Your cart must finish syncing before checkout.")}</p>}
+        {mixedCartTypes && <p className="checkout-stock-warning" role="alert">Choose database products or demo products separately to continue checkout.</p>}
+        {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError} <Link to="/cart">Return to cart to update quantities.</Link></p>}
+        {outOfStock && <p className="checkout-stock-warning" role="alert">Remove out-of-stock items before placing your order.</p>}
+        {insufficientQuantity && <p className="checkout-stock-warning" role="alert">Available stock is lower than the quantity requested. Return to your cart to update it.</p>}
+        {checkingAvailability && <p className="checkout-stock-warning" role="status">Checking current product availability…</p>}
+        {cart.some((item) => getCartAvailability(item, cartAvailability).status === "unknown") && <p className="checkout-stock-warning" role="status">Availability could not be verified. The backend will verify inventory before reserving stock.</p>}
+        {invalidPrescription && <p className="checkout-stock-warning" role="alert">A simulated approval for this exact product and quantity is required. This demo does not provide genuine pharmacist review or medicine fulfillment.</p>}
+        {demoGiftCardInCart && <p className="checkout-stock-warning" role="alert">Gift card previews are for cart demonstration only. Gift card purchase and checkout are not enabled.</p>}
+        {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
+        <p className="payment-note">Payment gateway not configured. This order flow uses a confirmation placeholder.</p>
+      </form>
+      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} authoritativeSummary={isPersistentCart ? makeAuthoritativeCartSummary(cart) : null} />
+    </div>
+  </main>;
+}
+
+function OrderConfirmation({ orders, onCancelOrder }) {
   const { orderId } = useParams();
   const order = orders.find((item) => item.id === orderId);
+  const [backendOrder, setBackendOrder] = useState(null);
+  const [cancelled, setCancelled] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  useEffect(() => {
+    if (!order?.supportsCancellation || order.status !== "Reserved") return undefined;
+    let active = true;
+    getCheckout(order.id)
+      .then((pending) => {
+        if (active) setBackendOrder(pending);
+      })
+      .catch((error) => {
+        if (active) setCancelError(error instanceof Error ? error.message : "Could not load pending checkout.");
+      });
+    return () => { active = false; };
+  }, [order?.id, order?.status]);
+  async function cancelPendingCheckout() {
+    setCancelError("");
+    try {
+      await cancelCheckout(order.id);
+      setCancelled(true);
+      onCancelOrder?.(order.id);
+    } catch (error) {
+      setCancelError(error instanceof Error ? error.message : "Could not cancel checkout.");
+    }
+  }
   if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
+  const pending = order.supportsCancellation && (backendOrder?.status === "placed" || backendOrder?.reservationStatus === "reserved");
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>✓</span><span className="eyebrow">Order placed</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> has been placed.</p><p>Order ID: <b>{order.id}</b></p><p>Payment status: <b>{order.paymentStatus || "Pending"}</b></p>{order.deliveryDate && <p>Estimated delivery: <b>{new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(order.deliveryDate))}</b></p>}</div>
+    <div className="empty-state success"><span>✓</span><span className="eyebrow">{pending ? "Stock reserved" : "Order placed"}</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> {pending ? "has reserved stock. Payment is pending." : "has been placed."}</p><p>Order ID: <b>{order.id}</b></p><p>Payment status: <b>{order.paymentStatus || "Pending"}</b></p>{order.deliveryDate && <p>Estimated delivery: <b>{new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(order.deliveryDate))}</b></p>}</div>
+    {order.supportsCancellation && pending && !cancelled && <div className="order-confirmation-actions"><button type="button" className="button secondary" onClick={cancelPendingCheckout}>Cancel pending checkout</button></div>}
+    {order.supportsCancellation && cancelled && <p className="seller-form-success" role="status">Pending checkout cancelled. Reserved stock was released.</p>}
+    {order.supportsCancellation && cancelError && <p className="checkout-stock-warning" role="alert">{cancelError}</p>}
     <section className="order-confirmation-details">
       <div><h2>Items in this order</h2>{order.items.map((item) => <article className="order-confirmation-item" key={productVariantKey(item)}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /><div><b>{item.name}</b><span>{cartVariantLabel(item)}{cartVariantLabel(item) ? " · " : ""}Qty {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div></article>)}</div>
       <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.customerName}{order.mobile ? ` · ${order.mobile}` : ""}<br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
@@ -4934,35 +5333,32 @@ function AuthPage({ mode, onAuthenticated }) {
         await apiRequest("/sellers/me/documents", { method: "POST", body, authenticated: true });
       }
     }
-    const submission = await sellerService.submitVerification({
-      sellerId: account.id,
-      sellerName: account.name,
-      businessName: payload.account.businessName,
-      phoneNumber: payload.account.phoneNumber,
-      email: account.email,
-      sellerType: payload.sellerType,
-      gstStatus: payload.gstStatus,
-      gstNumber: payload.gstNumber,
-      gstEligibilityConfirmed: payload.gstEligibilityConfirmed,
-      healthBusinessType: payload.healthBusinessType,
-      selectedProductTypes: payload.selectedProductTypes,
-      selectedSubcategories: payload.selectedSubcategories,
-      selectedHealthTypes: payload.selectedHealthTypes,
-      healthFields: payload.healthFields,
-      healthLegalDeclaration: payload.healthLegalDeclaration,
-      restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
-      conditionalIds: payload.conditionalIds,
-      uploadedFiles: payload.uploadedFiles,
-      optionalDocuments: payload.optionalDocuments,
-      sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
-      sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
-      sellerAuthorised: payload.sellerAuthorised,
-      eSignConsent: payload.eSignConsent,
-      agreementAcceptance: payload.agreementAcceptance,
-      signatureData: payload.signatureData,
-      signatureId: payload.signatureId,
-      emailVerified: emailStatus.verified,
-    });
+    const submission = isBackendSession()
+      ? await apiRequest("/verification/me/submit", { method: "POST", authenticated: true })
+      : await sellerService.submitVerification({
+          sellerId: account.id,
+          sellerName: account.name,
+          businessName: payload.account.businessName,
+          phoneNumber: payload.account.phoneNumber,
+          email: account.email,
+          sellerType: payload.sellerType,
+          gstStatus: payload.gstStatus,
+          gstNumber: payload.gstNumber,
+          gstEligibilityConfirmed: payload.gstEligibilityConfirmed,
+          healthBusinessType: payload.healthBusinessType,
+          selectedProductTypes: payload.selectedProductTypes,
+          selectedHealthTypes: payload.selectedHealthTypes,
+          healthFields: payload.healthFields,
+          healthLegalDeclaration: payload.healthLegalDeclaration,
+          restrictedDrugDeclaration: payload.restrictedDrugDeclaration,
+          conditionalIds: payload.conditionalIds,
+          uploadedFiles: payload.uploadedFiles,
+          optionalDocuments: payload.optionalDocuments,
+          sellerChecklistAcknowledged: payload.sellerChecklistAcknowledged,
+          sellerDeclarationAccepted: payload.sellerDeclarationAccepted,
+          agreementAcceptance: payload.agreementAcceptance,
+          emailVerified: payload.emailVerified,
+        });
     const updatedAccount = { ...account, verificationStatus: submission.status };
     let draftWarning = "";
     try {
@@ -4972,7 +5368,11 @@ function AuthPage({ mode, onAuthenticated }) {
     }
     onAuthenticated({ ...updatedAccount, selectedProductTypes: payload.selectedProductTypes, draftWarning });
     navigate("/seller/verification");
-    return { message: "Application submitted. Documents are stored securely for Admin verification; seller access remains pending review." };
+    return {
+      message: isBackendSession()
+        ? "Application submitted securely for Admin verification; seller access remains pending review."
+        : "Demo preview prepared. No real documents were submitted or stored.",
+    };
   }
 
   return (
@@ -5401,13 +5801,13 @@ function AccountWishlistSection({ wishlistEntries, setWishlistEntries, onAdd, on
     const product = allProducts.find((item) => String(item.id) === String(entry.id)) || entry.productSnapshot;
     return product ? [{ product, entry, savedIndex }] : [];
   });
-  function moveToCart(savedProduct) {
-    onAdd(savedProduct.product, 1);
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
+  async function moveToCart(savedProduct) {
+    if (await onAdd(savedProduct.product, 1) === false) return;
+    if (await onToggleWishlist(savedProduct.product.id, savedProduct.product) === false) return;
     setWishlistEntries((items) => items.filter((entry) => entry.id !== savedProduct.product.id));
   }
-  function removeItem(savedProduct) {
-    onToggleWishlist(savedProduct.product.id, savedProduct.product);
+  async function removeItem(savedProduct) {
+    await onToggleWishlist(savedProduct.product.id, savedProduct.product);
   }
   return (
     <section className="account-section account-wishlist">
@@ -5459,7 +5859,7 @@ function AccountReviewsSection() {
 function AccountSupportSection() {
   return (
     <section className="account-section account-support">
-      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrt’s existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Help & support</span><h2>Customer Support</h2><p>Open DailyMrt's existing help centre for order assistance, FAQs, chat and support tickets.</p></div></div>
       <div className="account-support-links">
         <article><Icon name="package" size={22} /><div><h3>Orders and delivery</h3><p>View order status and available tracking updates.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "orders", category: SUPPORT_CATEGORIES.orders })}>Open order assistance</Link></div></article>
         <article><Icon name="chat" size={22} /><div><h3>Help Centre</h3><p>Browse FAQs, use the support chat or create a ticket.</p><Link className="text-link" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })}>Open Help Centre</Link></div></article>
@@ -5645,7 +6045,7 @@ function AccountSecuritySection({ user, onSignOut }) {
 
   return (
     <section className="account-section account-security">
-      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt’s current authentication service.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Account protection</span><h2>Security Settings</h2><p>Manage the sign-in options supported by DailyMrt's current authentication service.</p></div></div>
       <article className="account-payment-notice"><Icon name="shield" size={23} /><div><h3>Password recovery</h3><p>Use the existing password recovery flow if you lose access to your account.</p><Link className="text-link" to="/forgot-password">Open password recovery</Link></div></article>
       {hasApiSession() ? (
         <form className="account-password-form" onSubmit={submitPasswordChange}>
@@ -5859,6 +6259,8 @@ function AccountJourneySection({ orders }) {
 }
 
 function AccountPreferencesSection({ user }) {
+  const marketplace = useContext(MarketplaceDemoContext);
+  const categories = marketplace.storefrontCategories;
   const storageKey = `genbazaar:shopping-preferences:${user.id}`;
   const [preferences, setPreferences] = useState(() => {
     try {
@@ -6377,7 +6779,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
                   <Bell size={20} /><span>Notifications</span>
                 </button>
                 {popover === "notifications" && <div className="seller-popover seller-notifications-popover" role="status">
-                  <strong>Notifications</strong><p>Notifications aren’t connected yet. New updates will appear here when available.</p>
+                  <strong>Notifications</strong><p>Notifications aren't connected yet. New updates will appear here when available.</p>
                 </div>}
               </div>
               <div className="seller-header-popover-wrap">
@@ -6500,6 +6902,100 @@ function SellerHealthcareDemo({ products, requests, user }) {
   return <div className="seller-healthcare-demo"><section className="panel prescription-demo-banner"><h2>Unverified demo storefront</h2><p>Healthcare sellers remain unverified. These listings cannot be published or sold. Prescription request statuses are simulated and sellers cannot approve prescriptions.</p></section><section className="panel"><h2>Sample Rx listings</h2>{rx.length ? rx.map((item) => <p key={item.id}>{item.name} · Draft / demo only</p>) : <p>Pharmacy specific production data is not connected. Sample listings remain unavailable.</p>}</section><section className="panel"><h2>Mock prescription requests</h2>{requests.length ? requests.map((item) => <p key={item.id}>{item.reference} · {item.productName} · {item.status} (simulated)</p>) : <p>No mock requests yet.</p>}</section></div>;
 }
 
+function SellerInventoryManagement({ user }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [drafts, setDrafts] = useState({});
+  const [operations, setOperations] = useState({});
+  const [updating, setUpdating] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !hasApiSession()) {
+      setLoading(false);
+      setError("Sign in with a backend seller account to manage inventory.");
+      return undefined;
+    }
+    getSellerInventory()
+      .then((inventory) => {
+        if (active) setItems(Array.isArray(inventory) ? inventory : []);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load inventory.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.role]);
+
+  async function saveQuantity(item) {
+    setError("");
+    setMessage("");
+    try {
+      const input = buildInventoryUpdate(
+        drafts[item.productId] ?? item.quantity,
+        operations[item.productId] ?? "set",
+      );
+      setUpdating(item.productId);
+      const updated = await updateSellerInventoryItem(item.productId, input);
+      setItems((current) => current.map((entry) =>
+        entry.productId === item.productId ? updated : entry
+      ));
+      setMessage(`${item.name} stock updated.`);
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Could not update stock.");
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  if (user?.role !== "seller") {
+    return <section className="panel"><h2>Inventory</h2><p>Sign in as a seller to manage inventory.</p><Link className="button primary" to="/login/seller">Seller sign in</Link></section>;
+  }
+
+  return (
+    <section className="panel table-panel">
+      <div className="panel-head"><h2>Your inventory</h2></div>
+      {loading && <p role="status">Loading inventory…</p>}
+      {error && <p className="seller-form-error" role="alert">{error}</p>}
+      {message && <p className="seller-form-success" role="status">{message}</p>}
+      {!loading && !error && items.length === 0 && <div className="empty-state compact"><p>No products are available for inventory management.</p></div>}
+      {!loading && items.length > 0 && (
+        <div className="responsive-table">
+          <table>
+            <thead><tr><th>Product</th><th>Stock</th><th>Status</th><th>Update stock</th></tr></thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.productId}>
+                  <td><div className="seller-inventory-product"><ProductThumbnail product={item} placeholderClassName="seller-inventory-image" /><div><strong>{item.name}</strong><small>{item.seller}</small></div></div></td>
+                  <td><strong>{item.availableQuantity}</strong><small> of {item.quantity} available · {item.reserved} reserved</small></td>
+                  <td><Badge tone={item.stockStatus === "in_stock" ? "approved" : item.stockStatus === "low_stock" ? "pending" : "rejected"}>{item.stockStatus === "low_stock" ? "Low stock" : item.stockStatus === "out_of_stock" ? "Out of stock" : "In stock"}</Badge></td>
+                  <td>
+                    <div className="seller-inventory-update">
+                      <select aria-label={`Stock update operation for ${item.name}`} value={operations[item.productId] ?? "set"} onChange={(event) => setOperations((current) => ({ ...current, [item.productId]: event.target.value }))}>
+                        <option value="set">Set quantity</option>
+                        <option value="increase">Increase by</option>
+                        <option value="decrease">Reduce by</option>
+                      </select>
+                      <input aria-label={`Stock quantity for ${item.name}`} type="number" min="0" max="2147483647" step="1" value={drafts[item.productId] ?? item.quantity} onChange={(event) => setDrafts((current) => ({ ...current, [item.productId]: event.target.value }))} />
+                      <Button variant="secondary" disabled={updating === item.productId} onClick={() => saveQuantity(item)}>{updating === item.productId ? "Updating…" : "Update"}</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function SellerDashboard({ user, onSignOut }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const submission = useSellerSubmissions().find((item) => item.sellerId === user?.id);
@@ -6541,6 +7037,10 @@ function SellerDashboard({ user, onSignOut }) {
     { label: "Out-of-Stock Products", value: String(stockCounts.outOfStock), note: "Based on temporary product stock", icon: Boxes, tone: "orange" },
     { label: "Total Earnings", value: "—", note: "Settlement data is not connected", icon: Wallet, tone: "lavender" },
     { label: "Customer Ratings", value: "—", note: "No verified seller review feed", icon: Star, tone: "blue" },
+    { label: "Today's Sales", value: "—", note: "Sales data isn't connected yet", icon: Wallet, tone: "green" },
+    { label: "New Orders", value: String(newOrders.length), note: "From this browser demo", icon: ClipboardList, tone: "orange" },
+    { label: "My Products", value: String(sellerProducts.length), note: "In this browser session", icon: Package, tone: "blue" },
+    { label: "Available Money", value: "—", note: "No settlement balance available", icon: Wallet, tone: "lavender" },
   ];
   const quickActions = [
     { label: "Add Product", detail: "List something new", to: "/seller/products/new", icon: PackagePlus, tone: "green" },
@@ -6557,7 +7057,7 @@ function SellerDashboard({ user, onSignOut }) {
   if (user?.role !== "seller") {
     return <Navigate to="/login/seller" replace state={{ message: "Sign in with your seller account to continue.", returnTo: "/seller" }} />;
   }
-  if (user.verificationStatus !== "approved" || user.signatureStatus !== "VERIFIED") {
+  if (user.verificationStatus !== "approved") {
     return <main className="auth-page auth-page-seller"><section className="auth-panel"><h2>Seller dashboard access is pending</h2><p>Complete the required seller verification and wait for admin approval before managing your shop.</p><Link className="button primary" to="/seller/verification">Continue your seller application</Link></section></main>;
   }
 
@@ -6565,7 +7065,7 @@ function SellerDashboard({ user, onSignOut }) {
     {licenceStatus !== "none" && licenceStatus !== "valid" && <section className="seller-licence-banner" role="status"><b>{licenceStatus === "expired" ? "Your drug licence has expired. Upload a renewed licence to resume selling." : "Your drug licence expires within 30 days. Upload a renewed licence before it expires."}</b></section>}
     <p className="seller-dashboard-data-note" role="note">Product and order figures are limited to this browser demo and the current seller account. Sales, settlements, ratings and live order data are not connected.</p>
     <section className="seller-welcome-banner">
-      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Here’s what’s happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
+      <div className="seller-welcome-copy"><span className="seller-welcome-kicker">YOUR SHOP AT A GLANCE</span><h2>{greeting}, {sellerName}</h2><p>Welcome to your Seller Hub. Here's what's happening with your business today.</p><Link to="/seller/products/new" className="seller-add-product-button"><PackagePlus size={19} />Add Product</Link></div>
       <div className="seller-welcome-art" aria-hidden="true"><Store size={88} strokeWidth={1.3} /><span><Check size={18} /></span></div>
     </section>
     <section className="seller-summary-grid" aria-label="Shop summary">
@@ -7390,7 +7890,7 @@ function SellerSubscriptionPage({ user }) {
       <div className="seller-subscription-plan-grid">{SELLER_SUBSCRIPTION_PLAN_PREVIEW.map((plan) => <article className={`seller-subscription-plan-card plan-${plan.id}`} key={plan.id}>
         {plan.id === "growth" && <span className="seller-subscription-popular">Popular preview</span>}
         <span className="seller-subscription-plan-icon"><Package size={22} /></span><h3>{plan.name}</h3><p>{plan.description}</p>
-        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? formatCurrency(plan.monthlyPrice) : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
+        <div className="seller-subscription-plan-price"><strong>{billingPeriod === "monthly" ? plan.monthlyPrice === 0 ? "₹0" : `₹${plan.monthlyPrice.toLocaleString("en-IN")}` : "Not available"}</strong>{billingPeriod === "monthly" && <span>/ month</span>}</div>
         <span className="seller-subscription-list-limit">{plan.listingLimit}</span>
         <ul>{plan.benefits.map((benefit) => <li key={benefit}><Check size={15} />{benefit}</li>)}</ul>
         <Button type="button" variant={plan.id === "starter" ? "secondary" : "primary"} onClick={() => openPlan(plan)} disabled={billingPeriod === "yearly"}>{plan.id === "starter" ? "View Plan" : "Upgrade Plan"}</Button>
@@ -7659,7 +8159,7 @@ function SellerSettingsPage({ user, onSignOut }) {
 
         {activeSection === "security" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><LockKeyhole size={20} /></span><div><h2>Password and security</h2><p>Use existing account security services.</p></div></div><div className="seller-settings-action-list"><Link to="/forgot-password"><span><LockKeyhole size={18} /></span><div><strong>Change Password</strong><small>Open the existing password recovery and account security flow.</small></div><ChevronRight size={17} /></Link><Link to="/forgot-password"><span><Mail size={18} /></span><div><strong>Forgot Password</strong><small>Request account recovery through the existing sign-in process.</small></div><ChevronRight size={17} /></Link><button type="button" disabled><span><ShieldCheck size={18} /></span><div><strong>Two-step verification</strong><small>Not connected. No fake verification status is shown.</small></div><ChevronRight size={17} /></button><button type="button" disabled><span><History size={18} /></span><div><strong>Active login sessions</strong><small>Session management is not available in this seller frontend.</small></div><ChevronRight size={17} /></button><button type="button" onClick={onSignOut}><span><Power size={18} /></span><div><strong>Sign Out</strong><small>End this seller session using existing authentication.</small></div><ChevronRight size={17} /></button></div></section>}
 
-        {activeSection === "language" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><AtSign size={20} /></span><div><h2>Language</h2><p>Choose the seller interface language. Translation is currently partial.</p></div></div><div className="seller-settings-language-grid">{SELLER_LANGUAGE_OPTIONS.map((option) => <button type="button" key={option.id} className={language === option.id ? "is-active" : ""} aria-pressed={language === option.id} onClick={() => selectLanguage(option.id)}><span>{option.id === "en" ? "A" : option.id === "te" ? "à°¤" : "à¤…"}</span><div><strong>{option.label}</strong><small>{option.id === "en" ? "English seller interface" : option.id === "te" ? "à°¤à±†à°²à±à°—à± à°•à±‹à°¸à°‚ à°­à°¾à°—à°¿à°• à°®à°¦à±à°¦à°¤à±" : "à¤¹à¤¿à¤¨à¥à¤¦à¥€ à¤•à¥‡ à¤²à¤¿à¤ à¤†à¤‚à¤¶à¤¿à¤• à¤¸à¤®à¤°à¥à¤¥à¤¨"}</small></div>{language === option.id && <Check size={17} />}</button>)}</div><p className="seller-settings-field-note"><CircleHelp size={16} />Core seller navigation uses your selected language where translations are available. Existing screens may continue to display English until translations are completed.</p></section>}
+        {activeSection === "language" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><AtSign size={20} /></span><div><h2>Language</h2><p>Choose the seller interface language. Translation is currently partial.</p></div></div><div className="seller-settings-language-grid">{SELLER_LANGUAGE_OPTIONS.map((option) => <button type="button" key={option.id} className={language === option.id ? "is-active" : ""} aria-pressed={language === option.id} onClick={() => selectLanguage(option.id)}><span>{option.id === "en" ? "A" : option.id === "te" ? "తె" : "हि"}</span><div><strong>{option.label}</strong><small>{option.id === "en" ? "English seller interface" : option.id === "te" ? "తెలుగు కోసం భాగిక మద్దతు" : "हिन्दी के लिए आंशिक समर्थन"}</small></div>{language === option.id && <Check size={17} />}</button>)}</div><p className="seller-settings-field-note"><CircleHelp size={16} />Core seller navigation uses your selected language where translations are available. Existing screens may continue to display English until translations are completed.</p></section>}
 
         {activeSection === "accessibility" && <section className="seller-settings-card"><div className="seller-settings-card-heading"><span><Eye size={20} /></span><div><h2>Easy Reading Mode</h2><p>Preview and save supported appearance preferences.</p></div></div><fieldset className="seller-settings-fieldset"><legend>Text size</legend><div>{[["normal","Normal"],["large","Large"],["extra","Extra-large"]].map(([id,label]) => <button type="button" key={id} className={textSize === id ? "is-active" : ""} aria-pressed={textSize === id} onClick={() => { setTextSize(id); saveDisplayPreference(id, highContrast, reduceMotion); }}>{label}</button>)}</div></fieldset><div className="seller-settings-toggle-list"><label><div><strong>High contrast mode</strong><small>Use stronger borders and colours.</small></div><input type="checkbox" checked={highContrast} onChange={(event) => { setHighContrast(event.target.checked); saveDisplayPreference(textSize, event.target.checked, reduceMotion); }} /></label><label><div><strong>Reduce animations</strong><small>Reduce hover and movement effects.</small></div><input type="checkbox" checked={reduceMotion} onChange={(event) => { setReduceMotion(event.target.checked); saveDisplayPreference(textSize, highContrast, event.target.checked); }} /></label></div><div className={`seller-settings-appearance-preview text-${textSize}${highContrast ? " is-high-contrast" : ""}`}><span>Live appearance preview</span><strong>Manage your shop with clear, readable text.</strong><p>Buttons, cards and important actions remain easy to see.</p></div><button type="button" className="seller-settings-reset" onClick={resetAppearance}>Reset to Default</button></section>}
 
@@ -7721,10 +8221,10 @@ function SellerPage({ view, user, onSignOut, productMode = "list", productId }) 
   const nav = [["Overview","/seller"],["Business profile","/seller/profile"],["Verification","/seller/verification"],["Products","/seller/products"],["Inventory","/seller/inventory"],["Orders","/seller/orders"],["My Money","/seller/money"],["Subscription","/seller/subscription"]];
   const content = view === "orders"
     ? <SellerOrderManagement user={user} />
+    : view === "inventory"
+      ? <SellerInventoryManagement user={user} />
     : view === "products"
     ? <SellerProductManagement user={user} mode={productMode} productId={productId} />
-    : view === "inventory"
-      ? <SellerStockManagement user={user} />
     : view === "money"
       ? <SellerMoneyManagement user={user} />
     : view === "subscription"
@@ -7736,7 +8236,9 @@ function SellerPage({ view, user, onSignOut, productMode = "list", productId }) 
     : view === "healthcare"
       ? <SellerHealthcareDemo products={healthcareState?.healthcareProducts || []} requests={healthcareState?.prescriptionRequests || []} user={user} />
       : view === "verification"
-      ? <SellerVerificationStatusPage user={user} />
+      ? isBackendSession()
+        ? <SellerVerificationErrorBoundary><SellerVerificationPage /></SellerVerificationErrorBoundary>
+        : <SellerVerificationStatusPage user={user} />
       : <section className="seller-feature-unavailable">
           <span><CircleHelp size={24} /></span><h2>{title}</h2>
           <p>{({
@@ -7772,95 +8274,98 @@ const SELLER_PROFILE_PHOTOS = [
   ["interior", "Shop interior"],
 ];
 
-function createSellerShopProfile(user, submission) {
-  const selectedProductTypes = Array.isArray(submission?.selectedProductTypes)
-    ? submission.selectedProductTypes
-    : Array.isArray(user?.selectedProductTypes) ? user.selectedProductTypes : [];
-  return {
-    shopName: submission?.businessName || user?.businessName || "",
-    ownerName: submission?.sellerName || user?.name || "",
-    categoryIds: selectedProductTypes.filter((id) => Object.prototype.hasOwnProperty.call(PRODUCT_TYPES, id)),
-    subcategory: submission?.businessSubcategory || user?.businessSubcategory || "",
-    businessType: normalizeSellerType(submission?.sellerType || user?.sellerType || ""),
-    description: submission?.description || user?.businessDescription || "",
-    yearEstablished: submission?.yearEstablished || user?.yearEstablished || "",
-    addressLine: submission?.businessAddress || user?.businessAddress || "",
-    area: user?.businessArea || "",
-    city: user?.businessCity || "",
-    district: user?.businessDistrict || "",
-    state: user?.businessState || "",
-    postalCode: user?.businessPostalCode || "",
-    pickupAddress: user?.pickupAddress || "",
-    landmark: user?.businessLandmark || "",
-    ownerPhone: user?.phoneNumber || submission?.phoneNumber || "",
-    businessPhone: user?.businessPhoneNumber || "",
-    email: user?.businessEmail || user?.email || submission?.email || "",
-    whatsapp: user?.whatsappNumber || "",
-    hours: Object.fromEntries(SELLER_PROFILE_DAYS.map(([day]) => [day, {
-      closed: Boolean(user?.openingHours?.[day]?.closed),
-      open: user?.openingHours?.[day]?.open || "",
-      close: user?.openingHours?.[day]?.close || "",
-    }])),
-    photos: Object.fromEntries(SELLER_PROFILE_PHOTOS.map(([key]) => [key, ""])),
-  };
-}
-
-function getSellerVerificationDocuments(user, submission) {
-  const sellerType = normalizeSellerType(submission?.sellerType || user?.sellerType || "");
-  if (!SELLER_TYPES[sellerType]) return [];
-  const selectedProductTypes = submission?.selectedProductTypes || user?.selectedProductTypes || [];
-  const selectedHealthTypes = submission?.selectedHealthTypes || user?.selectedHealthTypes || [];
-  const conditionalIds = submission?.conditionalIds || [];
-  const gstStatus = conditionalIds.find((id) => id === "gst_registered" || id === "gst_enrolment");
-  const definitions = sellerDocumentRequirements(sellerType, conditionalIds, selectedProductTypes, selectedHealthTypes, {
-    gstStatus,
-    healthBusinessType: submission?.healthBusinessType || user?.healthBusinessType,
-  });
-  const existing = submission?.documents || [];
-  const byId = new Map(definitions.map((document) => [document.id, document]));
-  existing.forEach((document) => {
-    if (!byId.has(document.id)) {
-      byId.set(document.id, {
-        id: document.id,
-        label: document.documentName || document.label || "Additional document",
-        required: Boolean(document.required),
-      });
-    }
-  });
-  return [...byId.values()].map((definition) => ({
-    ...definition,
-    record: existing.find((document) => document.id === definition.id) || null,
-  }));
-}
-
 function SellerBusinessProfile({ user }) {
-  const submissions = useSellerSubmissions();
-  const submission = submissions.find((item) => item.sellerId === user?.id) || null;
-  const [profile, setProfile] = useState(() => createSellerShopProfile(user, submission));
-  const [savedProfile, setSavedProfile] = useState(() => createSellerShopProfile(user, submission));
+  const backendSession = isBackendSession();
+  const [profile, setProfile] = useState(() => mapSellerBusinessProfile(null, user));
+  const [savedProfile, setSavedProfile] = useState(() => mapSellerBusinessProfile(null, user));
+  const [categoryOptions, setCategoryOptions] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [categoryLoadError, setCategoryLoadError] = useState("");
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
+  const [categoryLoadAttempt, setCategoryLoadAttempt] = useState(0);
+  const [categoriesChanged, setCategoriesChanged] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState({});
   const [activeSection, setActiveSection] = useState("overview");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [formError, setFormError] = useState("");
   const [photoErrors, setPhotoErrors] = useState({});
   const photoInputs = useRef({});
-  const verificationStatus = submission?.status || user?.verificationStatus || "not_submitted";
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !backendSession) {
+      setProfileLoading(false);
+      return () => { active = false; };
+    }
+
+    setProfileLoading(true);
+    setProfileLoadError("");
+    getSellerBusinessProfile()
+      .then((result) => {
+        if (!active) return;
+        const nextProfile = mapSellerBusinessProfile(result, user);
+        setProfile(nextProfile);
+        setSavedProfile(nextProfile);
+      })
+      .catch((error) => {
+        if (active) setProfileLoadError(error instanceof Error ? error.message : "Could not load your business profile.");
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [
+    backendSession,
+    profileLoadAttempt,
+    user?.id,
+    user?.role,
+    user?.businessName,
+    user?.name,
+    user?.email,
+    user?.phoneNumber,
+    user?.sellerType,
+  ]);
+  useEffect(() => {
+    let active = true;
+    if (user?.role !== "seller" || !backendSession) {
+      setCategoriesLoading(false);
+      return () => { active = false; };
+    }
+    setCategoriesLoading(true);
+    setCategoryLoadError("");
+    getSellerProductCategories()
+      .then((result) => {
+        if (!active) return;
+        if (!Array.isArray(result)) throw new Error("The category service returned an invalid response.");
+        setCategoryOptions(result);
+      })
+      .catch((error) => {
+        if (active) setCategoryLoadError(error instanceof Error ? error.message : "Could not load business categories.");
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false);
+      });
+    return () => { active = false; };
+  }, [backendSession, categoryLoadAttempt, user?.id, user?.role]);
+  const verificationStatus = String(user?.verificationStatus || "not_submitted").toLowerCase();
   const verificationLabel = VERIFICATION_STATUSES[verificationStatus] || (verificationStatus === "suspended" ? "Suspended" : "Status unavailable");
-  const verificationDocuments = getSellerVerificationDocuments(user, submission);
-  const categories = profile.categoryIds.map((id) => PRODUCT_TYPES[id]?.label).filter(Boolean);
+  const verificationDocuments = [];
+  const categoryById = new Map([
+    ...profile.categories.map((category) => [category.id, category]),
+    ...categoryOptions.map((category) => [category.id, category]),
+  ]);
+  const categories = profile.categoryIds.map((id) => categoryById.get(id)?.name).filter(Boolean);
   const addressSummary = [profile.addressLine, profile.area, profile.city].filter(Boolean).join(", ") || "Shop address not added";
   const contactSummary = profile.businessPhone || profile.ownerPhone || profile.email || "Contact details not added";
   const photoCount = Object.values(profile.photos).filter(Boolean).length;
-  const setupItems = [
-    Boolean(profile.shopName.trim()),
-    profile.categoryIds.length > 0,
-    Boolean(profile.addressLine.trim() && profile.city.trim() && profile.postalCode.trim()),
-    Boolean(profile.ownerPhone.trim() || profile.businessPhone.trim()),
-    Boolean(profile.description.trim()),
-  ];
-  const setupComplete = setupItems.filter(Boolean).length;
-  const setupPercent = Math.round(setupComplete / setupItems.length * 100);
-  const setupLabel = setupComplete === 0 ? "Not started" : setupComplete === setupItems.length ? "Profile ready" : "In progress";
+  const setupComplete = profile.completion.completed;
+  const setupTotal = profile.completion.total;
+  const setupPercent = profile.completion.percent;
+  const setupLabel = profile.completion.isComplete ? "Profile ready" : setupComplete === 0 ? "Not started" : "In progress";
 
   function updateProfile(key, value) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -7884,6 +8389,7 @@ function SellerBusinessProfile({ user }) {
         ? [...new Set([...current.categoryIds, categoryId])]
         : current.categoryIds.filter((id) => id !== categoryId),
     }));
+    setCategoriesChanged(true);
     setFeedback("");
   }
 
@@ -7892,20 +8398,24 @@ function SellerBusinessProfile({ user }) {
     event.currentTarget.value = "";
     if (!file) return;
     setPhotoErrors((current) => ({ ...current, [key]: "" }));
-    if (!file.type.startsWith("image/")) {
-      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image file." }));
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setPhotoErrors((current) => ({ ...current, [key]: "Choose a JPG, PNG or WEBP image." }));
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image smaller than 8 MB." }));
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoErrors((current) => ({ ...current, [key]: "Choose an image smaller than 5 MB." }));
       return;
     }
+    setPhotoUploading((current) => ({ ...current, [key]: true }));
     try {
-      const photo = await readSellerImage(file);
-      setProfile((current) => ({ ...current, photos: { ...current.photos, [key]: photo.src } }));
+      const [photo] = await uploadSellerProductImages([file]);
+      if (!photo?.url) throw new Error("The image upload did not return a URL.");
+      setProfile((current) => ({ ...current, photos: { ...current.photos, [key]: photo.url } }));
       setFeedback("");
     } catch (error) {
-      setPhotoErrors((current) => ({ ...current, [key]: error instanceof Error ? error.message : "Could not read this photo." }));
+      setPhotoErrors((current) => ({ ...current, [key]: error instanceof Error ? error.message : "Could not upload this photo." }));
+    } finally {
+      setPhotoUploading((current) => ({ ...current, [key]: false }));
     }
   }
 
@@ -7914,7 +8424,7 @@ function SellerBusinessProfile({ user }) {
     setFeedback("");
   }
 
-  function saveDraft(event) {
+  async function saveDraft(event) {
     event.preventDefault();
     setFormError("");
     if (activeSection === "hours") {
@@ -7927,13 +8437,35 @@ function SellerBusinessProfile({ user }) {
         return;
       }
     }
-    setSavedProfile(profile);
-    setActiveSection("overview");
-    setFeedback("Draft saved on this page only. Refreshing will clear it; nothing was sent to DailyMrt.");
+    setSaving(true);
+    try {
+      const activeCategoryIds = categoryOptions
+        .filter((category) => category.active !== false)
+        .map((category) => category.id);
+      const payload = buildSellerBusinessProfilePayload(profile, activeSection, {
+        categoriesChanged,
+        create: !profile.id,
+        activeCategoryIds,
+      });
+      const result = profile.id
+        ? await updateSellerBusinessProfile(payload)
+        : await createSellerBusinessProfile(payload);
+      const nextProfile = mapSellerBusinessProfile(result, user);
+      setProfile(nextProfile);
+      setSavedProfile(nextProfile);
+      setCategoriesChanged(false);
+      setActiveSection("overview");
+      setFeedback("Business profile saved.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not save your business profile. Your changes are still here.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function cancelEdit() {
     setProfile(savedProfile);
+    setCategoriesChanged(false);
     setFormError("");
     setPhotoErrors({});
     setActiveSection("overview");
@@ -7941,6 +8473,7 @@ function SellerBusinessProfile({ user }) {
 
   function editSection(section) {
     setPreviewOpen(false);
+    setCategoriesChanged(false);
     setFormError("");
     setActiveSection(section);
   }
@@ -7954,7 +8487,43 @@ function SellerBusinessProfile({ user }) {
     </section>;
   }
 
-  const availableCategories = Object.entries(PRODUCT_TYPES);
+  if (!backendSession) {
+    return <section className="seller-profile-access">
+      <span><Store size={27} /></span>
+      <h2>Connect your seller account</h2>
+      <p>Business profile editing requires a backend-connected seller account so changes can be saved securely.</p>
+      <Link to="/login/seller" className="seller-profile-primary-button">Seller sign in</Link>
+    </section>;
+  }
+
+  if (profileLoading) {
+    return <section className="seller-profile-access" role="status"><p>Loading your saved business profile…</p></section>;
+  }
+
+  if (profileLoadError) {
+    return <section className="seller-profile-access" role="alert">
+      <h2>Could not load your business profile</h2>
+      <p>{profileLoadError}</p>
+      <Button onClick={() => setProfileLoadAttempt((attempt) => attempt + 1)}>Try again</Button>
+    </section>;
+  }
+
+  const activeCategories = categoryOptions.filter((category) => category.active !== false);
+  const parentCategoryById = new Map(categoryOptions.map((category) => [category.id, category]));
+  const unavailableSelectedCategories = profile.categories.filter((category) =>
+    !category.active && profile.categoryIds.includes(category.id));
+  const availableCategories = [
+    ...activeCategories.map((category) => ({
+      ...category,
+      label: category.parentId
+        ? `${category.parentName || parentCategoryById.get(category.parentId)?.name || "Category"} / ${category.name}`
+        : category.name,
+    })),
+    ...unavailableSelectedCategories.map((category) => ({
+      ...category,
+      label: `${category.parentName ? `${category.parentName} / ` : ""}${category.name} (inactive — deselect to remove)`,
+    })),
+  ];
   const activeSectionLabel = {
     details: "Shop details",
     address: "Shop address",
@@ -7966,14 +8535,14 @@ function SellerBusinessProfile({ user }) {
 
   if (previewOpen) {
     return <section className="seller-business-profile">
-      <div className="seller-profile-private-preview" role="note"><Eye size={18} /><p>This is a private preview of your current page draft. It is not published to customers.</p><Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close preview</Button></div>
+      <div className="seller-profile-private-preview" role="note"><Eye size={18} /><p>This is a private preview of your business profile. It is not published to customers.</p><Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close preview</Button></div>
       <article className="seller-profile-preview-card">
         <div className="seller-profile-preview-cover">
-          {profile.photos.cover && <img src={profile.photos.cover} alt="" />}
+          {profile.photos.cover && <img src={resolveApiAssetUrl(profile.photos.cover)} alt="" />}
           {!profile.photos.cover && <span><ImagePlus size={25} />Cover photo not added</span>}
         </div>
         <div className="seller-profile-preview-body">
-          <div className="seller-profile-preview-logo">{profile.photos.logo ? <img src={profile.photos.logo} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={27} />}</span>}</div>
+          <div className="seller-profile-preview-logo">{profile.photos.logo ? <img src={resolveApiAssetUrl(profile.photos.logo)} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={27} />}</span>}</div>
           <h2>{profile.shopName || "Shop name not added"}</h2>
           <p>{categories.join(", ") || "Business category not added"}</p>
           <p className="seller-profile-preview-address"><MapPin size={16} />{addressSummary}</p>
@@ -7988,10 +8557,10 @@ function SellerBusinessProfile({ user }) {
     return <section className="seller-business-profile">
       <div className="seller-profile-editor-heading">
         <button type="button" className="seller-profile-back-button" onClick={cancelEdit}><ArrowLeft size={17} />Back to Business Profile</button>
-        <span>Changes are a local draft</span>
+        <span>Changes save to your business profile</span>
       </div>
       <div className="seller-profile-edit-card">
-        <div className="seller-profile-edit-title"><span>{activeSection === "details" ? <Building2 size={21} /> : activeSection === "address" ? <MapPin size={21} /> : activeSection === "contact" ? <Phone size={21} /> : activeSection === "hours" ? <Clock3 size={21} /> : <ImagePlus size={21} />}</span><div><h2>{activeSectionLabel}</h2><p>Update the information for your shop. These changes are not sent to DailyMrt.</p></div></div>
+        <div className="seller-profile-edit-title"><span>{activeSection === "details" ? <Building2 size={21} /> : activeSection === "address" ? <MapPin size={21} /> : activeSection === "contact" ? <Phone size={21} /> : activeSection === "hours" ? <Clock3 size={21} /> : <ImagePlus size={21} />}</span><div><h2>{activeSectionLabel}</h2><p>Update the information for your shop. Changes are saved to your business profile.</p></div></div>
         <form className="seller-profile-form" onSubmit={saveDraft}>
           {activeSection === "details" && <>
             <div className="seller-profile-form-grid">
@@ -8002,7 +8571,7 @@ function SellerBusinessProfile({ user }) {
               <label className="seller-profile-field" htmlFor="shop-established">Year established<input id="shop-established" type="number" min="1800" max={new Date().getFullYear()} value={profile.yearEstablished} onChange={(event) => updateProfile("yearEstablished", event.target.value)} placeholder="Example: 2018" /></label>
               <label className="seller-profile-field seller-profile-wide" htmlFor="shop-description">Shop description<textarea id="shop-description" rows={4} maxLength={800} value={profile.description} onChange={(event) => updateProfile("description", event.target.value)} placeholder="Tell people what makes your shop special." /></label>
             </div>
-            <fieldset className="seller-profile-category-options"><legend>Business categories</legend><p>Choose the product types your shop sells.</p><div>{availableCategories.map(([id, item]) => <label key={id}><input type="checkbox" checked={profile.categoryIds.includes(id)} onChange={(event) => updateCategory(id, event.target.checked)} /><span>{item.label}</span></label>)}</div></fieldset>
+            <fieldset className="seller-profile-category-options"><legend>Business categories</legend><p>Choose the categories your shop sells.</p>{categoriesLoading && <p role="status">Loading active categories…</p>}{categoryLoadError && <p className="seller-profile-error" role="alert">{categoryLoadError} <button type="button" onClick={() => setCategoryLoadAttempt((attempt) => attempt + 1)}>Retry</button></p>}{!categoriesLoading && availableCategories.length === 0 && !categoryLoadError && <p>No active product categories are available yet.</p>}<div>{availableCategories.map((category) => <label key={category.id}><input type="checkbox" checked={profile.categoryIds.includes(category.id)} onChange={(event) => updateCategory(category.id, event.target.checked)} /><span>{category.label}</span></label>)}</div></fieldset>
           </>}
 
           {activeSection === "address" && <div className="seller-profile-form-grid">
@@ -8017,14 +8586,14 @@ function SellerBusinessProfile({ user }) {
           </div>}
 
           {activeSection === "contact" && <div className="seller-profile-form-grid">
-            <label className="seller-profile-field" htmlFor="shop-owner-phone">Owner phone number<input id="shop-owner-phone" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.ownerPhone} onChange={(event) => updateProfile("ownerPhone", event.target.value)} placeholder="Phone number with area code" /></label>
-            <label className="seller-profile-field" htmlFor="shop-business-phone">Business phone number<input id="shop-business-phone" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.businessPhone} onChange={(event) => updateProfile("businessPhone", event.target.value)} placeholder="Shop phone number" /></label>
+            <label className="seller-profile-field" htmlFor="shop-owner-phone">Owner phone number<input id="shop-owner-phone" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.ownerPhone} onChange={(event) => updateProfile("ownerPhone", event.target.value)} placeholder="Phone number with area code" /></label>
+            <label className="seller-profile-field" htmlFor="shop-business-phone">Business phone number<input id="shop-business-phone" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.businessPhone} onChange={(event) => updateProfile("businessPhone", event.target.value)} placeholder="Shop phone number" /></label>
             <label className="seller-profile-field" htmlFor="shop-email">Business email<input id="shop-email" type="email" maxLength={150} value={profile.email} onChange={(event) => updateProfile("email", event.target.value)} placeholder="shop@example.com" /></label>
-            <label className="seller-profile-field" htmlFor="shop-whatsapp">WhatsApp business number<input id="shop-whatsapp" type="tel" pattern="[+0-9() -]{8,18}" maxLength={18} value={profile.whatsapp} onChange={(event) => updateProfile("whatsapp", event.target.value)} placeholder="WhatsApp number" /></label>
+            <label className="seller-profile-field" htmlFor="shop-whatsapp">WhatsApp business number<input id="shop-whatsapp" type="tel" pattern="(?=(?:.*[0-9]){8})[+0-9() -]{8,18}" maxLength={18} value={profile.whatsapp} onChange={(event) => updateProfile("whatsapp", event.target.value)} placeholder="WhatsApp number" /></label>
           </div>}
 
           {activeSection === "hours" && <div className="seller-profile-hours">
-            <p>Set your usual hours. Choose “Closed” for days when the shop does not open.</p>
+            <p>Set your usual hours. Choose "Closed" for days when the shop does not open.</p>
             {SELLER_PROFILE_DAYS.map(([day, label]) => {
               const hours = profile.hours[day];
               return <div className={`seller-profile-hours-row${hours.closed ? " is-closed" : ""}`} key={day}>
@@ -8038,16 +8607,16 @@ function SellerBusinessProfile({ user }) {
 
           {activeSection === "photos" && <div className="seller-profile-photo-grid">
             {SELLER_PROFILE_PHOTOS.map(([key, label]) => <article className="seller-profile-photo-card" key={key}>
-              <div className={`seller-profile-photo-preview is-${key}`}>{profile.photos[key] ? <img src={profile.photos[key]} alt={`${label} preview`} /> : <span><ImagePlus size={27} />No {label.toLowerCase()} added</span>}</div>
-              <div className="seller-profile-photo-copy"><h3>{label}</h3><p>Images stay on this page only and clear when you refresh.</p></div>
-              <input ref={(element) => { photoInputs.current[key] = element; }} className="seller-profile-file-input" type="file" accept="image/*" aria-label={`${profile.photos[key] ? "Replace" : "Upload"} ${label.toLowerCase()}`} onChange={(event) => updateShopPhoto(key, event)} />
+              <div className={`seller-profile-photo-preview is-${key}`}>{profile.photos[key] ? <img src={resolveApiAssetUrl(profile.photos[key])} alt={`${label} preview`} /> : <span><ImagePlus size={27} />No {label.toLowerCase()} added</span>}</div>
+              <div className="seller-profile-photo-copy"><h3>{label}</h3><p>Upload an image, then save this section to attach it to your business profile.</p></div>
+              <input ref={(element) => { photoInputs.current[key] = element; }} className="seller-profile-file-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label={`${profile.photos[key] ? "Replace" : "Upload"} ${label.toLowerCase()}`} onChange={(event) => updateShopPhoto(key, event)} />
               {photoErrors[key] && <p className="seller-profile-error" role="alert">{photoErrors[key]}</p>}
-              <div className="seller-profile-photo-actions"><Button type="button" variant="secondary" onClick={() => photoInputs.current[key]?.click()}><Camera size={16} />{profile.photos[key] ? "Replace photo" : "Upload photo"}</Button>{profile.photos[key] && <Button type="button" variant="secondary" onClick={() => removeShopPhoto(key)}><X size={16} />Remove</Button>}</div>
+              <div className="seller-profile-photo-actions"><Button type="button" variant="secondary" disabled={photoUploading[key]} onClick={() => photoInputs.current[key]?.click()}><Camera size={16} />{photoUploading[key] ? "Uploading…" : profile.photos[key] ? "Replace photo" : "Upload photo"}</Button>{profile.photos[key] && <Button type="button" variant="secondary" onClick={() => removeShopPhoto(key)}><X size={16} />Remove</Button>}</div>
             </article>)}
           </div>}
 
           {formError && <p className="seller-profile-error" role="alert">{formError}</p>}
-          <div className="seller-profile-form-actions"><Button type="button" variant="secondary" onClick={cancelEdit}>Cancel</Button><Button type="submit"><Check size={17} />Save Draft</Button></div>
+          <div className="seller-profile-form-actions"><Button type="button" variant="secondary" onClick={cancelEdit} disabled={saving}>Cancel</Button><Button type="submit" disabled={saving || Object.values(photoUploading).some(Boolean)}><Check size={17} />{saving ? "Saving…" : "Save Changes"}</Button></div>
         </form>
       </div>
     </section>;
@@ -8058,21 +8627,21 @@ function SellerBusinessProfile({ user }) {
     {feedback && <div className="seller-profile-feedback" role="status"><CheckCircle2 size={18} /><p>{feedback}</p><button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
     <article className="seller-business-hero">
       <div className="seller-business-cover">
-        {profile.photos.cover ? <img src={profile.photos.cover} alt="" /> : <div className="seller-business-cover-empty"><ImagePlus size={25} /><span>Cover photo not added</span></div>}
+        {profile.photos.cover ? <img src={resolveApiAssetUrl(profile.photos.cover)} alt="" /> : <div className="seller-business-cover-empty"><ImagePlus size={25} /><span>Cover photo not added</span></div>}
         <button type="button" onClick={() => editSection("photos")}><Camera size={16} />Add cover photo</button>
       </div>
       <div className="seller-business-identity">
-        <div className="seller-business-logo">{profile.photos.logo ? <img src={profile.photos.logo} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={29} />}</span>}</div>
+        <div className="seller-business-logo">{profile.photos.logo ? <img src={resolveApiAssetUrl(profile.photos.logo)} alt={`${profile.shopName || "Shop"} logo`} /> : <span>{shopInitial || <Store size={29} />}</span>}</div>
         <button type="button" className="seller-business-logo-edit" onClick={() => editSection("photos")}><Camera size={15} />{profile.photos.logo ? "Change logo" : "Upload logo"}</button>
         <div className="seller-business-title">
           <h2>{profile.shopName || "Shop name not added"}</h2>
           <p>{categories.join(", ") || "Business category not added"}</p>
-          <span className={`seller-profile-setup-status${setupComplete === setupItems.length ? " is-ready" : ""}`}>{setupLabel}</span>
+          <span className={`seller-profile-setup-status${profile.completion.isComplete ? " is-ready" : ""}`}>{setupLabel}</span>
         </div>
         <div className="seller-business-hero-actions"><Button onClick={() => editSection("details")}><Pencil size={16} />Edit Shop</Button><Button variant="secondary" onClick={() => setPreviewOpen(true)}><Eye size={17} />Preview Shop</Button></div>
       </div>
-      <div className="seller-business-meta"><span><MapPin size={17} />{addressSummary}</span><span><Building2 size={17} />{profile.businessType ? SELLER_TYPES[profile.businessType]?.label || "Business type" : "Business type not selected"}</span><span><CalendarDays size={17} />{profile.yearEstablished ? `Established ${profile.yearEstablished}` : "Year not added"}</span></div>
-      <div className="seller-profile-completion"><div><strong>Shop setup</strong><span>{setupComplete} of {setupItems.length} details added</span></div><div className="seller-profile-progress" role="progressbar" aria-label="Shop profile completeness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setupPercent}><span style={{ width: `${setupPercent}%` }} /></div><strong>{setupPercent}%</strong></div>
+      <div className="seller-business-meta"><span><MapPin size={17} />{addressSummary}</span><span><Building2 size={17} />{profile.businessType ? SELLER_TYPES[normalizeSellerType(profile.businessType)]?.label || "Business type" : "Business type not selected"}</span><span><CalendarDays size={17} />{profile.yearEstablished ? `Established ${profile.yearEstablished}` : "Year not added"}</span></div>
+      <div className="seller-profile-completion"><div><strong>Shop setup</strong><span>{profile.id ? `${setupComplete} of ${setupTotal} details added` : "Save your profile to calculate setup progress"}</span>{profile.completion.missingRequiredFields.length > 0 && <span>Missing: {profile.completion.missingRequiredFields.join(", ")}</span>}</div><div className="seller-profile-progress" role="progressbar" aria-label="Shop profile completeness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setupPercent}><span style={{ width: `${setupPercent}%` }} /></div><strong>{setupPercent}%</strong></div>
     </article>
 
     <div className="seller-profile-section-heading"><div><span>Manage your shop</span><h2>Business profile</h2><p>Choose a card to update that part of your shop profile.</p></div></div>
@@ -8106,7 +8675,6 @@ function SellerBusinessProfile({ user }) {
           return <li key={id}><span><FileCheck2 size={17} /><strong>{label}</strong>{required && <small>Required</small>}</span><b className={`seller-profile-document-status doc-${record?.status || "not_uploaded"}`}>{docStatus}</b></li>;
         })}</ul>
         : <div className="seller-profile-no-documents"><p>Choose your business type and product categories in Seller Verification to see the documents that apply.</p></div>}
-      {submission?.reviewReason && <p className="seller-profile-review-reason"><strong>Review note:</strong> {submission.reviewReason}</p>}
       <Link to="/seller/verification" className="seller-profile-verification-action"><ShieldCheck size={17} />Open Seller Verification<ChevronRight size={17} /></Link>
     </section>
   </section>;
@@ -8502,19 +9070,22 @@ function AdminProductModeration({ user }) {
 }
 
 const SELLER_PRODUCT_STEPS = ["Product photos", "Product details", "Price and stock", "Review product"];
-const SELLER_FASHION_CATEGORIES = ["fashion-men", "fashion-women", "kids-baby"];
 
 function getSellerProductAvailability(product) {
   const status = String(product.status || "").toLowerCase();
   if (status === "draft") return { key: "draft", label: "Draft" };
+  if (status === "archived") return { key: "archived", label: "Archived" };
   if (status === "rejected") return { key: "rejected", label: "Rejected" };
-  if (product.quantity !== undefined && product.quantity !== null && product.quantity !== "" && Number(product.quantity) <= 0) {
+  const quantity = product.availableQuantity ?? product.quantity;
+  if (quantity !== undefined && quantity !== null && quantity !== "" && Number(quantity) <= 0) {
     return { key: "out", label: "Out of stock" };
   }
   if (status === "paused" || status === "inactive") return { key: "inactive", label: "Inactive" };
   if (status === "pending approval" || status === "pending_approval" || status === "pending-approval") return { key: "pending", label: "Pending approval" };
   if (status === "pending" || status.includes("moderation")) return { key: "pending", label: "Pending review (demo)" };
-  if (status === "active") return { key: "active", label: "Active (demo)" };
+  if (status === "approved" || status === "active") {
+    return { key: "active", label: product.isDemoListing ? "Active (demo)" : "Active" };
+  }
   return { key: "pending", label: "Not published" };
 }
 
@@ -8525,6 +9096,7 @@ function readSellerImage(file) {
       id: crypto.randomUUID(),
       name: file.name,
       src: String(reader.result || ""),
+      uploading: true,
     });
     reader.onerror = () => reject(reader.error || new Error(`Could not read ${file.name}.`));
     reader.readAsDataURL(file);
@@ -8535,6 +9107,13 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   const marketplace = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const location = useLocation();
+  const [categories, setCategories] = useState([]);
+  const [hasBackendCategories, setHasBackendCategories] = useState(false);
+  const [categoriesReady, setCategoriesReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [actionBusy, setActionBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -8542,7 +9121,43 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   const [confirmAction, setConfirmAction] = useState(null);
   const [productMessage, setProductMessage] = useState(() => location.state?.sellerProductMessage || "");
   const productsForSeller = marketplace.sellerProducts.filter((product) => product.sellerId === user?.id);
-  const ownsSellerAccount = user?.role === "seller";
+  const ownsSellerAccount = user?.role === "seller" && hasApiSession();
+
+  useEffect(() => {
+    let active = true;
+    if (!ownsSellerAccount) {
+      setLoading(false);
+      setLoadError("Sign in with a backend seller account to manage products.");
+      return undefined;
+    }
+    setLoading(true);
+    setLoadError("");
+    marketplace.setSellerProducts([]);
+    Promise.all([getSellerProducts(), getSellerProductCategories()])
+      .then(([products, availableCategories]) => {
+        if (!active) return;
+        marketplace.setSellerProducts(
+          Array.isArray(products) ? products.map(mapSellerProduct) : [],
+        );
+        const backendCategories = mapSellerProductCategories(
+          Array.isArray(availableCategories) ? availableCategories : [],
+        );
+        setCategories(backendCategories);
+        setHasBackendCategories(backendCategories.length > 0);
+        setCategoriesReady(true);
+      })
+      .catch((error) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Could not load your products.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, ownsSellerAccount, loadAttempt, marketplace.setSellerProducts]);
 
   function updateProduct(productIdToUpdate, updater) {
     marketplace.setSellerProducts((current) => current.map((product) => {
@@ -8555,54 +9170,95 @@ function SellerProductManagement({ user, mode = "list", productId }) {
     navigate("/seller/products", { state: { sellerProductMessage: message } });
   }
 
-  function performProductAction(action, product) {
+  async function performProductAction(action, product) {
     setOpenActionsId("");
     if (action === "duplicate") {
-      const copy = {
-        ...product,
-        id: crypto.randomUUID(),
-        name: `${product.name} (copy)`,
-        productCode: "",
-        status: "Draft",
-        restricted: false,
-        restrictionReason: "",
-      };
-      marketplace.setSellerProducts((current) => [...current, copy]);
-      setProductMessage("A draft copy was added to this open page only. It was not sent to DailyMrt.");
+      const selectedCategory = categories.find((category) => category.id === product.categoryId);
+      const childCategory = selectedCategory?.childCategories?.find(
+        (category) => category.name === product.subcategory,
+      );
+      setActionBusy(true);
+      setLoadError("");
+      try {
+        const copy = await createSellerProduct({
+          name: `${product.name} (copy)`.slice(0, 180),
+          description: product.description,
+          categoryId: childCategory?.id || selectedCategory?.id || product.categoryId,
+          price: Number(product.sellingPrice) || 0,
+          quantity: 0,
+          productCode: null,
+          brand: product.brand || null,
+          mrp: product.mrp === "" ? null : Number(product.mrp),
+          lowStockAlert: product.lowStockAlert === "" ? null : Number(product.lowStockAlert),
+          productAttributes: product.productAttributes || null,
+          fashionAttributes: product.fashionAttributes || {},
+          images: product.photos.map((photo) => ({ url: photo.url, altText: photo.name })),
+          submitForReview: false,
+        });
+        const savedCopy = mapSellerProduct(copy);
+        marketplace.setSellerProducts((current) => [savedCopy, ...current]);
+        const refreshed = await marketplace.refreshCatalogue();
+        setProductMessage(refreshed
+          ? "A draft copy was saved to your products."
+          : "The draft copy was saved, but the storefront could not be refreshed.");
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : "Could not duplicate this product.");
+      } finally {
+        setActionBusy(false);
+      }
       return;
     }
     setConfirmAction({ action, product });
   }
 
-  function confirmProductAction() {
+  async function confirmProductAction() {
     if (!confirmAction) return;
     const { action, product } = confirmAction;
-    if (action === "delete") {
-      marketplace.setSellerProducts((current) => current.filter((item) => item.id !== product.id));
-      setProductMessage(`${product.name} was removed from this page only.`);
-    } else {
-      updateProduct(product.id, { status: action === "activate" ? "Active" : "Paused" });
-      setProductMessage(`Product marked ${action === "activate" ? "active" : "inactive"} on this page only. This does not change the live catalogue.`);
+    setActionBusy(true);
+    setLoadError("");
+    try {
+      const updated = action === "archive"
+        ? await archiveSellerProduct(product.id)
+        : await setSellerProductStatus(product.id, action === "activate" ? "active" : "inactive");
+      const savedProduct = mapSellerProduct(updated);
+      updateProduct(product.id, savedProduct);
+      const refreshed = await marketplace.refreshCatalogue();
+      const message = action === "archive"
+        ? `${product.name} was archived. Its order history is preserved.`
+        : `${product.name} is now ${action === "activate" ? "active" : "inactive"}.`;
+      setProductMessage(refreshed ? message : `${message} The storefront could not be refreshed.`);
+      setConfirmAction(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not update this product.");
+    } finally {
+      setActionBusy(false);
     }
-    setConfirmAction(null);
   }
 
   if (!ownsSellerAccount) {
     return <section className="seller-product-access panel">
       <span className="seller-product-empty-icon"><PackageOpen size={28} /></span>
       <h2>Sign in to manage products</h2>
-      <p>Use your seller account to add or update products for your shop.</p>
+      <p>Use your backend seller account to add or update products for your shop.</p>
       <Link className="button primary" to="/login/seller">Seller sign in</Link>
     </section>;
   }
 
   if (mode !== "list") {
     const product = mode === "edit" ? productsForSeller.find((item) => item.id === productId) : null;
+    if (loading) return <section className="seller-product-access panel" role="status"><p>Loading your products…</p></section>;
+    if (loadError) return <section className="seller-product-access panel" role="alert">
+      <h2>Could not load product management</h2>
+      <p>{loadError}</p>
+      <Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button>
+      <Link className="button primary" to="/seller/products">Back to My Products</Link>
+    </section>;
+    if (!categoriesReady) return <section className="seller-product-access panel" role="status"><p>Loading product categories…</p></section>;
     if (mode === "edit" && !product) {
       return <section className="seller-product-access panel">
         <span className="seller-product-empty-icon"><PackageOpen size={28} /></span>
         <h2>Product not found</h2>
-        <p>This product is not available in the current browser session.</p>
+        <p>{loadError || "This product is not available in your seller account."}</p>
         <Link className="button primary" to="/seller/products">Back to My Products</Link>
       </section>;
     }
@@ -8610,19 +9266,21 @@ function SellerProductManagement({ user, mode = "list", productId }) {
       key={`${mode}-${product?.id || "new"}`}
       product={product}
       user={user}
-      categories={marketplace.categories}
+      categories={categories}
+      hasBackendCategories={hasBackendCategories}
       onCancel={() => navigate("/seller/products")}
-      onSave={(nextProduct, message) => {
+      onSave={async (nextProduct, message) => {
         marketplace.setSellerProducts((current) => product
           ? current.map((item) => item.id === product.id ? nextProduct : item)
-          : [...current, nextProduct]);
-        saveMessage(message);
+          : [nextProduct, ...current]);
+        const refreshed = await marketplace.refreshCatalogue();
+        saveMessage(refreshed ? message : `${message} Refresh the storefront to see current catalogue data.`);
       }}
     />;
   }
 
   const filteredProducts = productsForSeller.filter((product) => {
-    const categoryName = marketplace.categories.find((category) => category.id === product.categoryId)?.name || "";
+    const categoryName = categories.find((category) => category.id === product.categoryId)?.name || "";
     const availability = getSellerProductAvailability(product);
     const query = search.trim().toLowerCase();
     const matchesQuery = !query || [product.name, product.productCode, product.subcategory, categoryName].some((value) => String(value || "").toLowerCase().includes(query));
@@ -8644,11 +9302,8 @@ function SellerProductManagement({ user, mode = "list", productId }) {
         <div><h2>My Products</h2><p>Keep your product details and stock up to date.</p></div>
         <Link to="/seller/products/new" className="seller-product-add-button"><PackagePlus size={19} />Add Product</Link>
       </div>
-      <div className="seller-product-demo-note" role="note">
-        <span><CircleHelp size={20} /></span>
-        <p>Demo only: product changes stay on this open page and are cleared if you refresh. They are not sent to DailyMrt or shown to customers.</p>
-      </div>
       {productMessage && <div className="seller-product-feedback" role="status"><CheckCircle2 size={19} /><p>{productMessage}</p><button type="button" aria-label="Dismiss message" onClick={() => setProductMessage("")}>×</button></div>}
+      {loadError && <div className="seller-product-form-error" role="alert">{loadError}<Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button></div>}
 
       <div className="seller-product-summary">
         {counts.map(({ key, label, count, icon: SummaryIcon, tone }) => (
@@ -8663,7 +9318,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
           <label className="seller-product-search"><Search size={19} /><span className="sr-only">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products by name or code" /></label>
           <label className="seller-product-category-filter"><span>Category</span><select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
             <option value="">All categories</option>
-            {marketplace.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select></label>
         </div>
         <div className="seller-product-tabs" role="group" aria-label="Filter products by status">
@@ -8672,7 +9327,11 @@ function SellerProductManagement({ user, mode = "list", productId }) {
           ))}
         </div>
 
-        {productsForSeller.length === 0 ? (
+        {loading ? (
+          <div className="seller-products-empty" role="status"><h3>Loading your products</h3><p>Your saved products are being retrieved.</p></div>
+        ) : loadError ? (
+          <div className="seller-products-empty" role="alert"><h3>Products could not be loaded</h3><p>Retry to retrieve your saved listings.</p><Button variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button></div>
+        ) : productsForSeller.length === 0 ? (
           <div className="seller-products-empty">
             <span className="seller-product-empty-icon"><PackageOpen size={32} /></span>
             <h3>Your product list is empty</h3>
@@ -8689,7 +9348,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
         ) : (
           <div className="seller-product-grid">
             {filteredProducts.map((product) => {
-              const category = marketplace.categories.find((item) => item.id === product.categoryId);
+              const category = categories.find((item) => item.id === product.categoryId);
               const availability = getSellerProductAvailability(product);
               const photos = Array.isArray(product.photos) ? product.photos : [];
               const primaryPhoto = photos.find((photo) => photo.id === product.primaryPhotoId) || photos[0];
@@ -8715,7 +9374,7 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   </div>
                   <div className="seller-product-stock-row">
                     <span><Boxes size={16} />Stock</span>
-                    <strong>{product.quantity === undefined || product.quantity === null || product.quantity === "" ? "Not added" : `${product.quantity} available`}</strong>
+                    <strong>{product.availableQuantity === undefined || product.availableQuantity === null ? "Not added" : `${product.availableQuantity} available`}</strong>
                   </div>
                   {product.restricted && <p className="seller-product-restriction">Restricted: {product.restrictionReason || "Flagged for review"}</p>}
                 </div>
@@ -8724,9 +9383,14 @@ function SellerProductManagement({ user, mode = "list", productId }) {
                   <div className="seller-product-more-wrap">
                     <button type="button" className="seller-product-more-button" aria-label={`More actions for ${product.name}`} aria-expanded={openActionsId === product.id} onClick={() => setOpenActionsId((current) => current === product.id ? "" : product.id)}><MoreVertical size={19} /><span>More actions</span></button>
                     {openActionsId === product.id && <div className="seller-product-action-menu" role="group" aria-label={`Actions for ${product.name}`}>
-                      <button type="button" onClick={() => performProductAction("duplicate", product)}><Copy size={16} />Duplicate</button>
-                      <button type="button" onClick={() => performProductAction(String(product.status || "").toLowerCase() === "active" ? "deactivate" : "activate", product)}><Power size={16} />{String(product.status || "").toLowerCase() === "active" ? "Deactivate" : "Activate"}</button>
-                      <button type="button" className="is-danger" onClick={() => performProductAction("delete", product)}><Trash2 size={16} />Delete</button>
+                      <button type="button" disabled={actionBusy} onClick={() => performProductAction("duplicate", product)}><Copy size={16} />Duplicate</button>
+                      {(() => {
+                        const status = String(product.status || "").toLowerCase();
+                        const canDeactivate = status === "approved";
+                        const canActivate = status === "paused";
+                        return <button type="button" disabled={actionBusy || (!canDeactivate && !canActivate)} title={!canDeactivate && !canActivate ? "Only approved or seller-paused products can be changed here." : undefined} onClick={() => performProductAction(canDeactivate ? "deactivate" : "activate", product)}><Power size={16} />{canDeactivate ? "Deactivate" : "Activate"}</button>;
+                      })()}
+                      <button type="button" className="is-danger" disabled={actionBusy} onClick={() => performProductAction("archive", product)}><Trash2 size={16} />Archive</button>
                     </div>}
                   </div>
                 </div>
@@ -8738,15 +9402,15 @@ function SellerProductManagement({ user, mode = "list", productId }) {
       <Modal
         open={Boolean(confirmAction)}
         onClose={() => setConfirmAction(null)}
-        title={confirmAction?.action === "delete" ? "Delete this product?" : `${confirmAction?.action === "deactivate" ? "Deactivate" : "Activate"} this product?`}
+        title={confirmAction?.action === "archive" ? "Archive this product?" : `${confirmAction?.action === "deactivate" ? "Deactivate" : "Activate"} this product?`}
       >
         <div className="seller-product-delete-confirm">
-          <p><strong>{confirmAction?.product.name}</strong> {confirmAction?.action === "delete"
-            ? "will be removed from this page only. This does not delete anything from DailyMrt."
-            : `will be marked ${confirmAction?.action === "deactivate" ? "inactive" : "active"} on this page only. This does not change the live catalogue.`}</p>
+          <p><strong>{confirmAction?.product.name}</strong> {confirmAction?.action === "archive"
+            ? "will be archived. Its product record and historical order references will be retained."
+            : `will be ${confirmAction?.action === "deactivate" ? "deactivated" : "activated"} in the catalogue.`}</p>
           <div>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>Cancel</Button>
-            <Button variant={confirmAction?.action === "delete" || confirmAction?.action === "deactivate" ? "danger" : "primary"} onClick={confirmProductAction}>{confirmAction?.action === "delete" ? "Delete Product" : confirmAction?.action === "deactivate" ? "Deactivate Product" : "Activate Product"}</Button>
+            <Button variant={confirmAction?.action === "archive" || confirmAction?.action === "deactivate" ? "danger" : "primary"} disabled={actionBusy} onClick={confirmProductAction}>{actionBusy ? "Saving…" : confirmAction?.action === "archive" ? "Archive Product" : confirmAction?.action === "deactivate" ? "Deactivate Product" : "Activate Product"}</Button>
           </div>
         </div>
       </Modal>
@@ -8754,10 +9418,11 @@ function SellerProductManagement({ user, mode = "list", productId }) {
   );
 }
 
-function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
+function SellerProductEditor({ product, user, categories, hasBackendCategories, onCancel, onSave }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
     name: product?.name || "",
     description: product?.description || "",
@@ -8777,7 +9442,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
   const formRef = useRef(null);
   const galleryInput = useRef(null);
   const category = categories.find((item) => item.id === form.categoryId);
-  const isFashion = SELLER_FASHION_CATEGORIES.includes(form.categoryId);
+  const isFashion = isSellerFashionCategory(category);
   const discount = form.mrp !== "" && form.sellingPrice !== "" && Number(form.mrp) > 0 && Number(form.sellingPrice) < Number(form.mrp)
     ? Math.round((Number(form.mrp) - Number(form.sellingPrice)) / Number(form.mrp) * 100)
     : 0;
@@ -8794,18 +9459,24 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
   async function addPhotos(files) {
     if (!files.length) return;
     setPhotoError("");
+    if (files.length > 5 - form.photos.length) {
+      setPhotoError("You can add up to 5 product photos.");
+      return;
+    }
     try {
-      const nextPhotos = [];
-      for (const file of files) {
-        nextPhotos.push(await readSellerImage(await compressProductPhoto(file)));
-      }
+      const uploaded = await uploadSellerProductImages(files);
+      const nextPhotos = uploaded.map((photo, index) => ({
+        ...photo,
+        id: photo.url,
+        name: files[index].name,
+      }));
       setForm((current) => ({
         ...current,
         photos: [...current.photos, ...nextPhotos],
         primaryPhotoId: current.primaryPhotoId || nextPhotos[0]?.id || "",
       }));
-    } catch (readError) {
-      setPhotoError(readError instanceof Error ? readError.message : "Could not read the selected photo.");
+    } catch (uploadError) {
+      setPhotoError(uploadError instanceof Error ? uploadError.message : "Could not upload the selected photos.");
     }
   }
 
@@ -8827,10 +9498,15 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
     setStep((current) => Math.min(current + 1, SELLER_PRODUCT_STEPS.length - 1));
   }
 
-  function saveProduct(intent) {
+  async function saveProduct(intent) {
     const name = form.name.trim();
     const description = form.description.trim();
     const selectedCategory = categories.find((item) => item.id === form.categoryId);
+    if (!hasBackendCategories) {
+      setStep(1);
+      setError("No active backend categories are available. Product creation is unavailable until categories are configured in the backend.");
+      return;
+    }
     if (!name || !description || !selectedCategory || (selectedCategory.subcategories?.length && !form.subcategory)) {
       setStep(1);
       setError("Add the product name, category, subcategory (if shown) and description before saving.");
@@ -8851,49 +9527,55 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
       setError("Enter a whole number of zero or more for the low-stock alert.");
       return;
     }
-    const verification = sellerService.getSubmissionBySellerId(user.id);
-    const healthcareApproved = verification?.status === "approved";
-    if (selectedCategory.requiresHealthcareReview && !healthcareApproved) {
-      setStep(1);
-      setError("Your Health & Wellness compliance review must be approved before saving products in this category.");
-      return;
-    }
     if (selectedCategory.requiresHealthcareReview && !selectedCategory.subcategories?.includes(form.subcategory)) {
       setStep(1);
       setError("Choose a Health & Wellness subcategory. Listings remain subject to review.");
       return;
     }
-    const hasApprovedFssai = sellerService.hasApprovedDocument(user.id, FSSAI_DOCUMENT_ID);
-    const missingFssai = selectedCategory.requiresFssai && !hasApprovedFssai;
-    const status = intent === "draft" ? "Draft" : missingFssai ? "Pending" : "Pending moderation";
-    const savedProduct = {
-      ...product,
-      id: product?.id || crypto.randomUUID(),
-      sellerId: user.id,
-      sellerName: user.name,
+    if (intent === "publish" && !form.photos.length) {
+      setStep(0);
+      setError("Add at least one product photo before requesting review.");
+      return;
+    }
+    const orderedPhotos = [...form.photos].sort(
+      (left, right) =>
+        Number(right.id === form.primaryPhotoId) -
+        Number(left.id === form.primaryPhotoId),
+    );
+    const input = {
       name,
       description,
-      categoryId: selectedCategory.id,
-      subcategory: form.subcategory,
-      brand: form.brand.trim(),
-      photos: form.photos,
-      primaryPhotoId: form.primaryPhotoId || form.photos[0]?.id || "",
+      categoryId: getSellerProductCategoryId(selectedCategory, form.subcategory),
+      parentCategoryId: getSellerParentCategoryId(selectedCategory, form.subcategory),
+      price: form.sellingPrice === "" ? 0 : Number(form.sellingPrice),
+      quantity: form.quantity === "" ? 0 : Number(form.quantity),
+      productCode: form.productCode.trim() || null,
+      brand: form.brand.trim() || null,
       mrp: form.mrp === "" ? null : Number(form.mrp),
-      sellingPrice: form.sellingPrice === "" ? null : Number(form.sellingPrice),
-      quantity: form.quantity === "" ? null : Number(form.quantity),
       lowStockAlert: form.lowStockAlert === "" ? null : Number(form.lowStockAlert),
-      productCode: form.productCode.trim(),
-      productAttributes: form.productAttributes.trim(),
-      ...(Object.keys(form.fashionAttributes).length ? { fashionAttributes: form.fashionAttributes } : {}),
-      restricted: product?.restricted || false,
-      status,
+      productAttributes: form.productAttributes.trim() || null,
+      fashionAttributes: form.fashionAttributes,
+      images: orderedPhotos.map((photo) => ({
+        url: photo.url,
+        altText: photo.name || name,
+      })),
+      submitForReview: intent === "publish",
     };
-    const message = intent === "draft"
-      ? "Draft saved on this page only. Refreshing will clear it; nothing was sent to DailyMrt."
-      : missingFssai
-        ? "Saved as pending on this page only. Upload your FSSAI before publishing; nothing was sent to DailyMrt."
-        : "Saved for review on this page only. It is not live and was not sent to DailyMrt.";
-    onSave(savedProduct, message);
+    setSaving(true);
+    setError("");
+    try {
+      const saved = product
+        ? await updateSellerProduct(product.id, input)
+        : await createSellerProduct(input);
+      const message = intent === "draft"
+        ? "Draft saved to your products."
+        : "Product submitted for approval. It will appear in the customer catalogue after approval.";
+      await onSave(mapSellerProduct(saved), message);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save this product.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -8902,7 +9584,6 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
         <Link to="/seller/products" onClick={(event) => { event.preventDefault(); onCancel(); }}><ArrowLeft size={17} />Back to My Products</Link>
         <span>{product ? "Editing existing product" : "New product"}</span>
       </div>
-      <div className="seller-product-demo-note" role="note"><span><CircleHelp size={20} /></span><p>This is a browser demo. Product photos and details stay on this open page and are cleared on refresh. They are not sent to DailyMrt.</p></div>
       <div className="seller-product-stepper" aria-label="Product setup progress">
         {SELLER_PRODUCT_STEPS.map((label, index) => (
           <button type="button" key={label} className={`${index === step ? "is-current" : ""}${index < step ? " is-complete" : ""}`} aria-current={index === step ? "step" : undefined} disabled={index > step} onClick={() => { setError(""); setStep(index); }}>
@@ -8948,8 +9629,9 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 ...current,
                 categoryId: event.target.value,
                 subcategory: "",
-                ...(SELLER_FASHION_CATEGORIES.includes(event.target.value) ? { productAttributes: "" } : { fashionAttributes: {} }),
-              }))} options={[{ value: "", label: "Choose a category" }, ...categories.map((item) => ({ value: item.id, label: `${item.name}${item.requiresFssai ? " — Requires FSSAI" : ""}` }))]} required />
+                ...(isSellerFashionCategory(categories.find((item) => item.id === event.target.value)) ? { productAttributes: "" } : { fashionAttributes: {} }),
+              }))} options={[{ value: "", label: hasBackendCategories ? "Choose a category" : "No active categories available" }, ...categories.map((item) => ({ value: item.id, label: item.name }))]} required />
+              {!hasBackendCategories && <p className="seller-product-field-note" role="status">No active backend categories are available. Product creation is unavailable until categories are configured in the backend.</p>}
               {category?.subcategories?.length > 0 && <Select id="seller-product-subcategory" label="Subcategory" value={form.subcategory} onChange={(event) => updateField("subcategory", event.target.value)} options={[{ value: "", label: "Choose a subcategory" }, ...category.subcategories.map((item) => ({ value: item, label: item }))]} required />}
               <Input id="seller-product-brand" label="Brand name (optional)" value={form.brand} onChange={(event) => updateField("brand", event.target.value)} placeholder="Example: DailyMrt Local" maxLength={80} />
               <label className="ui-field seller-product-description" htmlFor="seller-product-description">Product description <span className="ui-required">Required</span><textarea id="seller-product-description" value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Describe the product in a few simple sentences." rows={4} required maxLength={1200} /></label>
@@ -8975,7 +9657,7 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 <label className="ui-field seller-product-description" htmlFor="seller-product-package">Package contents<textarea id="seller-product-package" value={form.fashionAttributes.fashionPackageContents || ""} onChange={(event) => updateFashionField("fashionPackageContents", event.target.value)} rows={2} placeholder="What comes with this product?" /></label>
               </div>
               <p className="seller-product-field-note"><Palette size={16} />Add sizes and colours separated by commas.</p>
-            </fieldset> : <label className="ui-field seller-product-variations" htmlFor="seller-product-attributes">Product options or details (optional)<textarea id="seller-product-attributes" value={form.productAttributes} onChange={(event) => updateField("productAttributes", event.target.value)} placeholder="Example: Pack of 2, 1 litre, or available model names" rows={3} /></label>}
+            </fieldset> : <label className="ui-field seller-product-variations" htmlFor="seller-product-attributes">Product options or details (optional)<textarea id="seller-product-attributes" value={form.productAttributes} onChange={(event) => updateField("productAttributes", event.target.value)} placeholder="Example: Pack of 2, 1 litre, or available model names" rows={3} maxLength={4000} /></label>}
             {category?.requiresHealthcareReview && <p className="seller-product-field-note"><CircleHelp size={16} />Health & Wellness products require approved seller compliance information before saving.</p>}
             {category?.requiresFssai && <p className="seller-product-field-note"><CircleHelp size={16} />Food products need an approved FSSAI document before they can be published.</p>}
           </>}
@@ -8986,16 +9668,15 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
             <div className="seller-product-form-grid">
               <label className="ui-field" htmlFor="seller-product-mrp">MRP<input id="seller-product-mrp" type="number" step="any" value={form.mrp} onChange={(event) => updateField("mrp", event.target.value)} placeholder="Example: 499" /><small>Maximum retail price in rupees.</small></label>
               <label className="ui-field" htmlFor="seller-product-price">Selling price<input id="seller-product-price" type="number" step="any" value={form.sellingPrice} onChange={(event) => updateField("sellingPrice", event.target.value)} placeholder="Example: 399" /><small>{discount ? `${discount}% discount calculated automatically.` : "Selling price should not be higher than MRP."}</small></label>
-              <label className="ui-field" htmlFor="seller-product-quantity">Available quantity<input id="seller-product-quantity" type="number" step="any" value={form.quantity} onChange={(event) => updateField("quantity", event.target.value)} placeholder="Example: 20" /></label>
-              <label className="ui-field" htmlFor="seller-product-low-stock">Low-stock alert quantity<input id="seller-product-low-stock" type="number" step="any" value={form.lowStockAlert} onChange={(event) => updateField("lowStockAlert", event.target.value)} placeholder="Example: 5" /><small>We will flag the item in this browser demo at this quantity.</small></label>
+              <label className="ui-field" htmlFor="seller-product-quantity">Available quantity<input id="seller-product-quantity" type="number" step="1" min="0" value={form.quantity} onChange={(event) => updateField("quantity", event.target.value)} placeholder="Example: 20" /></label>
+              <label className="ui-field" htmlFor="seller-product-low-stock">Low-stock alert quantity<input id="seller-product-low-stock" type="number" step="1" value={form.lowStockAlert} onChange={(event) => updateField("lowStockAlert", event.target.value)} placeholder="Example: 5" /><small>Saved with this product's inventory details.</small></label>
               <Input id="seller-product-code" label="Product code (optional)" value={form.productCode} onChange={(event) => updateField("productCode", event.target.value)} placeholder="Example: SHIRT-001" maxLength={60} />
             </div>
             <div className="seller-product-price-preview"><span><BadgePercent size={18} />Discount</span><strong>{discount}%</strong></div>
-            <p className="seller-product-field-note"><CircleHelp size={16} />Tax and shipping settings are not connected for seller products in this frontend demo.</p>
           </>}
 
           {step === 3 && <>
-            <div className="seller-product-step-heading"><span className="seller-product-step-icon"><CheckCircle2 size={22} /></span><div><h2>Review product</h2><p>Check the details before saving this browser-demo listing.</p></div></div>
+            <div className="seller-product-step-heading"><span className="seller-product-step-icon"><CheckCircle2 size={22} /></span><div><h2>Review product</h2><p>Check the details before saving this product to your shop.</p></div></div>
             <div className="seller-product-review-card">
               <div className="seller-product-review-image">
                 {form.photos.length ? <img src={(form.photos.find((photo) => photo.id === form.primaryPhotoId) || form.photos[0]).src} alt={`Main photo of ${form.name || "your product"}`} /> : <span><ImagePlus size={28} />No photo added</span>}
@@ -9014,15 +9695,15 @@ function SellerProductEditor({ product, user, categories, onCancel, onSave }) {
                 <Button type="button" variant="secondary" onClick={() => setStep(2)}>Edit price and stock</Button>
               </div>
             </div>
-            <p className="seller-product-review-note"><CircleHelp size={17} />Saving here does not publish to customers. Product data stays on this page and is cleared on refresh.</p>
+            <p className="seller-product-review-note"><CircleHelp size={17} />New and edited products are sent for approval before they appear in the customer catalogue.</p>
           </>}
         </div>
         {error && <p className="seller-product-form-error" role="alert">{error}</p>}
         <div className="seller-product-form-actions">
-          <Button type="button" variant="secondary" onClick={() => step === 0 ? onCancel() : setStep((current) => Math.max(0, current - 1))}>{step === 0 ? "Cancel" : "Back"}</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => step === 0 ? onCancel() : setStep((current) => Math.max(0, current - 1))}>{step === 0 ? "Cancel" : "Back"}</Button>
           {step < SELLER_PRODUCT_STEPS.length - 1
             ? <Button type="button" onClick={advanceStep}>Next Step<ArrowRight size={17} /></Button>
-            : <div className="seller-product-save-actions"><Button type="button" variant="secondary" onClick={() => saveProduct("draft")}>Save as Draft</Button><Button type="button" onClick={() => saveProduct("publish")}>Publish Product</Button></div>}
+            : <div className="seller-product-save-actions"><Button type="button" variant="secondary" disabled={saving} onClick={() => saveProduct("draft")}>{saving ? "Saving…" : "Save as Draft"}</Button><Button type="button" disabled={saving} onClick={() => saveProduct("publish")}>{saving ? "Saving…" : "Submit for Review"}</Button></div>}
         </div>
       </form>
     </section>
@@ -9086,13 +9767,13 @@ function usePersistentArray(key, label) {
     }
   }, [key, label, state.items, state.readFailed]);
 
-  function updateItems(updater) {
+  const updateItems = useCallback((updater) => {
     setState((current) => ({
       items: typeof updater === "function" ? updater(current.items) : updater,
       error: "",
       readFailed: false,
     }));
-  }
+  }, []);
   return [state.items, updateItems, state.error];
 }
 
@@ -9116,8 +9797,13 @@ function MobileBottomNavigation({ cartCount, wishlistCount }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [guestCart, setGuestCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
+  const [backendCart, setBackendCart] = useState({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
   const [sizeRequests, setSizeRequests] = useState([]);
-  const [cart, setCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
+  const [cartSyncStatus, setCartSyncStatus] = useState("idle");
+  const [cartApiError, setCartApiError] = useState("");
+  const [cartSyncRequest, setCartSyncRequest] = useState(0);
+  const [cartAvailability, setCartAvailability] = useState(() => new Map());
   const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
   const [orders, setOrders, ordersStorageError] = usePersistentArray(ORDER_HISTORY_STORAGE_KEY, "order history");
   const [couponCode, setCouponCode] = useState("");
@@ -9129,7 +9815,10 @@ export default function App() {
   const [actionToast, setActionToast] = useState("");
   const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
   const [deliveryPickerRequest, setDeliveryPickerRequest] = useState(0);
-  const [managedCategories, setManagedCategories] = useState(categories);
+  const [managedCategories, setManagedCategories] = useState([]);
+  const [storefrontCategories, setStorefrontCategories] = useState([]);
+  const [categoryLoading, setCategoryLoading] = useState(true);
+  const [categoryLoadError, setCategoryLoadError] = useState("");
   const [sellerProducts, setSellerProducts] = useState([]);
   const [prescriptionRequests, setPrescriptionRequests] = useState([]);
   const actionToastTimer = useRef(null);
@@ -9140,6 +9829,51 @@ export default function App() {
       return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
     }
   });
+  useEffect(() => {
+    let active = true;
+    getProductCategories()
+      .then((records) => {
+        if (!Array.isArray(records)) {
+          throw new Error("The category service returned an invalid response.");
+        }
+        if (!active) return;
+        setManagedCategories(mapSellerProductCategories(records));
+        setStorefrontCategories(mapStorefrontCategories(records, categories));
+        setCategoryLoadError("");
+      })
+      .catch((error) => {
+        if (active) {
+          setManagedCategories([]);
+          setStorefrontCategories([]);
+          setCategoryLoadError(
+            error instanceof Error ? error.message : "Could not load product categories.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCategoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const apiCartSession = isBackendSession() && authState.user?.role === "customer";
+  const apiCartReady = apiCartSession && cartSyncStatus === "ready";
+  const cart = apiCartReady
+    ? [...backendCart.items, ...guestCart.filter((item) => !isDatabaseCartItem(item))]
+    : guestCart;
+  function setCart(updater) {
+    if (!apiCartReady) {
+      setGuestCart(updater);
+      return;
+    }
+    const nextItems = typeof updater === "function" ? updater(cart) : updater;
+    setBackendCart((current) => ({
+      ...current,
+      items: nextItems.filter(isDatabaseCartItem),
+    }));
+    setGuestCart(nextItems.filter((item) => !isDatabaseCartItem(item)));
+  }
   const apiWishlistSession = isBackendSession() && authState.user?.role === "customer";
   const wishlistEntries = apiWishlistSession ? backendWishlistEntries : guestWishlistEntries;
   const wishlist = wishlistEntries.map((entry) => entry.id);
@@ -9161,6 +9895,7 @@ export default function App() {
   const location = useLocation();
 
   useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
+  useEffect(() => setSizeRequests([]), [location.key]);
 
   useEffect(() => {
     let active = true;
@@ -9191,6 +9926,46 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!apiCartSession) {
+      setBackendCart({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
+      setCartSyncStatus("idle");
+      setCartApiError("");
+      return undefined;
+    }
+
+    let active = true;
+    setCartSyncStatus("loading");
+    setCartApiError("");
+    const guestDatabaseItems = readPersistentArray(CART_STORAGE_KEY, "your cart").items
+      .filter(isDatabaseCartItem);
+    const guestItems = guestDatabaseItems.map((item) => ({
+      productId: String(item.id),
+      quantity: item.quantity,
+    }));
+    fetchAndMergeGuestCart(guestItems, {
+      getCart: getCustomerCart,
+      synchronize: synchronizeGuestCart,
+    })
+      .then(({ cart: response, mergedProductIds }) => {
+        if (!active) return;
+        const updatedCart = cartFromApi(response);
+        const mergedIds = new Set(mergedProductIds);
+        setBackendCart(updatedCart);
+        setGuestCart((items) => items.filter((item) => !mergedIds.has(String(item.id))));
+        setCartSyncStatus("ready");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCartApiError(error instanceof Error ? error.message : "Could not synchronize your cart.");
+        setCartSyncStatus("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [apiCartSession, authState.user?.id, cartSyncRequest, setGuestCart]);
+
+  useEffect(() => {
     let active = true;
     getProducts({ page: 1, limit: 100 })
       .then((response) => {
@@ -9214,7 +9989,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!apiWishlistSession) {
@@ -9274,6 +10049,147 @@ export default function App() {
     window.clearTimeout(actionToastTimer.current);
     setActionToast(message);
     actionToastTimer.current = window.setTimeout(() => setActionToast(""), 2600);
+  }
+
+  function applyCustomerCart(response) {
+    const updatedCart = cartFromApi(response);
+    setBackendCart((current) => {
+      const currentVersion = current.updatedAt ? new Date(current.updatedAt).getTime() : -1;
+      const nextVersion = updatedCart.updatedAt ? new Date(updatedCart.updatedAt).getTime() : -1;
+      if (nextVersion < currentVersion) return current;
+      const selectedByProductId = new Map(
+        current.items.map((item) => [String(item.id), item.selected !== false]),
+      );
+      return {
+        ...updatedCart,
+        items: updatedCart.items.map((item) => ({
+          ...item,
+          selected: selectedByProductId.get(String(item.id)) ?? true,
+        })),
+      };
+    });
+    setCartApiError("");
+    return updatedCart;
+  }
+
+  async function refreshCustomerCart() {
+    try {
+      applyCustomerCart(await getCustomerCart());
+      return true;
+    } catch (error) {
+      setCartApiError(error instanceof Error ? error.message : "Could not refresh your cart.");
+      return false;
+    }
+  }
+
+  async function updateServerCartQuantity(item, quantity) {
+    if (!backendCart.updatedAt || !item.cartItemId) {
+      showActionToast("Your cart is still syncing. Please try again.");
+      return false;
+    }
+    try {
+      applyCustomerCart(await updateCustomerCartItem(
+        item.cartItemId,
+        quantity,
+        backendCart.updatedAt,
+      ));
+      return true;
+    } catch (error) {
+      setCartApiError(error instanceof Error ? error.message : "Could not update your cart.");
+      showActionToast(error instanceof Error ? error.message : "Could not update your cart.");
+      if (error?.status === 409) await refreshCustomerCart();
+      return false;
+    }
+  }
+
+  async function removeServerCartItems(items) {
+    const removed = [];
+    if (
+      items.length > 0
+      && items.length === backendCart.items.length
+      && items.every((item) => backendCart.items.some((entry) => entry.cartItemId === item.cartItemId))
+    ) {
+      try {
+        applyCustomerCart(await clearCustomerCart(backendCart.updatedAt));
+        return items;
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not clear your cart.");
+        showActionToast(error instanceof Error ? error.message : "Could not clear your cart.");
+        if (error?.status === 409) await refreshCustomerCart();
+        return removed;
+      }
+    }
+    for (const item of items) {
+      if (!item.cartItemId) continue;
+      try {
+        applyCustomerCart(await removeCustomerCartItem(item.cartItemId));
+        removed.push(item);
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not remove this cart item.");
+        showActionToast(error instanceof Error ? error.message : "Could not remove this cart item.");
+        if (error?.status === 409) await refreshCustomerCart();
+      }
+    }
+    return removed;
+  }
+
+  async function restoreServerCartItems(items) {
+    for (const item of items) {
+      try {
+        applyCustomerCart(await addCustomerCartItem(item.id, item.quantity));
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not restore this cart item.");
+        showActionToast(error instanceof Error ? error.message : "Could not restore this cart item.");
+      }
+    }
+  }
+
+  async function ensureWishlisted(productId, productSnapshot) {
+    if (wishlistEntries.some((entry) => String(entry.id) === String(productId))) {
+      return true;
+    }
+    if (apiWishlistSession && isDatabaseProductId(productId)) {
+      try {
+        const item = await addCustomerWishlistItem(productId);
+        setBackendWishlistEntries((items) => [
+          ...items.filter((entry) => String(entry.id) !== String(productId)),
+          wishlistEntryFromApi(item),
+        ]);
+        return true;
+      } catch (error) {
+        if (error?.status === 409) return true;
+        showActionToast(error instanceof Error ? error.message : "Could not update your wishlist.");
+        return false;
+      }
+    }
+    const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
+    if (!product) return false;
+    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
+      ? items
+      : [...items, createWishlistEntry(product)]);
+    return true;
+  }
+
+  async function moveCartItemsToWishlist(items) {
+    const removedFromCart = [];
+    for (const item of items) {
+      if (!(await ensureWishlisted(item.id, item))) continue;
+      if (item.cartItemId) {
+        const removed = await removeServerCartItems([item]);
+        removedFromCart.push(...removed);
+      } else {
+        setGuestCart((current) => current.filter((entry) =>
+          !(String(entry.id) === String(item.id)
+            && (entry.selectedOption || "") === (item.selectedOption || "")),
+        ));
+        removedFromCart.push(item);
+      }
+    }
+    return removedFromCart;
+  }
+
+  function retryCartSync() {
+    setCartSyncRequest((request) => request + 1);
   }
 
   function persistDeliveryLocation(deliveryLocation) {
@@ -9341,21 +10257,46 @@ export default function App() {
   const pendingSize = sizeRequests[0];
   useEffect(() => setSizeRequests([]), [location.key]);
 
-  function addToCart(product, quantity = 1, sourceElement, { buyNow = false, onAdded } = {}) {
-    const details = CART_PRODUCT_DETAILS[product.id];
+  async function addToCart(product, quantity = 1, sourceElement, { buyNow = false, onAdded } = {}) {
+    const details = CART_PRODUCT_DETAILS[product.id] || {};
     const catalogueProduct = { ...product, ...details };
     const sizes = productSizes(catalogueProduct);
     const colors = productColors(catalogueProduct);
     const selectedOption = product.selectedOption || (!sizes ? details?.options?.defaultValue || "" : "");
     const selectedColor = product.selectedColor || initialProductColor(catalogueProduct);
-    if (catalogueProduct.isPurchaseRestricted || catalogueProduct.inStock === false
-      || catalogueProduct.availability === "out_of_stock"
-      || (catalogueProduct.stock ?? details?.stock) <= 0) {
+    const requestedQuantity = Math.max(1, quantity);
+    if (catalogueProduct.isPurchaseRestricted) {
       showActionToast("This product is unavailable.");
       return false;
     }
     if (!validSize(sizes, selectedOption) || !validColor(colors, selectedColor)) {
-      setSizeRequests(queue => [...queue, { product: { ...catalogueProduct, selectedOption, selectedColor }, quantity, onAdded }]);
+      setSizeRequests((queue) => [...queue, {
+        product: { ...catalogueProduct, selectedOption, selectedColor },
+        quantity: requestedQuantity,
+        onAdded,
+      }]);
+      return false;
+    }
+    if (apiCartSession && isDatabaseProductId(product.id)) {
+      if (!apiCartReady) {
+        showActionToast("Your cart is syncing. Please try again in a moment.");
+        return false;
+      }
+      try {
+        applyCustomerCart(await addCustomerCartItem(product.id, requestedQuantity));
+        showActionToast(`${product.name} added to cart.`);
+        onAdded?.();
+        return true;
+      } catch (error) {
+        setCartApiError(error instanceof Error ? error.message : "Could not add this product to your cart.");
+        showActionToast(error instanceof Error ? error.message : "Could not add this product to your cart.");
+        return false;
+      }
+    }
+    if (catalogueProduct.inStock === false
+      || catalogueProduct.availability === "out_of_stock"
+      || (catalogueProduct.stock ?? details?.stock) <= 0) {
+      showActionToast("This product is unavailable.");
       return false;
     }
     const selectedVariant = selectedProductVariant(catalogueProduct, selectedOption, selectedColor);
@@ -9385,8 +10326,8 @@ export default function App() {
       const rows = buyNow ? items.map(row => ({ ...row, selected: false })) : items;
       return existing ? rows.map(row => matches(row) ? next : row) : [...rows, next];
     });
+    showActionToast(`${product.name} added to cart.`);
     onAdded?.();
-    if (!buyNow) showActionToast(product.name + " added to cart.");
     return true;
   }
 
@@ -9406,8 +10347,23 @@ export default function App() {
     setPrescriptionRequests((items) => items.map((item) => item.id === requestId ? withSimulatedPrescriptionStatus(item, status) : item));
   }
 
-  function changeCartQuantity(product, delta) {
-    if (delta > 0) { addToCart(product, 1); return; }
+  async function changeCartQuantity(product, delta) {
+    if (delta > 0) {
+      await addToCart(product, 1);
+      return;
+    }
+    if (apiCartReady && isDatabaseProductId(product.id)) {
+      const key = productVariantKey(product);
+      const item = backendCart.items.find((entry) => productVariantKey(entry) === key)
+        || backendCart.items.find((entry) => String(entry.id) === String(product.id));
+      if (!item) return;
+      if (item.quantity <= 1) {
+        await removeServerCartItems([item]);
+      } else {
+        await updateServerCartQuantity(item, item.quantity - 1);
+      }
+      return;
+    }
     const key = productVariantKey(product);
     setCart((items) => items.flatMap((item) => {
       if (productVariantKey(item) !== key) return [item];
@@ -9427,43 +10383,103 @@ export default function App() {
           setBackendWishlistEntries((items) => items.filter((entry) => String(entry.id) !== String(productId)));
         }
         showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+        return true;
       } catch (error) {
         showActionToast(error instanceof Error ? error.message : "Could not update your wishlist.");
+        return false;
       }
-      return;
     }
     const product = allProducts.find((item) => String(item.id) === String(productId)) || productSnapshot;
-    if (!product) return;
+    if (!product) return false;
     setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId))
       ? items.filter((entry) => String(entry.id) !== String(productId))
       : [...items, createWishlistEntry(product)]);
     showActionToast(isAdding ? "Added to your wishlist." : "Removed from your wishlist.");
+    return true;
   }
 
-  function ensureWishlisted(productId) {
-    const product = allProducts.find((item) => String(item.id) === String(productId));
-    if (!product) return;
-    setWishlistEntries((items) => items.some((entry) => String(entry.id) === String(productId)) ? items : [...items, createWishlistEntry(product)]);
+  async function refreshCatalogue() {
+    try {
+      const response = await getProducts({ page: 1, limit: 100 });
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setCatalogueState({ status: "success", items: items.map(mapDatabaseProduct), error: "" });
+      return true;
+    } catch (error) {
+      setCatalogueState((current) => ({
+        ...current,
+        error: error instanceof Error ? error.message : "Could not refresh the database catalogue.",
+      }));
+      return false;
+    }
   }
 
-  function placeOrder(order, purchasedItems = order.items) {
+  async function refreshCartAvailability(productIds) {
+    const ids = [...new Set(productIds.map(String).filter((id) => isDatabaseProductId(id)))];
+    if (!ids.length) return new Map();
+    const checking = new Map(ids.map((id) => [id, { status: "checking", stock: null }]));
+    setCartAvailability((current) => new Map([...current, ...checking]));
+    setCart((items) => markCartAvailability(items, ids));
+    const latestAvailability = await fetchCartAvailability(ids, getProductById);
+    setCartAvailability((current) => new Map([...current, ...latestAvailability]));
+    setCart((items) => mergeCartAvailability(items, latestAvailability));
+    return latestAvailability;
+  }
+
+  async function placeOrder(order, purchasedItems = order.items) {
+    if (isScratchRewardCode(order.summary?.couponCode)) {
+      try {
+        markCustomerScratchRewardUsed(authState.user?.id, order.summary.couponCode, order.id);
+      } catch (error) {
+        showActionToast(error instanceof Error ? error.message : "Could not redeem this demo coupon.");
+        return;
+      }
+    } else if (isDemoVoucherCode(order.summary?.couponCode)) {
+      try {
+        markCustomerDemoVoucherUsed(authState.user?.id, order.summary.couponCode, order.id);
+      } catch (error) {
+        showActionToast(error instanceof Error ? error.message : "Could not redeem this demo voucher.");
+        return;
+      }
+    }
     setOrders((items) => [order, ...items]);
-    const placedItemKeys = new Set(purchasedItems.map(productVariantKey));
-    setCart((items) => items.filter((item) => !placedItemKeys.has(productVariantKey(item))));
+    if (order.isBackendOrder) {
+      if (order.supportsCancellation) {
+        const placedProductIds = new Set(order.items.map((item) => String(item.id)));
+        setBackendCart((current) => ({
+          ...current,
+          items: current.items.filter((item) => !placedProductIds.has(String(item.id))),
+        }));
+        try {
+          applyCustomerCart(await getCustomerCart());
+        } catch (error) {
+          setCartApiError(error instanceof Error ? error.message : "The order was placed, but your cart could not be refreshed.");
+        }
+      } else {
+        const placedKeys = new Set(purchasedItems.map(productVariantKey));
+        const persistentItems = backendCart.items.filter((item) => placedKeys.has(productVariantKey(item)));
+        await removeServerCartItems(persistentItems);
+      }
+    } else {
+      const placedItemKeys = new Set(purchasedItems.map(productVariantKey));
+      setCart((items) => items.filter((item) => !placedItemKeys.has(productVariantKey(item))));
+    }
     setCouponCode("");
     navigate(`/order-confirmation/${order.id}`);
   }
 
+  function cancelOrder(orderId) {
+    setOrders((items) => items.map((order) =>
+      order.id === orderId
+        ? { ...order, status: "Cancelled", fulfilmentStatus: "cancelled", paymentStatus: "Payment pending" }
+        : order
+    ));
+  }
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
-  const isLocalDemoMode = import.meta.env.DEV;
-  const useDemoCatalogue = catalogueState.status === "error"
-    || (catalogueState.status === "success" && catalogueState.items.length === 0 && isLocalDemoMode);
-  const catalogueProducts = catalogueState.status === "loading"
-    ? []
-    : useDemoCatalogue
-      ? allProducts
-      : catalogueState.items;
+  const catalogueDisplay = resolveCatalogueDisplay(catalogueState, allProducts);
+  const useDemoCatalogue = catalogueDisplay.isDemoFallback;
+  const catalogueProducts = catalogueDisplay.products;
   const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
@@ -9474,9 +10490,13 @@ export default function App() {
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
+      storefrontCategories,
+      categoryLoading,
+      categoryLoadError,
       setCategories: setManagedCategories,
       sellerProducts,
       setSellerProducts,
+      refreshCatalogue,
       healthcareProducts: allProducts.filter((product) => product.categoryId === HEALTHCARE_CATEGORY_ID),
       deliveryLocation: deliveryState.location,
       deliveryLocationError: deliveryState.error,
@@ -9485,6 +10505,7 @@ export default function App() {
     }}>
     <>
       {!isAdminRoute && authState.error && <div className="session-error" role="alert">{authState.error}</div>}
+      {isMarketplacePortal && categoryLoadError && <div className="session-error" role="alert">{categoryLoadError}</div>}
       {!isAdminRoute && persistenceErrors.map((error) => <div key={error} className="session-error" role="alert">{error}</div>)}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
         ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : checkoutStep} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
@@ -9526,13 +10547,13 @@ export default function App() {
           <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} user={authState.user} />} />
           <Route path="/product/:id" element={<ProductDetails catalogueProducts={catalogueProducts} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
-          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} ensureWishlisted={ensureWishlisted} onToggleWishlist={toggleWishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} user={authState.user} />} />
+          <Route path="/cart" element={<Cart cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
           <Route path="/wishlist" element={<Wishlist wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
-            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} step={checkoutStep} onStepChange={setCheckoutStep} draft={checkoutDraft} setDraft={setCheckoutDraft} />
+            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
           <Route path="/order-confirmation/:orderId" element={authState.user?.role === "customer"
-            ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} />
+            ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} onCancelOrder={cancelOrder} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your order", returnTo: location.pathname }} />} />
           <Route path="/login" element={<Navigate to="/login/customer" replace />} />
           <Route path="/login/admin" element={<Navigate to="/admin/login" replace />} />

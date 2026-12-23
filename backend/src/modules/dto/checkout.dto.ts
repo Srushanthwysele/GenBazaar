@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -28,6 +29,31 @@ export class CheckoutItemDto {
   @Min(1)
   @Max(99)
   quantity!: number;
+}
+
+export class CartCheckoutItemDto {
+  @IsUUID()
+  productId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  quantity!: number;
+}
+
+export class CheckoutDto {
+  @IsUUID()
+  addressId!: string;
+
+  @IsOptional()
+  @IsDateString()
+  expectedCartUpdatedAt?: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CartCheckoutItemDto)
+  items!: CartCheckoutItemDto[];
 }
 
 export class CheckoutQuoteDto {

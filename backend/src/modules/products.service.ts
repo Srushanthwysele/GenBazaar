@@ -44,6 +44,13 @@ type ProductWithDetails = Prisma.ProductGetPayload<{
   include: typeof PRODUCT_INCLUDE;
 }>;
 
+type PublicSellerMetadata = {
+  brand?: string | null;
+  mrp?: number | null;
+  productAttributes?: string | null;
+  fashionAttributes?: Record<string, string> | null;
+};
+
 const PUBLISHED_PRODUCT_FILTER = {
   status: ProductStatus.APPROVED,
   business: {
@@ -57,7 +64,12 @@ const PUBLISHED_PRODUCT_FILTER = {
       },
     },
   },
-  category: { is: { active: true } },
+  category: {
+    is: {
+      active: true,
+      OR: [{ parentId: null }, { parent: { is: { active: true } } }],
+    },
+  },
 } satisfies Prisma.ProductWhereInput;
 
 function availableQuantity(product: ProductWithDetails) {
@@ -77,18 +89,31 @@ function averageRating(product: ProductWithDetails) {
 
 function toPublicProduct(product: ProductWithDetails) {
   const price = Number(product.price);
+  const metadata =
+    product.sellerMetadata &&
+    typeof product.sellerMetadata === 'object' &&
+    !Array.isArray(product.sellerMetadata)
+      ? (product.sellerMetadata as PublicSellerMetadata)
+      : {};
   return {
     id: product.id,
     name: product.name,
     description: product.description,
     price,
-    originalPrice: price,
+    originalPrice: metadata.mrp ?? price,
+    brand: metadata.brand ?? '',
+    productAttributes: metadata.productAttributes ?? '',
+    fashionAttributes: metadata.fashionAttributes ?? {},
     seller: product.business.name,
     sellerSlug: product.business.slug,
     sellerVerified: true,
-    category: product.category.name,
-    categoryId: product.category.slug,
-    subcategory: product.category.parent?.name ?? product.category.name,
+    category: product.category.parent?.name ?? product.category.name,
+    categoryId: product.category.parent?.slug ?? product.category.slug,
+    subcategory: product.category.parent ? product.category.name : null,
+    leafCategory: product.category.name,
+    leafCategoryId: product.category.slug,
+    parentCategory: product.category.parent?.name ?? null,
+    parentCategoryId: product.category.parent?.slug ?? null,
     image: product.images[0]?.url ?? null,
     images: product.images.map((image) => ({
       id: image.id,
@@ -173,6 +198,14 @@ export class ProductsService {
                 OR: [
                   { slug: query.category },
                   { name: { equals: query.category, mode: 'insensitive' } },
+                  { parent: { is: { slug: query.category } } },
+                  {
+                    parent: {
+                      is: {
+                        name: { equals: query.category, mode: 'insensitive' },
+                      },
+                    },
+                  },
                 ],
               },
             },
@@ -261,12 +294,13 @@ export class ProductsService {
   async getCategories() {
     return this.prisma.category.findMany({
       where: { active: true },
-      orderBy: { name: 'asc' },
+      orderBy: [{ parentId: 'asc' }, { displayOrder: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
         name: true,
         slug: true,
         parentId: true,
+        displayOrder: true,
       },
     });
   }

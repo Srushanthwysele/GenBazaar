@@ -42,6 +42,15 @@ enum ProductStatus {
   APPROVED
   REJECTED
   INACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum InventoryReservationStatus {
+  RESERVED
+  CONFIRMED
+  RELEASED
+  EXPIRED
 }
 
 enum FulfillmentMode {
@@ -121,6 +130,7 @@ model User {
   complaints       Complaint[]
   auditLogs        AuditLog[]
   virtualTryOnRequests VirtualTryOnRequest[]
+  reviewedSellerSubmissions SellerVerificationSubmission[] @relation("SellerVerificationReviewer")
 }
 
 model EmailVerificationChallenge {
@@ -196,6 +206,7 @@ model SellerProfile {
   statusReason   String?
   user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   businesses     Business[]
+  verificationSubmissions SellerVerificationSubmission[]
   sellerOrders   SellerOrder[]
   subscriptions  Subscription[]
   createdAt      DateTime           @default(now())
@@ -208,6 +219,27 @@ model Business {
   name        String         @db.VarChar(160)
   slug        String         @unique @db.VarChar(180)
   description String?
+  businessType String?       @db.VarChar(40)
+  ownerName String?          @db.VarChar(100)
+  subcategory String?        @db.VarChar(80)
+  yearEstablished Int?
+  addressLine String?        @db.VarChar(180)
+  area String?               @db.VarChar(100)
+  district String?           @db.VarChar(80)
+  city String?               @db.VarChar(80)
+  state String?              @db.VarChar(80)
+  postalCode String?         @db.VarChar(6)
+  pickupAddress String?      @db.VarChar(500)
+  landmark String?           @db.VarChar(120)
+  ownerPhone String?         @db.VarChar(18)
+  businessPhone String?      @db.VarChar(18)
+  businessEmail String?      @db.VarChar(150)
+  whatsapp String?           @db.VarChar(18)
+  openingHours Json?         @db.JsonB
+  logoUrl String?            @db.VarChar(2048)
+  coverUrl String?           @db.VarChar(2048)
+  exteriorUrl String?        @db.VarChar(2048)
+  interiorUrl String?        @db.VarChar(2048)
   status      BusinessStatus @default(DRAFT)
   seller      SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
   documents   BusinessDocument[]
@@ -222,16 +254,44 @@ model Business {
 model BusinessDocument {
   id         String             @id @default(uuid()) @db.Uuid
   businessId String             @db.Uuid
+  submissionId String?          @db.Uuid
   name       String             @db.VarChar(160)
   type       String             @db.VarChar(80)
   fileUrl    String
+  originalFilename String?      @db.VarChar(255)
+  mimeType String?              @db.VarChar(100)
+  fileSize Int?
+  reviewerName String?          @db.VarChar(100)
+  version Int                   @default(1)
   status     VerificationStatus @default(PENDING)
   reviewedBy String?            @db.Uuid
+  reviewedAt DateTime?
+  submittedAt DateTime?
   reason     String?
   business   Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  submission SellerVerificationSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
   createdAt  DateTime           @default(now())
 
   @@index([businessId, status])
+  @@index([businessId, type, version])
+  @@index([submissionId, type, status])
+}
+
+model SellerVerificationSubmission {
+  id                    String             @id @default(uuid()) @db.Uuid
+  sellerId              String             @db.Uuid
+  status                VerificationStatus @default(PENDING)
+  requiredDocumentTypes String[]           @default([])
+  reason                String?
+  submittedAt           DateTime           @default(now())
+  reviewedAt            DateTime?
+  reviewedBy            String?             @db.Uuid
+  seller                SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  reviewer              User?              @relation("SellerVerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  documents             BusinessDocument[]
+
+  @@index([sellerId, submittedAt])
+  @@index([status, submittedAt])
 }
 
 model Category {
@@ -246,8 +306,11 @@ model Category {
   businesses  Business[]
   products    Product[]
   active      Boolean    @default(true)
+  displayOrder Int       @default(0)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@index([parentId, displayOrder])
 }
 
 model Product {
@@ -258,6 +321,7 @@ model Product {
   slug        String        @db.VarChar(200)
   description String?
   price       Decimal       @db.Decimal(12, 2)
+  sellerMetadata Json?      @db.JsonB
   status      ProductStatus @default(DRAFT)
   business    Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   category    Category      @relation(fields: [categoryId], references: [id])
@@ -268,6 +332,7 @@ model Product {
   orderItems  OrderItem[]
   reviews     Review[]
   wishlistEntries WishlistEntry[]
+  inventoryReservations InventoryReservation[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -384,11 +449,31 @@ model Order {
   sellerOrders    SellerOrder[]
   payments        Payment[]
   complaints      Complaint[]
+  inventoryReservations InventoryReservation[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
+}
+
+model InventoryReservation {
+  id          String                     @id @default(uuid()) @db.Uuid
+  orderId     String                     @db.Uuid
+  productId   String                     @db.Uuid
+  quantity    Int
+  status      InventoryReservationStatus @default(RESERVED)
+  expiresAt   DateTime
+  confirmedAt DateTime?
+  releasedAt  DateTime?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+  order       Order                      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product     Product                    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@index([status, expiresAt])
+  @@index([productId, status])
 }
 
 model SellerOrder {

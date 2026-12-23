@@ -517,10 +517,29 @@ describe('CustomersService', () => {
       description: 'Synthetic description',
       price: new Prisma.Decimal('100.00'),
       status: 'APPROVED',
-      images: [{ id: '00000000-0000-4000-8000-000000000011', url: '/synthetic.jpg', altText: 'Synthetic', sortOrder: 0 }],
+      images: [
+        {
+          id: '00000000-0000-4000-8000-000000000011',
+          url: '/synthetic.jpg',
+          altText: 'Synthetic',
+          sortOrder: 0,
+        },
+      ],
       inventory: { quantity: 5, reserved: 0 },
-      business: { name: 'Synthetic Seller', slug: 'synthetic-seller' },
-      category: { name: 'Synthetic Category', slug: 'synthetic-category' },
+      business: {
+        name: 'Synthetic Seller',
+        slug: 'synthetic-seller',
+        status: 'ACTIVE',
+        seller: {
+          verificationStatus: 'APPROVED',
+          user: { status: 'ACTIVE' },
+        },
+      },
+      category: {
+        name: 'Synthetic Category',
+        slug: 'synthetic-category',
+        active: true,
+      },
     };
     prisma.product.findFirst.mockResolvedValue(product);
     prisma.wishlistEntry.create.mockResolvedValue({
@@ -553,6 +572,43 @@ describe('CustomersService', () => {
     await expect(
       service.addWishlistItem(customer.id, productId),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('reports inactive wishlist products as unavailable even when inventory remains', async () => {
+    const product = {
+      id: '00000000-0000-4000-8000-000000000010',
+      name: 'Synthetic product',
+      description: null,
+      price: new Prisma.Decimal('100.00'),
+      status: 'APPROVED',
+      images: [],
+      inventory: { quantity: 5, reserved: 0 },
+      business: {
+        name: 'Synthetic Seller',
+        slug: 'synthetic-seller',
+        status: 'INACTIVE',
+        seller: {
+          verificationStatus: 'APPROVED',
+          user: { status: 'ACTIVE' },
+        },
+      },
+      category: {
+        name: 'Synthetic Category',
+        slug: 'synthetic-category',
+        active: true,
+      },
+    };
+    prisma.wishlistEntry.findMany.mockResolvedValue([
+      {
+        id: '00000000-0000-4000-8000-000000000012',
+        createdAt: new Date('2026-12-18T00:00:00Z'),
+        product,
+      },
+    ]);
+
+    await expect(service.getWishlist(customer.id)).resolves.toMatchObject([
+      { availability: 'unavailable', inStock: false, stock: 5 },
+    ]);
   });
 
   it('rejects invalid or unavailable products', async () => {
