@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ensureTodayScratchReward,
+  getCustomerScratchRewardSummary,
   getCustomerScratchRewards,
   getScratchRewardStatus,
   revealCustomerScratchReward,
@@ -301,8 +302,8 @@ export function MyRewardsSection({ user }) {
       const rewards = getCustomerRewardsHubSummary(user.id);
       setSummary({ ...rewards.scratch, coinBalance: rewards.coinBalance, referral: rewards.referral });
       setFeedback("");
-    } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Could not load your saved rewards.");
+    } catch {
+      setFeedback("We couldn’t load your saved rewards. Please refresh and try again.");
     }
   }, [user.id]);
 
@@ -368,8 +369,8 @@ export function MyCouponsSection({ user, onApplyCoupon }) {
     try {
       setCoupons(getCustomerScratchRewards(user.id).filter((reward) => reward.rewardType === "coupon" && reward.revealedAt));
       setFeedback("");
-    } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Could not load your saved coupons.");
+    } catch {
+      setFeedback("We couldn’t load your saved coupons. Please refresh and try again.");
     }
   }, [user.id]);
 
@@ -379,8 +380,8 @@ export function MyCouponsSection({ user, onApplyCoupon }) {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
       setFeedback(`${code} copied.`);
-    } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Could not copy this coupon.");
+    } catch {
+      setFeedback("We couldn’t copy this coupon. You can select and copy the code manually.");
     }
   }
 
@@ -434,7 +435,7 @@ export function MyCouponsSection({ user, onApplyCoupon }) {
   );
 }
 
-export default function ScratchAndWinPage({ user }) {
+export default function ScratchAndWinPage({ user, setCouponCode }) {
   const [reward, setReward] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -454,8 +455,8 @@ export default function ScratchAndWinPage({ user }) {
     try {
       setReward(ensureTodayScratchReward(user.id).reward);
       setCoinBalance(getCustomerScratchRewardSummary(user.id).coinBalance);
-    } catch (storageError) {
-      setError(storageError instanceof Error ? storageError.message : "Could not load today’s scratch card.");
+    } catch {
+      setError("We couldn’t load today’s scratch card. Please refresh and try again.");
     }
   }, [isCustomer, user?.id]);
 
@@ -467,8 +468,8 @@ export default function ScratchAndWinPage({ user }) {
       setJustRevealed(true);
       setCoinBalance(getCustomerScratchRewardSummary(user.id).coinBalance);
       setError("");
-    } catch (storageError) {
-      setError(storageError instanceof Error ? storageError.message : "Could not save your reward.");
+    } catch {
+      setError("We couldn’t save your reward. Please refresh to check your saved rewards.");
     }
   }
 
@@ -477,9 +478,14 @@ export default function ScratchAndWinPage({ user }) {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser.");
       await navigator.clipboard.writeText(reward.code);
       setCopied(true);
-    } catch (copyError) {
-      setError(copyError instanceof Error ? copyError.message : "Could not copy this coupon.");
+    } catch {
+      setError("We couldn’t copy this coupon. You can select and copy the code manually.");
     }
+  }
+
+  function shopWithReward() {
+    if (reward?.rewardType === "coupon") setCouponCode(reward.code);
+    navigate("/shop");
   }
 
   return (
@@ -538,7 +544,7 @@ export default function ScratchAndWinPage({ user }) {
                   copied={copied}
                   coinBalance={coinBalance}
                   onCopy={copyCoupon}
-                  onShop={() => navigate("/shop")}
+                  onShop={shopWithReward}
                   onViewRewards={() => navigate("/account#rewards")}
                 />
               </>

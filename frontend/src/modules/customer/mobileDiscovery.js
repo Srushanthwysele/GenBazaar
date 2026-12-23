@@ -14,7 +14,7 @@ const categories = {
 const shops = ["brand", "seller"];
 const details = ["fabric", "material", "fit", "sleeve", "pattern", "neck", "design",
   "rise", "wash", "weave", "occasion", "length", "collar", "colour", "closure", "heel"];
-const baseKeys = ["category", "gender", "audience", "size", "age", "shoe", "waist", "stock", "discount", "rating", "delivery"];
+const baseKeys = ["category", "subcategory", "gender", "audience", "size", "age", "shoe", "waist", "stock", "discount", "rating", "delivery"];
 const fitLabel = value => /fit/i.test(value) ? value : value + " Fit";
 
 export function mobileQuery(params, base) {
@@ -22,23 +22,34 @@ export function mobileQuery(params, base) {
   const pieces = [base];
   // Keep the garment visible when a long shop name and a refinement coexist.
   const hasDetail = ["fabric", "material", "fit", "colour", "sleeve"].some(key => params.has("f." + key));
-  for (const key of ["category", "type", "occasion", "footStyle", "style", "design", "dressLength",
+  const priorityKeys = ["category", "subcategory", "type", "occasion", "footStyle", "style", "design", "dressLength",
     "pattern", "print", "neck", "weave", "rise", "wash", "sleeve", "material", "fabric", "fit",
-    "colour", "brand", "seller"]) {
+    "colour", "brand", "seller"];
+  for (const key of priorityKeys) {
     const values = params.getAll("f." + key);
-    if (values.length !== 1) continue;
-    const label = key === "fit" ? fitLabel(values[0]) : values[0];
-    const current = pieces.join(" ").toLowerCase();
-    if ((" " + current + " ").includes(" " + label.toLowerCase() + " ")) continue;
-    if (key === "category" && current.includes(label.toLowerCase().replace(/s$/, ""))) continue;
-    if (key === "type" && pieces.length === 1 && label.toLowerCase().includes(base.toLowerCase().replace(/s$/, ""))) {
-      pieces[0] = label;
-    } else if (key === "category" && /^(men.s |women.s |kids.? )?(fashion|wear)$/i.test(base)) {
-      pieces[0] = base.replace(/fashion|wear/i, label);
-    } else if (hasDetail && shops.includes(key)) {
-      pieces.push(label);
-    } else {
-      pieces.unshift(label);
+    for (const value of values) {
+      const label = key === "fit" ? fitLabel(value) : value;
+      const current = pieces.join(" ").toLowerCase();
+      if ((" " + current + " ").includes(" " + label.toLowerCase() + " ")) continue;
+      if (key === "category" && current.includes(label.toLowerCase().replace(/s$/, ""))) continue;
+      if (values.length === 1 && key === "type" && pieces.length === 1 && label.toLowerCase().includes(base.toLowerCase().replace(/s$/, ""))) {
+        pieces[0] = label;
+      } else if (key === "category" && /^(men.s |women.s |kids.? )?(fashion|wear)$/i.test(base)) {
+        pieces[0] = base.replace(/fashion|wear/i, label);
+      } else if (hasDetail && shops.includes(key)) {
+        pieces.push(label);
+      } else {
+        pieces.unshift(label);
+      }
+    }
+  }
+  const ordered = new Set(priorityKeys);
+  for (const key of new Set([...params.keys()].filter(name => name.startsWith("f.")))) {
+    const field = key.slice(2);
+    if (field === "manual" || ordered.has(field)) continue;
+    for (const value of params.getAll(key)) {
+      const current = pieces.join(" ").toLowerCase();
+      if (!(" " + current + " ").includes(" " + value.toLowerCase() + " ")) pieces.push(value);
     }
   }
   return pieces.join(" ").trim();
@@ -63,9 +74,9 @@ function relatedTypes(model, products) {
   return items;
 }
 
-export function discovery(model, products) {
+export function discovery(model, products, includeCatalogueAttributes = false) {
   const { selected, results, groups } = model;
-  const rows = results.map(product => fashionRow(product, true));
+  const rows = results.map(product => fashionRow(product, true, includeCatalogueAttributes));
   if (!results.length) return { cards: [], related: [] };
   const category = selected.category?.[0] || rows[0]?.attrs.category?.[0];
   const mixed = rows.some(row => !row.attrs.category.includes(category));
@@ -73,8 +84,10 @@ export function discovery(model, products) {
   const store = selected.brand || selected.seller;
   const params = model.parameters();
   const specific = Object.keys(selected).filter(key => !baseKeys.includes(key));
-  const material = category !== "Sarees" && (selected.fabric || selected.material);
-  const refine = store || material || specific.length > 1 || selected[params.get("discover")];
+  const material = selected.fabric || selected.material;
+  const hierarchyKeys = new Set(["category", "subcategory", "type", "occasion", "style", "footStyle"]);
+  const selectedRefinement = specific.some(key => !shops.includes(key) && !hierarchyKeys.has(key));
+  const refine = store || material || selectedRefinement || specific.length > 1 || selected[params.get("discover")];
   const narrowed = specific.length || (params.get("discover") === "shops" && category === "Kurtas")
     || params.get("categoryPath") === "formal-shirts"
     || params.getAll("productType").length === 1;
@@ -101,12 +114,15 @@ export function discovery(model, products) {
     return items;
   }
 
-  const refinements = options(details);
+  const refinementKeys = [...new Set([...details, ...groups.map(group => group.key)
+    .filter(key => !baseKeys.includes(key) && !shops.includes(key)
+      && !["category", "subcategory", "type"].includes(key))])];
+  const refinements = options(refinementKeys);
   let cards;
   if (refine) {
     // A small shop may have one matching product. Its actual fabric and fit
     // remain selectable even when every remaining item shares them.
-    cards = options(details, true).slice(0, 16);
+    cards = options(refinementKeys, true).slice(0, 16);
   } else if (narrowed) {
     cards = options(shops, true);
     if (!cards.length) cards = refinements;

@@ -40,7 +40,7 @@ const labels = {
   blouse: "Blouse piece", embroidery: "Embroidery", stitching: "Stitching", dressLength: "Dress length",
   design: "Design", age: "Age group", gender: "Gender", closure: "Closure type", heel: "Heel type", brand: "Brand",
   seller: "Local seller", discount: "Discount", rating: "Customer rating", stock: "Availability", delivery: "Delivery",
-  features: "Special features", origin: "Country of origin",
+  features: "Special features", origin: "Country of origin", subcategory: "Subcategory",
 };
 export const swatches = {
   black: "#222", white: "#fff", blue: "#3366bb", navy: "#203461", teal: "#137978", ivory: "#fffbe5",
@@ -56,6 +56,49 @@ const department = { "fashion-men": "Men", "fashion-women": "Women", "kids-baby"
 const fabrics = /\b(cotton|silk|chiffon|linen|georgette|denim|wool|leather|polyester|rayon|velvet|satin|nylon|viscose|khadi)\b/;
 const typeOf = text => types.find(([, pattern]) => pattern.test(text))?.[0];
 const rowCache = new WeakMap();
+
+const attributeAliases = {
+  color: "colour", colors: "colour", colours: "colour", fabric: "material",
+  fabrics: "material", fabriccomposition: "material", materialcomposition: "material",
+  fittype: "fit", sleevelength: "sleeve", sleeveless: "sleeve",
+};
+const metadataAttributes = new Set([
+  "id", "productid", "categoryid", "category", "subcategory", "producttype", "name", "slug",
+  "description", "image", "images", "hoverimage", "price", "originalprice", "sellingprice",
+  "stock", "stockbysize", "instock", "rating", "ratingcount", "brand", "seller", "sellerid",
+  "createdat", "updatedat", "createdby", "deliveryoptions",
+]);
+
+function catalogueAttributeKey(name) {
+  const normalized = keyOf(name);
+  if (attributeAliases[normalized]) return attributeAliases[normalized];
+  return String(name).trim().split(/[^a-zA-Z0-9]+/).filter(Boolean)
+    .map((word, index) => index ? word[0].toUpperCase() + word.slice(1).toLowerCase() : word.toLowerCase())
+    .join("");
+}
+
+function catalogueAttributes(product) {
+  const attributes = {};
+  const known = new Set([...Object.keys(labels).map(keyOf), ...metadataAttributes]);
+  for (const source of [product.specifications, product.attributes, product.fashionAttributes, product]) {
+    for (const [name, value] of Object.entries(source || {})) {
+      const key = catalogueAttributeKey(name);
+      if (!key || known.has(keyOf(key)) || metadataAttributes.has(keyOf(name))) continue;
+      const options = values(value);
+      if (!options.length || options.length > 12 || options.some(option => option.length > 80)) continue;
+      attributes[key] = [...new Set([...(attributes[key] || []), ...options])];
+    }
+  }
+  const subcategory = product.subcategory || product.specifications?.subcategory || product.attributes?.subcategory;
+  if (subcategory) attributes.subcategory = values(subcategory);
+  return attributes;
+}
+
+function catalogueAttributeLabel(key) {
+  if (labels[key]) return labels[key];
+  return String(key).replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+}
 
 function deliveryValues(product, get) {
   const options = product.deliveryOptions ?? product.delivery;
@@ -79,13 +122,18 @@ function chestSizes(chart, sizes) {
   return chart.rows.filter(row => available.includes(String(row[0]))).map(row => row[column]);
 }
 
-export function fashionRow(product, includeAccessories = false) {
+export function fashionRow(product, includeAccessories = false, includeCatalogueAttributes = false) {
   const p = product;
   const name = p.productType || p.specifications?.productType || p.name;
   const text = clean(name + " " + p.name);
   const accessory = !department[p.categoryId] && p.categoryId !== "footwear";
   if (accessory && !includeAccessories && p.categoryId !== "jewellery-accessories") return null;
-  if (rowCache.has(product)) return rowCache.get(product);
+  if (rowCache.has(product)) {
+    const cached = rowCache.get(product);
+    return includeCatalogueAttributes && cached
+      ? { ...cached, attrs: { ...cached.attrs, ...catalogueAttributes(product) } }
+      : cached;
+  }
   const group = p.categoryId === "jewellery-accessories" ? "Jewellery" : accessory ? p.category : p.categoryId === "footwear" ? "Footwear" : typeOf(text);
   if (p.categoryId === "kids-baby" && !group && !/\b(?:onesies?|babywear|kidswear|apparel|clothing|outfits?)\b/.test(text)) return null;
   const fields = new Map();
@@ -146,18 +194,20 @@ export function fashionRow(product, includeAccessories = false) {
   attrs.origin = get("country of origin", "origin country", "country of manufacture");
   const row = { product, attrs: Object.fromEntries(Object.entries(attrs).map(([key,v]) => [key, values(v)])) };
   rowCache.set(product, row);
-  return row;
+  return includeCatalogueAttributes
+    ? { ...row, attrs: { ...row.attrs, ...catalogueAttributes(product) } }
+    : row;
 }
 
 const audiences = { Men: /\b(?:men|mens|man|menswear)\b/, Women: /\b(?:women|womens|woman|ladies|womenswear)\b/, Kids: /\b(?:kids?|kidswear|children|childrens|baby|boys?|girls?)\b/ };
 const prefix = "f.";
-export function fashionFilters(products, params, intent, isFashionRoute) {
+export function fashionFilters(products, params, intent, isFashionRoute, includeCatalogueAttributes = false) {
   const query = intent.productQuery || "";
   const category = typeOf(query);
   const audience = Object.keys(audiences).find(k => audiences[k].test(query));
   const fashionQuery = category || /\b(?:fashion|clothing|apparel|menswear|womenswear|kidswear|footwear|kids? wear|traditional wear|ethnic wear|topwear|bottomwear)\b/.test(query);
   if (!isFashionRoute && !fashionQuery) return null;
-  let rows = products.map(product => fashionRow(product, isFashionRoute)).filter(Boolean);
+  let rows = products.map(product => fashionRow(product, isFashionRoute, includeCatalogueAttributes)).filter(Boolean);
   const inferred = {};
   const manual = params.has("f.manual");
   if (category) inferred.category = [category];
@@ -219,7 +269,13 @@ export function fashionFilters(products, params, intent, isFashionRoute) {
     }
   }
   const selected = manual ? {} : inferred;
-  for (const key of Object.keys(labels)) {
+  const availableKeys = new Set([
+    ...Object.keys(labels),
+    ...rows.flatMap(row => Object.keys(row.attrs)),
+    ...[...params.keys()].filter(key => key.startsWith(prefix) && key !== "f.manual")
+      .map(key => key.slice(prefix.length)),
+  ]);
+  for (const key of availableKeys) {
     const legacyKey = key === "colour" ? "color" : key;
     const list = [...params.getAll(prefix + key), ...params.getAll("filter_" + legacyKey)];
     if (list.length) selected[key] = [...new Set(list)];
@@ -256,8 +312,17 @@ export function fashionFilters(products, params, intent, isFashionRoute) {
     if (!counts.has(key)) counts.set(key, new Map());
     for (const v of list) if (!counts.get(key).has(v)) counts.get(key).set(v, 0);
   }
-  const groups = Object.keys(labels).filter(key => counts.get(key)?.size).map(key => ({
-    key, label: labels[key], options: [...counts.get(key)].map(([value,count]) => ({value,count})),
+  const displayLabels = { ...labels };
+  for (const key of availableKeys) {
+    if (!displayLabels[key]) displayLabels[key] = catalogueAttributeLabel(key);
+  }
+  for (const row of rows) {
+    for (const key of Object.keys(row.attrs)) {
+      if (!displayLabels[key]) displayLabels[key] = catalogueAttributeLabel(key);
+    }
+  }
+  const groups = Object.keys(displayLabels).filter(key => counts.get(key)?.size).map(key => ({
+    key, label: displayLabels[key], options: [...counts.get(key)].map(([value,count]) => ({value,count})),
   }));
   function parameters(next = selected, range = price) {
     const result = new URLSearchParams(params);
@@ -272,11 +337,10 @@ export function fashionFilters(products, params, intent, isFashionRoute) {
     }
     return result;
   }
-  const displayLabels = { ...labels };
   if (!groups.some(g => g.key === "gender")) {
     displayLabels.audience = "Gender";
     const departmentGroup = groups.find(g => g.key === "audience");
     if (departmentGroup) departmentGroup.label = "Gender";
   }
-  return { results, groups, price, selected, parameters, ceiling: Math.max(100, ceiling, price.max || 0, price.min || 0), labels: displayLabels };
+  return { results, groups, price, selected, manual, parameters, ceiling: Math.max(100, ceiling, price.max || 0, price.min || 0), labels: displayLabels };
 }

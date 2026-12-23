@@ -144,6 +144,7 @@ import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience"
 import TrackOrder from "./modules/customer/pages/TrackOrder";
 import ScratchAndWinPage, { MyRewardsSection } from "./modules/customer/pages/ScratchAndWin";
 import { ExclusiveOffersPage, GiftCardsPage, ReferAndEarnPage, RewardHistoryPage, RewardsHubPage, VouchersPage } from "./modules/customer/pages/RewardsHub";
+import AccountLayout from "./layouts/AccountLayout";
 import VirtualTryOn from "./modules/customer/components/VirtualTryOn";
 import VirtualTryOnPage from "./modules/customer/pages/VirtualTryOnPage";
 import { orderTrackingService } from "./services/orderTrackingService";
@@ -2588,6 +2589,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     if ((categoryId || browseGroupId) && !fashionRoute) return null;
     return fashionFilters(categoryProducts, searchParams, searchIntent, fashionRoute);
   }, [searchKey, allProducts, fashionRoute, isBudgetListing, selectedSubcategory]);
+  const compactSearch = useMobileFashion();
   function clearFashion() {
     const params = fashion.parameters({}, {});
     params.delete("f.manual");
@@ -2639,6 +2641,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       || (maxPriceExclusive ? price >= searchMaxPrice : price > searchMaxPrice))) return false;
     return true;
   });
+  const mobileCatalogue = useMemo(() => {
+    if (fashion || (!compactSearch && !searchParams.has("f.manual"))) return null;
+    return fashionFilters(matchingSearch, searchParams, { productQuery: "" }, true, true);
+  }, [fashion, compactSearch, searchKey, matchingSearch]);
+  const mobileMatchingSearch = !fashion && searchParams.has("f.manual") && mobileCatalogue
+    ? mobileCatalogue.results
+    : matchingSearch;
   // Mobile progressive visual recommendations and related chips
   const categoryTitle = isFormalShirtListing
     ? "Men's Formal Shirts"
@@ -2755,6 +2764,17 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     updateSearchParams(clearShopFilterParams);
   }
 
+  function clearMobileCatalogueFilters() {
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      for (const key of [...params.keys()]) {
+        if (key.startsWith("f.") || key.startsWith("filter_")
+          || /^(min|max)(Price|Exclusive)$/.test(key) || key === "pricePreset") params.delete(key);
+      }
+      return params;
+    });
+  }
+
   const hasListingDates = categoryProducts.some((product) => product.createdAt || product.listedAt || product.created_at || product.listed_at);
   const searchProductScores = new Map(searchIntent.productQuery
     ? matchingSearch.map((product) => [
@@ -2762,13 +2782,13 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       getSearchProductScore(searchIntent, product),
     ])
     : []);
-  const filteredProducts = fashion ? matchingSearch : isSareeListing
-    ? getSareeProducts(matchingSearch, formalFilters, activeFilterSections)
+  const filteredProducts = fashion ? matchingSearch   : isSareeListing
+    ? getSareeProducts(mobileMatchingSearch, formalFilters, activeFilterSections)
     : isTopwearListing
-      ? getTopwearProducts(matchingSearch, formalFilters, activeFilterSections)
+  ? getTopwearProducts(mobileMatchingSearch, formalFilters, activeFilterSections)
       : isMenFashionListing
-        ? getMenFashionProducts(matchingSearch, formalFilters, activeFilterSections)
-      : matchingSearch.filter((product) => {
+    ? getMenFashionProducts(mobileMatchingSearch, formalFilters, activeFilterSections)
+  : mobileMatchingSearch.filter((product) => {
       const matchesPrice = priceRange === "all"
         || (priceRange === "under1000" && product.price < 1000)
         || (priceRange === "1000to3000" && product.price >= 1000 && product.price <= 3000)
@@ -2927,7 +2947,12 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       )}
       {!fashion && !isTopwearListing && !isMenFashionListing && <div className="page-heading shop-page-heading"><div><span className="eyebrow">The local marketplace</span><h1>{isBudgetListing || browseGroup ? shopHeading : "Shop Local"}</h1><p>{isBudgetListing ? `Browse products priced at ${formatCurrency(budgetLimit)} or less${category === "All" ? " across all categories." : ` in ${category}.`}` : browseGroup ? "Discover products from neighbourhood sellers, including local and handmade finds." : "Discover everyday essentials and unique finds from independent local sellers."}</p></div><span>{visible.length} products</span></div>}
       <div className="shop-layout">
-        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : categoryId === "fashion-men" || isSareeListing ? (
+        {fashion ? <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback} sort={sortOrder} model={fashion} change={setSearchParams} clear={clearFashion} /> : (
+          <>
+          {mobileCatalogue && <FashionControls products={categoryProducts} sorted={visible} demo={catalogueDemoFallback}
+            sort={sortOrder} model={mobileCatalogue} change={setSearchParams} clear={clearMobileCatalogueFilters}
+            mobileOnly includeCatalogueAttributes />}
+          {categoryId === "fashion-men" || isSareeListing ? (
           <ProductFilters
             products={filterProducts}
             filters={formalFilters}
@@ -2942,7 +2967,7 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             showCategoryHierarchy={!isSareeListing}
             filterSections={activeFilterSections}
           />
-        ) : (
+          ) : (
           <aside className={`filters shop-filters ${filtersOpen ? "is-open" : ""}`}>
             <button type="button" className="filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Browse categories <span>{filtersOpen ? "−" : "+"}</span></button>
             <div className="filters-list">
@@ -2961,6 +2986,8 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
               </div>
             </div>
           </aside>
+          )}
+          </>
         )}
         <section className="shop-results">
           {fashion ? <FashionSummary model={fashion} change={setSearchParams} clear={clearFashion}
@@ -5800,14 +5827,6 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
   );
 }
 
-const ACCOUNT_NAV_GROUPS = [
-  { label: "My Orders", items: [["orders", "All Orders", "package"], ["track-order", "Track Order", "navigation"], ["returns", "Returns & Refunds", "refund"]] },
-  { label: "Account Settings", items: [["profile", "Profile Information", "user"], ["addresses", "Manage Addresses", "pin"], ["security", "Security Settings", "shield"], ["preferences", "Notification Preferences", "sliders"]] },
-  { label: "Payments", items: [["payments-upi", "Saved UPI", "wallet"], ["payments-cards", "Saved Cards", "wallet"], ["refund-history", "Refund History", "refund"]] },
-  { label: "My Stuff", items: [["rewards-hub", "Rewards Hub", "gift"], ["rewards", "My Rewards & Coins", "gift"], ["reward-history", "Reward History", "clock"], ["vouchers", "My Vouchers & Coupons", "coupon"], ["gift-cards", "Gift Cards", "gift"], ["referrals", "Refer & Earn", "gift"], ["savings", "My Savings", "spark"], ["shop-again", "Shop Again", "refresh"], ["reviews", "My Reviews & Ratings", "review"], ["notifications", "All Notifications", "bell"], ["wishlist", "My Wishlist", "heart"], ["recently-viewed", "Recently Viewed", "clock"], ["local-stores", "My Favourite Stores", "store"], ["impact", "My Local Impact", "store"], ["journey", "Shopping Journey", "timeline"]] },
-  { label: "Help & Support", items: [["help-center", "Help Centre", "headset"], ["support", "Customer Support", "message"], ["tickets", "My Support Tickets", "message"], ["faqs", "FAQs", "document"]] },
-];
-
 function AccountProfileSection({
   user,
   name,
@@ -6051,23 +6070,7 @@ function Account({
   }
 
   return (
-    <main className="account-page">
-      <div className="account-hub">
-        <aside className="account-sidebar">
-          <section className="account-greeting-card" aria-label="Customer greeting">
-            {profilePhoto ? <img src={profilePhoto} alt="" /> : <span>{(name || "C").slice(0, 1).toUpperCase()}</span>}
-            <div><small>Welcome back</small><strong>{name || "Customer"}</strong><span>{email}</span></div>
-          </section>
-          <nav className="account-hub-nav" aria-label="Personal Shopping Hub navigation">
-            <button type="button" className={`account-nav-overview${activeSection === "overview" ? " is-active" : ""}`} aria-current={activeSection === "overview" ? "page" : undefined} onClick={() => selectSection("overview")}><Icon name="home" size={17} />Account Overview</button>
-            {ACCOUNT_NAV_GROUPS.map((group) => <section className="account-nav-group" key={group.label} aria-label={group.label}>
-              <h2>{group.label}</h2>
-              {group.items.map(([id, label, icon]) => <button type="button" key={id} className={activeSection === id ? "is-active" : ""} aria-current={activeSection === id ? "page" : undefined} onClick={() => selectSection(id)}><Icon name={icon} size={17} />{label}</button>)}
-            </section>)}
-            <button type="button" className="account-hub-logout" onClick={onSignOut}><Icon name="logout" size={17} />Logout</button>
-          </nav>
-        </aside>
-        <section className="account-hub-content">
+    <AccountLayout user={user} name={name} email={email} profilePhoto={profilePhoto} onSignOut={onSignOut} IconComponent={Icon}>
           {activeSection === "overview" && <AccountOverview user={user} profilePhoto={profilePhoto} name={name} orders={orders.filter((order) => order.customerId === user.id)} wishlistEntries={wishlistEntries} onSelect={selectSection} />}
           {activeSection === "profile" && <AccountProfileSection user={user} name={name} email={email} phoneDigits={phoneDigits} dateOfBirth={dateOfBirth} setDateOfBirth={setDateOfBirth} profilePhoto={profilePhoto} editingField={editingField} setEditingField={setEditingField} setName={setName} setEmail={setEmail} setPhoneDigits={setPhoneDigits} setProfilePhoto={setProfilePhoto} setPhotoError={setPhotoError} setVerifiedEmail={setVerifiedEmail} verifiedEmail={verifiedEmail} normalizedEmail={normalizedEmail} profileError={profileError} profileFeedback={profileFeedback} photoError={photoError} saveProfile={saveProfile} cancelProfileEdit={cancelProfileEdit} onUserUpdated={onUserUpdated} onSignOut={onSignOut} onSelect={selectSection} />}
           {activeSection === "addresses" && <AddressBookSection user={user} onUserUpdated={onUserUpdated} />}
@@ -6096,9 +6099,7 @@ function Account({
               : <div className="empty-state compact"><p>No orders are available for this account.</p></div>}</section>
             <section className="panel" id="reviews"><h2>My reviews</h2><div className="empty-state compact"><p>No reviews are available for this account.</p></div></section>
           </>}
-        </section>
-      </div>
-    </main>
+    </AccountLayout>
   );
 }
 
@@ -9748,7 +9749,7 @@ export default function App() {
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
   const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
-  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute;
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !isCheckoutFlowPage && !menuOpen;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
@@ -9795,10 +9796,10 @@ export default function App() {
           <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
             loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueState.status} catalogueError={catalogueState.error} catalogueDemoFallback={useDemoCatalogue} />} />
-<Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} />} />
-<Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
+<Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} setCouponCode={setCouponCode} />} />
+<Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} onSignOut={signOut} AccountIcon={Icon} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
 <Route path="/reward-history" element={authState.user?.role === "customer" ? <RewardHistoryPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your reward history.", returnTo: "/reward-history" }} />} />
-<Route path="/vouchers" element={authState.user?.role === "customer" ? <VouchersPage user={authState.user} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your vouchers.", returnTo: "/vouchers" }} />} />
+<Route path="/vouchers" element={authState.user?.role === "customer" ? <VouchersPage user={authState.user} setCouponCode={setCouponCode} onSignOut={signOut} AccountIcon={Icon} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your vouchers.", returnTo: "/vouchers" }} />} />
 <Route path="/exclusive-offers" element={authState.user?.role === "customer" ? <ExclusiveOffersPage user={authState.user} products={allProducts} businesses={businesses} salesSlides={salesSlides} homeCampaigns={homeCampaigns} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view exclusive offers.", returnTo: "/exclusive-offers" }} />} />
 <Route path="/gift-cards" element={authState.user?.role === "customer" ? <GiftCardsPage user={authState.user} onAdd={addToCart} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view demo gift cards.", returnTo: "/gift-cards" }} />} />
 <Route path="/refer-and-earn" element={authState.user?.role === "customer" ? <ReferAndEarnPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view Refer & Earn.", returnTo: "/refer-and-earn" }} />} />
