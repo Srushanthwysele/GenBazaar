@@ -1,6 +1,12 @@
 import { buildCategoryBrowseUrl } from "./categoryNavigation.js";
 import { MEN_FASHION_LANDING } from "./menFashionLanding.js";
 
+export const HANDMADE_SUBCATEGORY_ROUTE = "/handmade-products/:subcategory";
+
+export function buildHandmadeSubcategoryUrl(subcategoryId) {
+  return `/handmade-products/${encodeURIComponent(subcategoryId)}`;
+}
+
 const imagePath = (folder, filename) => `/images/categories/${folder}/${filename}.webp`;
 
 function card(folder, name, filename, source, groupId, subcategoryId, filter, alt = `${name} collection`) {

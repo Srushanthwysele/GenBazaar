@@ -7,6 +7,8 @@ import {
   CATEGORY_LANDING_PAGES,
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
   HANDMADE_PRODUCTS,
+  HANDMADE_SUBCATEGORY_ROUTE,
+  buildHandmadeSubcategoryUrl,
 } from "./categoryLandingPages.js";
 import { DEMO_PRODUCT_CATALOG } from "./demoProductCatalog.js";
 import {
@@ -91,7 +93,11 @@ test("handmade page contains all 42 requested products in their subcategories", 
 
   assert.equal(HANDMADE_PRODUCTS.length, 42);
   assert.equal(items.length, 7);
+  assert.equal(HANDMADE_SUBCATEGORY_ROUTE, "/handmade-products/:subcategory");
+  assert.equal(new Set(items.map((item) => item.subcategoryId)).size, items.length);
   for (const item of items) {
+    const routeUrl = new URL(buildHandmadeSubcategoryUrl(item.subcategoryId), "https://example.test");
+    assert.equal(routeUrl.pathname, `/handmade-products/${item.subcategoryId}`);
     assert.deepEqual(item.products.map((product) => product.name), expected[item.subcategoryId]);
     assert.ok(item.products.every((product) => product.categoryId === "handmade-products"));
     assert.ok(item.products.every((product) => product.subcategory === item.subcategoryId));
