@@ -11,15 +11,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  BusinessStatus,
   FulfillmentMode,
   InventoryReservationStatus,
   OrderStatus,
   PaymentStatus,
   Prisma,
-  ProductStatus,
-  UserStatus,
-  VerificationStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -27,6 +23,8 @@ import { DeliveryService } from './delivery.service';
 import { CheckoutQuoteDto, CreateCheckoutOrderDto } from './dto/checkout.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { InventoryReservationService } from './inventory-reservation.service';
+import { updateParentOrderStatus } from './parent-order-status';
+import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
 
 const PRODUCT_INCLUDE = {
   business: true,
@@ -330,19 +328,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     const products = await tx.product.findMany({
       where: {
         id: { in: input.items.map((item) => item.productId) },
-        status: ProductStatus.APPROVED,
-        business: {
-          is: {
-            status: BusinessStatus.ACTIVE,
-            seller: {
-              is: {
-                verificationStatus: VerificationStatus.APPROVED,
-                user: { is: { status: UserStatus.ACTIVE } },
-              },
-            },
-          },
-        },
-        category: { is: { active: true } },
+        ...PUBLISHED_PRODUCT_FILTER,
       },
       include: PRODUCT_INCLUDE,
     });
@@ -575,19 +561,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     const products = await this.prisma.product.findMany({
       where: {
         id: { in: productIds },
-        status: ProductStatus.APPROVED,
-        business: {
-          is: {
-            status: BusinessStatus.ACTIVE,
-            seller: {
-              is: {
-                verificationStatus: VerificationStatus.APPROVED,
-                user: { is: { status: UserStatus.ACTIVE } },
-              },
-            },
-          },
-        },
-        category: { is: { active: true } },
+        ...PUBLISHED_PRODUCT_FILTER,
       },
       select: {
         id: true,
@@ -773,7 +747,11 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async cancelCheckout(userId: string, orderId: string) {
+  async cancelCheckout(
+    userId: string,
+    orderId: string,
+    reason = 'Customer cancelled before payment was verified.',
+  ) {
     await this.reservations.expireReservations();
     const order = await this.prisma.order.findFirst({
       where: {
@@ -793,8 +771,47 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     if (order.status === OrderStatus.CANCELLED) {
       return { orderId, status: 'cancelled', idempotent: true };
     }
+    if (
+      order.status !== OrderStatus.PLACED ||
+      order.paymentStatus !== PaymentStatus.PENDING
+    ) {
+      throw new ConflictException(
+        'Only an unpaid order with an active reservation can be cancelled here.',
+      );
+    }
+
+    const cancellationReason = reason.trim();
+    if (!cancellationReason) {
+      throw new BadRequestException('A cancellation reason is required.');
+    }
+    let idempotent = false;
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE
+      `);
+      const current = await tx.order.findFirst({
+        where: {
+          id: orderId,
+          customer: { is: { userId } },
+        },
+        select: { status: true, paymentStatus: true },
+      });
+      if (!current) {
+        throw new NotFoundException('Order not found.');
+      }
+      if (current.status === OrderStatus.CANCELLED) {
+        idempotent = true;
+        return;
+      }
+      if (
+        current.status !== OrderStatus.PLACED ||
+        current.paymentStatus !== PaymentStatus.PENDING
+      ) {
+        throw new ConflictException(
+          'Only an unpaid order with an active reservation can be cancelled here.',
+        );
+      }
       await this.reservations.releaseInTransaction(
         tx,
         orderId,
@@ -802,16 +819,26 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       );
       await tx.order.update({
         where: { id: orderId },
-        data: {
-          status: OrderStatus.CANCELLED,
-          paymentStatus: PaymentStatus.FAILED,
-        },
+        data: { paymentStatus: PaymentStatus.FAILED },
       });
+      await tx.sellerOrder.updateMany({
+        where: { orderId },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      await updateParentOrderStatus(tx, orderId);
       await tx.payment.updateMany({
         where: { orderId, status: PaymentStatus.PENDING },
         data: { status: PaymentStatus.FAILED },
       });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          action: 'Customer cancelled pending checkout',
+          record: orderId,
+          details: cancellationReason,
+        },
+      });
     });
-    return { orderId, status: 'cancelled' };
+    return { orderId, status: 'cancelled', ...(idempotent ? { idempotent } : {}) };
   }
 }

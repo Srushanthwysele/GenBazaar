@@ -28,6 +28,8 @@
 .category-shopping-image { display: block; aspect-ratio: 3 / 4; overflow: hidden; background: #edece5; }
 .category-shopping-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .38s ease; }
 .category-shopping-card:hover .category-shopping-image img { transform: scale(1.055); }
+.category-shopping-card.is-unavailable { box-shadow: none; }
+.category-shopping-card.is-unavailable .category-shopping-copy > span { color: #777a6e; }
 .category-shopping-copy { min-height: 72px; padding: 11px 12px; display: grid; align-content: center; gap: 5px; background: linear-gradient(120deg, #fff 0%, #f8f6ef 100%); }
 .category-shopping-copy strong { overflow: hidden; color: var(--deep-olive); font-size: 14px; line-height: 1.3; text-overflow: ellipsis; }
 .category-shopping-copy > span { display: flex; align-items: center; gap: 5px; color: #727765; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }

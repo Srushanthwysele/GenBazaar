@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BusinessActivationStatus,
   BusinessStatus,
   OrderStatus,
   PaymentStatus,
@@ -13,6 +15,9 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { createReadStream } from 'node:fs';
+import {
+  BusinessActivationReviewDto,
+} from './dto/business-activation-review.dto';
 import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerStatusDto,
@@ -62,6 +67,49 @@ function parseAuditDetails(details: string | null): {
 
 function formatStatus(status: string): string {
   return status === 'DRAFT' ? 'not_submitted' : status.toLowerCase();
+}
+
+function requiredSellerDocumentTypes(
+  gstStatus: string | null,
+  conditionalIds: string[],
+): Set<string> {
+  const requiredTypes = new Set([
+    'pan',
+    'photo_id',
+    'address_proof',
+    'bank_proof',
+  ]);
+  if (gstStatus === 'gst_registered') requiredTypes.add('gst_registration');
+  if (gstStatus === 'gst_enrolment') requiredTypes.add('gst_enrolment');
+  const conditionalDocumentTypes: Record<string, string> = {
+    food_fssai: 'fssai',
+    food_manufacturing: 'food_manufacturing_licence',
+    food_supplier_invoices: 'food_supplier_invoices',
+    food_premises_permission: 'food_premises_permission',
+    electronics_import: 'electronics_import_compliance',
+    beauty_supplier_evidence: 'beauty_supplier_evidence',
+    beauty_brand_authorisation: 'brand_authorisation',
+    general_supplier_invoices: 'general_supplier_invoices',
+    general_brand_authorisation: 'brand_authorisation',
+    general_safety_certification: 'product_safety_certification',
+    health_medical_device: 'medical_device_sale_registration',
+    health_cosmetics: 'health_cosmetics_compliance',
+    health_food: 'fssai',
+    health_other_regulated: 'health_product_compliance',
+    shop_permission: 'shop_permission',
+    registrant_authorisation: 'letter_of_authority',
+    manufacturing_licence: 'manufacturing_licence',
+    import_export: 'importer_exporter_code',
+    electronics_bis: 'bis_certificate',
+    electronics_brand_authorisation: 'brand_authorisation',
+    beauty_manufacturing: 'cosmetics_manufacturing_licence',
+    beauty_import: 'cosmetics_import_registration',
+  };
+  for (const conditionId of conditionalIds) {
+    const documentType = conditionalDocumentTypes[conditionId];
+    if (documentType) requiredTypes.add(documentType);
+  }
+  return requiredTypes;
 }
 
 @Injectable()
@@ -493,6 +541,17 @@ export class AdminService {
             id: true,
             name: true,
             description: true,
+            status: true,
+            activationStatus: true,
+            activationReviewReason: true,
+            activationRequestedAt: true,
+            activationReviewedAt: true,
+            activationReviewer: { select: { name: true } },
+            addressLine: true,
+            area: true,
+            city: true,
+            state: true,
+            postalCode: true,
             createdAt: true,
             documents: {
               select: {
@@ -588,7 +647,17 @@ export class AdminService {
         sellerType: seller.sellerType ?? '',
         type: seller.sellerType ?? '',
         businessName: business?.name ?? seller.user.name,
-        businessAddress: '',
+        businessAddress: business
+          ? [
+              business.addressLine,
+              business.area,
+              business.city,
+              business.state,
+              business.postalCode,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : '',
         description: business?.description ?? '',
         selectedProductTypes: seller.selectedProductTypes,
         selectedSubcategories: seller.selectedSubcategories,
@@ -625,6 +694,20 @@ export class AdminService {
           files: [{ name: document.name }],
         })) ?? [] : [],
         status,
+        sellerAccountStatus: seller.user.status.toLowerCase(),
+        sellerVerificationStatus: seller.verificationStatus.toLowerCase(),
+        businessStatus: business?.status.toLowerCase() ?? 'not_submitted',
+        businessActivationStatus:
+          business?.status === BusinessStatus.ACTIVE
+            ? 'active'
+            : business?.activationStatus.toLowerCase() ?? 'draft',
+        businessActivationReason: business?.activationReviewReason ?? null,
+        businessActivationRequestedAt:
+          business?.activationRequestedAt?.toISOString() ?? null,
+        businessActivationReviewedAt:
+          business?.activationReviewedAt?.toISOString() ?? null,
+        businessActivationReviewer:
+          business?.activationReviewer?.name ?? null,
         statusReason: currentStatusReason
           ? {
               reason: currentStatusReason.reason,
@@ -718,55 +801,73 @@ export class AdminService {
           gstStatus: true,
           healthBusinessType: true,
           signatureStatus: true,
-          businesses: { select: { id: true, documents: { select: { type: true } } } },
+          verificationStatus: true,
+          user: { select: { status: true } },
+          businesses: {
+            select: {
+              id: true,
+              status: true,
+              documents: {
+                select: {
+                  type: true,
+                  status: true,
+                  version: true,
+                  createdAt: true,
+                },
+                orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+          },
         },
       });
       if (!seller) throw new NotFoundException('Seller account not found.');
 
       if (input.action === 'approve') {
+        if (seller.user.status !== UserStatus.ACTIVE) {
+          throw new BadRequestException(
+            `Seller account status is ${seller.user.status.toLowerCase()}. Restore the account before approving seller eligibility.`,
+          );
+        }
+        if (!seller.businesses.length) {
+          throw new BadRequestException(
+            'A business profile is required before approving seller eligibility.',
+          );
+        }
+        const requiredTypes = requiredSellerDocumentTypes(
+          seller.gstStatus,
+          seller.conditionalIds,
+        );
+        const latestByType = new Map<string, VerificationStatus>();
+        for (const document of seller.businesses[0].documents) {
+          if (!latestByType.has(document.type)) {
+            latestByType.set(document.type, document.status);
+          }
+        }
+        const approvedTypes = new Set(
+          [...latestByType]
+            .filter(([, status]) => status === VerificationStatus.APPROVED)
+            .map(([type]) => type),
+        );
+        const missing = [...requiredTypes].filter(
+          (documentType) => !approvedTypes.has(documentType),
+        );
+        if (missing.length) {
+          throw new BadRequestException(
+            `Approve every required verification document first: ${missing.join(', ')}.`,
+          );
+        }
         if (seller.signatureStatus !== 'VERIFIED') {
-          throw new BadRequestException('Seller agreement eSign must be verified by the configured provider before account approval.');
+          throw new BadRequestException(
+            'Seller agreement eSign must be verified by the configured provider before account approval.',
+          );
         }
-        const requiredTypes = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof']);
-        requiredTypes.add(seller.gstStatus === 'gst_registered' ? 'gst_registration' : 'gst_enrolment');
-        const conditionalDocumentTypes: Record<string, string> = {
-          food_fssai: 'fssai',
-          food_manufacturing: 'food_manufacturing_licence',
-          food_supplier_invoices: 'food_supplier_invoices',
-          food_premises_permission: 'food_premises_permission',
-          electronics_import: 'electronics_import_compliance',
-          beauty_supplier_evidence: 'beauty_supplier_evidence',
-          beauty_brand_authorisation: 'brand_authorisation',
-          general_supplier_invoices: 'general_supplier_invoices',
-          general_brand_authorisation: 'brand_authorisation',
-          general_safety_certification: 'product_safety_certification',
-          health_medical_device: 'medical_device_sale_registration',
-          health_cosmetics: 'health_cosmetics_compliance',
-          health_food: 'fssai',
-          health_other_regulated: 'health_product_compliance',
-        };
-        for (const [conditionId, documentType] of Object.entries(conditionalDocumentTypes)) {
-          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        if (seller.conditionalIds.includes('electronics_bis')) requiredTypes.add('bis_certificate');
-        if (seller.conditionalIds.includes('electronics_brand_authorisation')) requiredTypes.add('brand_authorisation');
-        if (seller.conditionalIds.includes('beauty_manufacturing')) requiredTypes.add('cosmetics_manufacturing_licence');
-        if (seller.conditionalIds.includes('beauty_import')) requiredTypes.add('cosmetics_import_registration');
-        const sellerConditions: Record<string, string> = {
-          shop_permission: 'shop_permission',
-          registrant_authorisation: 'letter_of_authority',
-          manufacturing_licence: 'manufacturing_licence',
-          import_export: 'importer_exporter_code',
-        };
-        for (const [conditionId, documentType] of Object.entries(sellerConditions)) {
-          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        const providedTypes = new Set(seller.businesses.flatMap((business) => business.documents.map((document) => document.type)));
-        const missing = [...requiredTypes].filter((documentType) => !providedTypes.has(documentType));
-        if (missing.length) throw new BadRequestException(`Cannot approve this seller until required verification documents are received: ${missing.join(', ')}.`);
       }
 
-      if (input.action === 'suspend' || input.action === 'reactivate') {
+      if (
+        input.action === 'suspend' ||
+        input.action === 'reactivate'
+      ) {
         await tx.user.update({
           where: { id: seller.userId },
           data: {
@@ -794,17 +895,24 @@ export class AdminService {
               input.action === 'reject' ? (input.reason?.trim() ?? '') : null,
           },
         });
-        await tx.business.updateMany({
-          where: { seller: { userId: seller.userId } },
-          data: { status: input.action === 'approve' ? 'ACTIVE' : 'INACTIVE' },
-        });
-        await tx.businessDocument.updateMany({
-          where: { business: { seller: { userId: seller.userId } } },
-          data: {
-            status: input.action === 'approve' ? VerificationStatus.APPROVED : VerificationStatus.REJECTED,
-            reason: input.action === 'reject' ? (input.reason?.trim() ?? null) : null,
-          },
-        });
+        if (input.action === 'reject') {
+          await tx.business.updateMany({
+            where: { seller: { userId: seller.userId } },
+            data: { status: BusinessStatus.INACTIVE },
+          });
+        }
+        if (input.action === 'reject') {
+          await tx.businessDocument.updateMany({
+            where: {
+              business: { seller: { userId: seller.userId } },
+              status: { not: VerificationStatus.APPROVED },
+            },
+            data: {
+              status: VerificationStatus.REJECTED,
+              reason: input.reason?.trim() ?? null,
+            },
+          });
+        }
       }
 
       await tx.auditLog.create({
@@ -820,6 +928,295 @@ export class AdminService {
       });
     });
     return { sellerId, action: input.action };
+  }
+
+  async listBusinessActivationRequests() {
+    const businesses = await this.prisma.business.findMany({
+      where: { activationStatus: BusinessActivationStatus.PENDING },
+      orderBy: [{ activationRequestedAt: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        sellerId: true,
+        name: true,
+        description: true,
+        businessType: true,
+        ownerName: true,
+        subcategory: true,
+        yearEstablished: true,
+        addressLine: true,
+        area: true,
+        district: true,
+        city: true,
+        state: true,
+        postalCode: true,
+        pickupAddress: true,
+        landmark: true,
+        ownerPhone: true,
+        businessPhone: true,
+        businessEmail: true,
+        whatsapp: true,
+        openingHours: true,
+        status: true,
+        activationStatus: true,
+        activationRequestedAt: true,
+        activationReviewReason: true,
+        activationReviewedAt: true,
+        activationReviewer: { select: { name: true } },
+        categories: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+            parent: { select: { name: true, active: true } },
+          },
+          orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+        },
+        documents: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            status: true,
+            version: true,
+            reason: true,
+            reviewerName: true,
+            reviewedAt: true,
+            submittedAt: true,
+          },
+          orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+        },
+        seller: {
+          select: {
+            verificationStatus: true,
+            gstStatus: true,
+            conditionalIds: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                status: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return businesses.map((business) => {
+      const requiredTypes = requiredSellerDocumentTypes(
+        business.seller.gstStatus,
+        business.seller.conditionalIds,
+      );
+      const latestByType = new Set<string>();
+      const documents = business.documents.map((document) => {
+        const required = requiredTypes.has(document.type);
+        const current = !latestByType.has(document.type);
+        latestByType.add(document.type);
+        return {
+          id: document.id,
+          name: document.name,
+          type: document.type,
+          status: document.status.toLowerCase(),
+          version: document.version,
+          reason: document.reason,
+          reviewerName: document.reviewerName,
+          reviewedAt: document.reviewedAt?.toISOString() ?? null,
+          submittedAt: document.submittedAt?.toISOString() ?? null,
+          required,
+          current,
+        };
+      });
+
+      return {
+        id: business.id,
+        sellerId: business.seller.user.id,
+        name: business.name,
+        description: business.description,
+        businessType: business.businessType,
+        ownerName: business.ownerName,
+        subcategory: business.subcategory,
+        yearEstablished: business.yearEstablished,
+        addressLine: business.addressLine,
+        area: business.area,
+        district: business.district,
+        city: business.city,
+        state: business.state,
+        postalCode: business.postalCode,
+        pickupAddress: business.pickupAddress,
+        landmark: business.landmark,
+        ownerPhone: business.ownerPhone,
+        businessPhone: business.businessPhone,
+        email: business.businessEmail,
+        whatsapp: business.whatsapp,
+        openingHours: business.openingHours,
+        status: business.status.toLowerCase(),
+        activationStatus: business.activationStatus.toLowerCase(),
+        activationRequestedAt:
+          business.activationRequestedAt?.toISOString() ?? null,
+        activationReviewReason: business.activationReviewReason,
+        activationReviewedAt:
+          business.activationReviewedAt?.toISOString() ?? null,
+        activationReviewer: business.activationReviewer?.name ?? null,
+        categories: business.categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          active:
+            category.active &&
+            (category.parent === null || category.parent.active),
+          parentName: category.parent?.name ?? null,
+        })),
+        documents,
+        seller: {
+          id: business.seller.user.id,
+          name: business.seller.user.name,
+          email: business.seller.user.email,
+          phone: business.seller.user.phone,
+          accountStatus: business.seller.user.status.toLowerCase(),
+          verificationStatus:
+            business.seller.verificationStatus.toLowerCase(),
+        },
+      };
+    });
+  }
+
+  async reviewBusinessActivation(
+    businessId: string,
+    input: BusinessActivationReviewDto,
+    actor: AuthUser,
+  ) {
+    const reason = input.reason?.trim() ?? '';
+    if (input.decision === 'reject' && !reason) {
+      throw new BadRequestException(
+        'Provide a reason when rejecting business activation.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Business"
+        WHERE "id" = ${businessId}::uuid
+        FOR UPDATE
+      `;
+      const business = await tx.business.findUnique({
+        where: { id: businessId },
+        select: {
+          id: true,
+          sellerId: true,
+          status: true,
+          activationStatus: true,
+          seller: {
+            select: {
+              verificationStatus: true,
+              gstStatus: true,
+              conditionalIds: true,
+              user: { select: { status: true } },
+            },
+          },
+          documents: {
+            select: {
+              type: true,
+              status: true,
+              version: true,
+              createdAt: true,
+            },
+            orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+          },
+        },
+      });
+      if (!business) throw new NotFoundException('Business was not found.');
+      if (business.activationStatus !== BusinessActivationStatus.PENDING) {
+        throw new ConflictException(
+          'This business activation request is no longer pending review.',
+        );
+      }
+
+      if (input.decision === 'approve') {
+        if (business.status === BusinessStatus.SUSPENDED) {
+          throw new BadRequestException(
+            'This business is suspended. Review the suspension before activation.',
+          );
+        }
+        if (business.seller.user.status !== UserStatus.ACTIVE) {
+          throw new BadRequestException(
+            `Seller account status is ${business.seller.user.status.toLowerCase()}. Restore the account before business activation.`,
+          );
+        }
+        if (
+          business.seller.verificationStatus !== VerificationStatus.APPROVED
+        ) {
+          throw new BadRequestException(
+            `Seller verification status is ${business.seller.verificationStatus.toLowerCase()}. Approve seller verification before business activation.`,
+          );
+        }
+
+        const latestByType = new Map<string, VerificationStatus>();
+        for (const document of business.documents) {
+          if (!latestByType.has(document.type)) {
+            latestByType.set(document.type, document.status);
+          }
+        }
+        const missing = [
+          ...requiredSellerDocumentTypes(
+            business.seller.gstStatus,
+            business.seller.conditionalIds,
+          ),
+        ].filter(
+          (documentType) =>
+            latestByType.get(documentType) !== VerificationStatus.APPROVED,
+        );
+        if (missing.length) {
+          throw new BadRequestException(
+            `Approve every required seller document before business activation: ${missing.join(', ')}.`,
+          );
+        }
+      }
+
+      const reviewedAt = new Date();
+      const approved = input.decision === 'approve';
+      const updated = await tx.business.updateMany({
+        where: {
+          id: business.id,
+          status: business.status,
+          activationStatus: BusinessActivationStatus.PENDING,
+        },
+        data: {
+          ...(approved ? { status: BusinessStatus.ACTIVE } : {}),
+          activationStatus: approved
+            ? BusinessActivationStatus.APPROVED
+            : BusinessActivationStatus.REJECTED,
+          activationReviewReason: approved ? null : reason,
+          activationReviewedAt: reviewedAt,
+          activationReviewedBy: actor.id,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'Business activation request changed during review. Refresh and try again.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: approved
+            ? 'Business activation approved'
+            : 'Business activation rejected',
+          record: business.id,
+          details: JSON.stringify({
+            sellerId: business.sellerId,
+            reason: approved ? '' : reason,
+          }),
+        },
+      });
+    });
+
+    return {
+      businessId,
+      decision: input.decision,
+      reason: input.decision === 'reject' ? reason : null,
+    };
   }
 
   async listProducts() {
@@ -843,7 +1240,7 @@ export class AdminService {
           select: {
             name: true,
             active: true,
-            parent: { select: { active: true } },
+            parent: { select: { name: true, active: true } },
           },
         },
       },
@@ -875,15 +1272,31 @@ export class AdminService {
         !product.category.active ||
         (product.category.parent && !product.category.parent.active)
       ) {
-        publicationBlockers.push('Product category is inactive.');
+        publicationBlockers.push(
+          product.category.parent && !product.category.parent.active
+            ? `Parent category ${product.category.parent.name} is inactive.`
+            : `Product category ${product.category.name} is inactive.`,
+        );
       }
 
       return {
         id: product.id,
         name: product.name,
+        updatedAt: product.updatedAt.toISOString(),
         seller: product.business.name,
         sellerId: product.business.seller.userId,
         category: product.category.name,
+        categoryStatus:
+          product.category.active &&
+          (!product.category.parent || product.category.parent.active)
+            ? 'active'
+            : 'inactive',
+        parentCategory: product.category.parent?.name ?? null,
+        parentCategoryStatus: product.category.parent
+          ? product.category.parent.active
+            ? 'active'
+            : 'inactive'
+          : null,
         price: Number(product.price),
         status: product.status.toLowerCase(),
         businessStatus: product.business.status.toLowerCase(),
@@ -900,32 +1313,100 @@ export class AdminService {
     productId: string,
     status: 'approved' | 'rejected' | 'inactive',
     actor: AuthUser,
+    reason: string | undefined,
+    expectedUpdatedAt: string,
   ) {
-    const product = await this.prisma.product.findUnique({
-      where: { id: productId },
-      select: { id: true },
-    });
-    if (!product) throw new NotFoundException('Product not found.');
+    const normalizedReason = reason?.trim();
+    if (status === 'rejected' && !normalizedReason) {
+      throw new BadRequestException(
+        'Provide a reason when rejecting a product.',
+      );
+    }
+    if (normalizedReason && normalizedReason.length > 1000) {
+      throw new BadRequestException(
+        'Product review reasons must be 1000 characters or fewer.',
+      );
+    }
+    const expectedDate = new Date(expectedUpdatedAt);
+    if (Number.isNaN(expectedDate.getTime())) {
+      throw new BadRequestException('A valid product version is required.');
+    }
+
     const nextStatus =
       status === 'approved'
         ? ProductStatus.APPROVED
         : status === 'rejected'
           ? ProductStatus.REJECTED
           : ProductStatus.INACTIVE;
-    await this.prisma.$transaction([
-      this.prisma.product.update({
-        where: { id: product.id },
-        data: { status: nextStatus },
-      }),
-      this.prisma.auditLog.create({
+
+    await this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: {
+          id: true,
+          status: true,
+          updatedAt: true,
+          sellerMetadata: true,
+        },
+      });
+      if (!product) throw new NotFoundException('Product not found.');
+      if (product.updatedAt.getTime() !== expectedDate.getTime()) {
+        throw new ConflictException(
+          'This product changed after you opened it. Refresh the review queue.',
+        );
+      }
+
+      const expectedStatus =
+        status === 'inactive' ? ProductStatus.APPROVED : ProductStatus.PENDING;
+      if (product.status !== expectedStatus) {
+        throw new ConflictException(
+          status === 'inactive'
+            ? 'Only approved products can be deactivated.'
+            : 'Only products pending review can be approved or rejected.',
+        );
+      }
+
+      const metadata =
+        product.sellerMetadata &&
+        typeof product.sellerMetadata === 'object' &&
+        !Array.isArray(product.sellerMetadata)
+          ? { ...product.sellerMetadata }
+          : {};
+      if (status === 'rejected') {
+        metadata.adminReviewReason = normalizedReason!;
+      } else if (status === 'approved') {
+        delete metadata.adminReviewReason;
+      }
+
+      const updated = await tx.product.updateMany({
+        where: {
+          id: product.id,
+          status: expectedStatus,
+          updatedAt: product.updatedAt,
+        },
+        data: {
+          status: nextStatus,
+          ...(status !== 'inactive' ? { sellerMetadata: metadata } : {}),
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'This product changed while the review was in progress. Refresh the review queue.',
+        );
+      }
+
+      await tx.auditLog.create({
         data: {
           actorId: actor.id,
           action: `Product ${status}`,
           record: product.id,
-          details: JSON.stringify({ status }),
+          details: JSON.stringify({
+            status,
+            ...(status === 'rejected' ? { reason: normalizedReason } : {}),
+          }),
         },
-      }),
-    ]);
+      });
+    });
     return { productId, status };
   }
 

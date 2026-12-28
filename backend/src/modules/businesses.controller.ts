@@ -36,6 +36,12 @@ export class BusinessesController {
     return this.businesses.createProfile(user.id, input);
   }
 
+  @Post('me/activation-request')
+  requestActivation(@CurrentUser() user: AuthUser) {
+    this.assertSeller(user);
+    return this.businesses.requestActivation(user.id);
+  }
+
   @Patch('me/profile')
   updateProfile(
     @CurrentUser() user: AuthUser,

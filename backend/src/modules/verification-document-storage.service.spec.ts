@@ -58,6 +58,49 @@ describe('VerificationDocumentStorageService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('rejects unsupported MIME types and files larger than 5 MB', async () => {
+    const pdf = Buffer.from('%PDF-1.7');
+    await expect(
+      storage.save({
+        buffer: pdf,
+        mimetype: 'text/html',
+        originalname: 'proof.pdf',
+        size: pdf.length,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 1);
+    await expect(
+      storage.save({
+        buffer: oversized,
+        mimetype: 'application/pdf',
+        originalname: 'proof.pdf',
+        size: oversized.length,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects storage configured inside the public web directory', async () => {
+    process.env.SELLER_DOCUMENT_STORAGE_DIR = join(
+      process.cwd(),
+      'public',
+      'seller-documents',
+    );
+    storage = new VerificationDocumentStorageService();
+    const content = Buffer.from('%PDF-1.7');
+
+    await expect(
+      storage.save({
+        buffer: content,
+        mimetype: 'application/pdf',
+        originalname: 'proof.pdf',
+        size: content.length,
+      }),
+    ).rejects.toThrow(
+      'SELLER_DOCUMENT_STORAGE_DIR must be outside the public directory.',
+    );
+  });
+
   it('does not resolve a path supplied instead of a storage key', async () => {
     await expect(storage.getPath('../outside.pdf')).rejects.toBeInstanceOf(
       NotFoundException,

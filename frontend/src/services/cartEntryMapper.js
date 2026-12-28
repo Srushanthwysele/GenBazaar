@@ -1,3 +1,5 @@
+import { resolveApiAssetUrl } from "./api.js";
+
 export function cartEntryFromApi(item) {
   const price = Number(item.price);
   return {
@@ -7,8 +9,13 @@ export function cartEntryFromApi(item) {
     description: item.description,
     price,
     originalPrice: Number(item.originalPrice ?? price),
-    image: item.image,
-    images: item.images || [],
+    image: resolveApiAssetUrl(item.image),
+    images: Array.isArray(item.images)
+      ? item.images.map((image) => ({
+        ...image,
+        url: resolveApiAssetUrl(image.url),
+      }))
+      : [],
     stock: Number.isFinite(Number(item.stock)) ? Number(item.stock) : 0,
     inStock: Boolean(item.inStock),
     availability: item.availability || "unavailable",

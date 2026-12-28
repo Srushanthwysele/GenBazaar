@@ -14,12 +14,6 @@ import {
   type VerificationDocumentUpload,
 } from './verification-document-storage.service';
 
-type SellerDocumentUpload = {
-  buffer: Buffer;
-  mimetype: string;
-  originalname: string;
-  size: number;
-};
 const DOC_TYPES = new Set([
   'pan',
   'photo_id',
@@ -209,25 +203,30 @@ export class SellersService {
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
-        seller: { select: { verificationStatus: true } },
+        seller: { select: { id: true, verificationStatus: true } },
       },
     });
     if (!business) {
       throw new NotFoundException('Seller business profile was not found.');
     }
-    const latestDocument = await this.prisma.businessDocument.findFirst({
-      where: { businessId: business.id, type: documentType },
-      orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
-      select: { status: true, submissionId: true, version: true },
-    });
-    if (
-      latestDocument?.submissionId &&
-      latestDocument.status === VerificationStatus.PENDING
-    ) {
+    const openSubmission =
+      await this.prisma.sellerVerificationSubmission.findFirst({
+        where: {
+          sellerId: business.seller.id,
+          status: VerificationStatus.PENDING,
+        },
+        select: { id: true },
+      });
+    if (openSubmission) {
       throw new ConflictException(
         'Documents cannot be changed while a submission is under review.',
       );
     }
+    const latestDocument = await this.prisma.businessDocument.findFirst({
+      where: { businessId: business.id, type: documentType },
+      orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+      select: { status: true, version: true },
+    });
     if (
       business.seller.verificationStatus === VerificationStatus.APPROVED &&
       latestDocument?.status === VerificationStatus.APPROVED

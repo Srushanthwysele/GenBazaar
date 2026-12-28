@@ -1,17 +1,5 @@
 import { apiRequest } from "../../services/api";
 
-export function getAdminDashboard() {
-  return apiRequest("/admin/dashboard", { authenticated: true });
-}
-
-export function listAdminAuditLogs() {
-  return apiRequest("/admin/audit", { authenticated: true });
-}
-
-export function getAdminReports() {
-  return apiRequest("/admin/reports", { authenticated: true });
-}
-
 export function listAdminCustomers() {
   return apiRequest("/admin/customers", { authenticated: true });
 }
@@ -36,14 +24,36 @@ export function updateAdminSellerStatus(sellerId, action, details = {}) {
   });
 }
 
+export function listAdminBusinessActivationRequests() {
+  return apiRequest("/admin/business-activation-requests", {
+    authenticated: true,
+  });
+}
+
+export function reviewAdminBusinessActivation(businessId, decision, reason) {
+  return apiRequest(`/admin/businesses/${encodeURIComponent(businessId)}/activation`, {
+    method: "PATCH",
+    body: { decision, ...(reason ? { reason } : {}) },
+    authenticated: true,
+  });
+}
+
+export function getAdminDashboard() {
+  return apiRequest("/admin/dashboard", { authenticated: true });
+}
+
 export function listAdminProducts() {
   return apiRequest("/admin/products", { authenticated: true });
 }
 
-export function updateAdminProductStatus(productId, status) {
+export function updateAdminProductStatus(productId, status, reason, expectedUpdatedAt) {
   return apiRequest(`/admin/products/${productId}/status`, {
     method: "PATCH",
-    body: { status },
+    body: {
+      status,
+      expectedUpdatedAt,
+      ...(reason ? { reason } : {}),
+    },
     authenticated: true,
   });
 }
@@ -88,6 +98,13 @@ export function listAdminOrders() {
   return apiRequest("/admin/orders", { authenticated: true });
 }
 
+export function getAdminReports() {
+  return apiRequest("/admin/reports", { authenticated: true });
+}
+
+export function listAdminAuditLogs() {
+  return apiRequest("/admin/audit", { authenticated: true });
+}
 export function downloadAdminSellerDocument(sellerId, documentId) {
   return apiRequest(`/admin/sellers/${sellerId}/documents/${documentId}`, { authenticated: true });
 }

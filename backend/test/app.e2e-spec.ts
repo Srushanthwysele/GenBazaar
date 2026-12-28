@@ -49,6 +49,54 @@ describe('AppController (e2e)', () => {
     return request(app.getHttpServer()).get('/seller/inventory').expect(401);
   });
 
+  it('requires authentication for seller and Admin verification endpoints', async () => {
+    await request(app.getHttpServer()).get('/verification/me').expect(401);
+    await request(app.getHttpServer())
+      .get('/verification/me/requirements')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/verification/me/documents')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/verification/me/history')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(
+        '/verification/me/documents/00000000-0000-4000-8000-000000000001/content',
+      )
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/verification/me/submit')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/sellers/me/documents')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post(
+        '/verification/me/documents/00000000-0000-4000-8000-000000000001/replace',
+      )
+      .expect(401);
+    await request(app.getHttpServer()).get('/admin/verification').expect(401);
+    await request(app.getHttpServer())
+      .get('/admin/verification/documents/00000000-0000-4000-8000-000000000001')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(
+        '/admin/sellers/00000000-0000-4000-8000-000000000002/documents/00000000-0000-4000-8000-000000000001',
+      )
+      .expect(401);
+    await request(app.getHttpServer())
+      .patch(
+        '/admin/verification/documents/00000000-0000-4000-8000-000000000001/review',
+      )
+      .send({ status: 'approved' })
+      .expect(401);
+    await request(app.getHttpServer())
+      .patch('/admin/verification/00000000-0000-4000-8000-000000000001/review')
+      .send({ status: 'approved' })
+      .expect(401);
+  });
+
   it('requires authentication to create a checkout', () => {
     return request(app.getHttpServer())
       .post('/checkout')

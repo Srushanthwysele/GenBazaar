@@ -5,6 +5,8 @@ import { SellerInventoryController } from './seller-inventory.controller';
 import { SellersService } from './sellers.service';
 import { SellerProductsController } from './seller-products.controller';
 import { SellerProductsService } from './seller-products.service';
+import { SellerDashboardController } from './seller-dashboard.controller';
+import { SellerDashboardService } from './seller-dashboard.service';
 import { VerificationDocumentStorageService } from './verification-document-storage.service';
 
 @Module({
@@ -13,10 +15,12 @@ import { VerificationDocumentStorageService } from './verification-document-stor
     SellersController,
     SellerInventoryController,
     SellerProductsController,
+    SellerDashboardController,
   ],
   providers: [
     SellersService,
     SellerProductsService,
+    SellerDashboardService,
     VerificationDocumentStorageService,
   ],
   exports: [SellersService, VerificationDocumentStorageService],

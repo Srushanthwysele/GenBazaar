@@ -1,3 +1,5 @@
+import { resolveApiAssetUrl } from "./api.js";
+
 export function wishlistEntryFromApi(item) {
   const productSnapshot = {
     id: item.productId,
@@ -5,8 +7,13 @@ export function wishlistEntryFromApi(item) {
     description: item.description,
     price: item.price,
     originalPrice: item.price,
-    image: item.image,
-    images: item.images,
+    image: resolveApiAssetUrl(item.image),
+    images: Array.isArray(item.images)
+      ? item.images.map((image) => ({
+        ...image,
+        url: resolveApiAssetUrl(image.url),
+      }))
+      : [],
     stock: item.stock,
     inStock: item.inStock,
     availability: item.availability,

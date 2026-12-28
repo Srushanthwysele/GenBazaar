@@ -1,4 +1,4 @@
-import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductCategoryFallbackImagePath, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 import { formatCurrency } from "../../utils/formatCurrency.js";
 
@@ -19,6 +19,7 @@ const definitions = [
   ["automotive", "Automotive", "Surya Auto Accessories", ["DriveWell Auto Accessories"], "automotive", "Vehicle accessories and useful motoring essentials."],
   ["jewellery-accessories", "Jewellery & Accessories", "Kanaka Durga Jewellers", ["Kanaka Jewellery Studio"], "jewellery-accessories", "Traditional jewellery and accessories inspired by local craftsmanship."],
   ["health-wellness", "Health & Wellness", "Demo Wellness Supply Store", [], "health-wellness", "General wellness, hygiene and healthcare accessories from local storefronts."],
+  ["local-handmade-products", "Local & Handmade Products", "Shilparamam Handicrafts", ["Deccan Craft Collective"], "local-handmade-products", "Handcrafted decor, gifts and everyday pieces from local makers."],
 ];
 
 export const HYDERABAD_LOCALITIES = [
@@ -127,6 +128,7 @@ const categoryLocalities = {
   automotive: ["Ranigunj", "Uppal", "LB Nagar", "Kukatpally", "Malkajgiri", "Kompally", "ECIL", "Miyapur", "Secunderabad", "Manikonda"],
   "jewellery-accessories": ["Charminar", "Laad Bazaar", "Somajiguda", "General Bazaar", "Koti", "Jubilee Hills", "Banjara Hills", "Abids", "Secunderabad", "Ameerpet"],
   "health-wellness": ["Ameerpet", "Kukatpally"],
+  "local-handmade-products": ["Shilparamam", "Charminar"],
 };
 
 export const FEATURED_SELLER_DETAILS = [
@@ -165,6 +167,7 @@ const legacyBusinessRouteNames = {
   automotive: ["Ranigunj Auto House", "Uppal Motor Accessories", "LB Nagar Drive Care", "Kukatpally Auto Style", "Malkajgiri Motor Mart", "Kompally Road Ready", "ECIL Auto Essentials", "Miyapur Car & Bike Care"],
   "jewellery-accessories": ["Charminar Ornament House", "Laad Bazaar Pearl Studio", "Somajiguda Jewel Gallery", "General Bazaar Accessories", "Koti Heritage Jewels", "Jubilee Hills Adorn", "Banjara Trinket House", "Abids Gem & Style"],
   "health-wellness": ["Ameerpet Wellness Store"],
+  "local-handmade-products": [],
 };
 
 const businessNames = {
@@ -184,6 +187,7 @@ const businessNames = {
   automotive: ["Raju Auto Spares", "Ganesh Motors", "Srinivas Auto Parts", "Balaji Auto Spares", "Krishna Motors", "Sai Bike Accessories", "Ravi Auto Parts", "Venkateswara Auto Stores", "Ramu Auto Spares", "Vasavi Motor Stores"],
   "jewellery-accessories": ["Lakshmi Jewellers", "Padmavathi Jewellers", "Sri Ram Gold", "Balaji Jewellers", "Krishna Jewellers", "Vasavi Jewellery", "Ganesh Jewellers", "Anjali Bangles", "Srinivasa Jewellers", "Ramu Bangles"],
   "health-wellness": ["Demo Wellness Supply Store", "Demo Care Essentials"],
+  "local-handmade-products": ["Shilparamam Handicrafts", "Deccan Craft Collective"],
 };
 
 export function getHyderabadLocality(name) {
@@ -211,6 +215,7 @@ const subcategories = {
   automotive: ["Riding gear", "Bike accessories", "Car care", "Car accessories"],
   "jewellery-accessories": ["Earrings", "Bangles", "Necklaces", "Bracelets"],
   "health-wellness": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
+  "local-handmade-products": ["Home decor", "Handmade gifts", "Textiles", "Artisan accessories"],
 };
 
 function toSlug(value) {
@@ -230,7 +235,7 @@ function makeBusiness(category, definition, name, legacyRouteName, categoryIndex
   const emailSlug = slug.replace(/-/g, "");
   const featuredSeller = FEATURED_SELLER_DETAILS.find((seller) => seller.categoryId === categoryId && seller.name === name);
   const ownerName = featuredSeller?.ownerName || (businessIndex === 0
-    ? ["Sai Kumar", "Krishna Rao", "Raghava Reddy", "Bhanu Priya", "Chinni Devi", "Anu Lakshmi", "Annapurna Rao", "Siri Kumari", "Lakshmi Devi", "Padmavathi", "Arjun Kumar", "Vani Kumari", "Bala Krishna", "Surya Prakash", "Kanaka Durga", "Srinivas Rao"][categoryIndex]
+    ? ["Sai Kumar", "Krishna Rao", "Raghava Reddy", "Bhanu Priya", "Chinni Devi", "Anu Lakshmi", "Annapurna Rao", "Siri Kumari", "Lakshmi Devi", "Padmavathi", "Arjun Kumar", "Vani Kumari", "Bala Krishna", "Surya Prakash", "Kanaka Durga", "Srinivas Rao", "Kavya Devi"][categoryIndex]
     : ["Ravi Teja", "Madhavi Rao", "Srinivas Naidu"][categoryIndex % 3]);
   return {
     id,
@@ -320,7 +325,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
       const healthcareProduct = business.categoryId === "health-wellness"
         ? HEALTHCARE_DEMO_PRODUCTS.find((item) => item.name === product.name)
         : null;
-      const stock = Number.isFinite(product.stock) ? product.stock : healthcareProduct?.stock ?? (index === 2 ? 0 : 6 + index * 3);
+      const stock = Math.max(1, Number.isFinite(product.stock) ? product.stock : healthcareProduct?.stock ?? (index === 2 ? 0 : 6 + index * 3));
       const defaults = createDemoProductDetails(business.categoryId, product.name, index, businessIndex, business);
       const isKidsClothing = business.categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|swaddle/i.test(product.name);
       const isFashionCategory = ["fashion-men", "fashion-women"].includes(business.categoryId) || isKidsClothing;
@@ -339,6 +344,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         || getAutomotiveProductImagePath(business.categoryId, product.name)
         || getJewelleryAccessoriesProductImagePath(business.categoryId, product.name)
         || getHealthcareProductImagePath(business.categoryId, product.name);
+      const fallbackImage = getDemoProductCategoryFallbackImagePath(business.categoryId);
       addKnownName(product.name);
       return {
         ...product,
@@ -351,15 +357,15 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         sellerSlug: business.slug,
         category: business.category,
         categoryId: business.categoryId,
-        image: catalogImage || (imagePending ? null : product.image || business.image),
+        image: catalogImage || fallbackImage || product.image || business.image,
         photoPath: imagePending
-          ? getDemoProductImagePath(business.categoryId, business.id, product.name)
+          ? catalogImage || getDemoProductImagePath(business.categoryId, business.id, product.name)
           : product.photoPath || null,
         description: isFashionCategory ? defaults.description : (product.description || `${product.name}, selected by ${business.name}. This is a fictional demo listing.`),
         subcategory: healthcareProduct?.subcategory || product.subcategory || business.specializations[index % business.specializations.length],
         stock,
-        inStock: product.inStock ?? stock > 0,
-        availability: stock > 0 ? "in_stock" : "out_of_stock",
+        inStock: stock > 0,
+        availability: "in_stock",
         brand: product.brand || defaults.brand,
         additionalImages: product.additionalImages || [],
         specifications: isFashionCategory ? defaults.specifications : (product.specifications && Object.keys(product.specifications).length ? product.specifications : defaults.specifications),
@@ -378,7 +384,7 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         state: business.state,
         pinCode: business.pincode,
         productUrl: `/product/${product.id}`,
-        imagePending: imagePending && !catalogImage,
+        imagePending: imagePending && !catalogImage && !fallbackImage,
         isDemoListing: true,
         ...(business.categoryId === "health-wellness" ? {
           isHealthcareDemo: true,
@@ -414,7 +420,11 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
     const catalog = DEMO_PRODUCT_CATALOG[business.categoryId];
     if (!catalog) throw new Error(`Missing product catalogue for category: ${business.categoryId}`);
     const referenceProducts = isAnnapurnaKitchen ? catalog.products.slice(0, 20) : catalog.products;
-    const startIndex = isAnnapurnaKitchen ? 0 : (businessIndex * 3) % referenceProducts.length;
+    const startIndex = isAnnapurnaKitchen
+      ? 0
+      : business.categoryId === "local-handmade-products"
+        ? (businessIndex % 2 === 0 ? 0 : referenceProducts.length - 20)
+        : (businessIndex * 3) % referenceProducts.length;
     const rotatedProducts = referenceProducts.map((_, index) =>
       referenceProducts[(startIndex + index) % referenceProducts.length]
     );

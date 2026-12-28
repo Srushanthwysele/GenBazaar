@@ -79,7 +79,7 @@ function isWomensJewellery(product) {
 function isWomensAccessory(product) {
   const type = productTypeText(product);
   return !/\b(men|man|boys?|girls?|kids?|children|baby|infant)\b/i.test(type)
-    && /\b(hair|handbags?|bags?|clips|keychain|accessory|sunglasses|frames?|eyeglasses|luggage|cap|watch(?:es)?)\b|smart\s?watch/i.test(type);
+    && /\b(hair|handbags?|bags?|clips|keychain|accessory|sunglasses|frames?|eyeglasses|luggage|cap|watch(?:es)?|wallets?|belts?)\b|smart\s?watch/i.test(type);
 }
 
 function isKidsFootwear(product) {
@@ -91,7 +91,7 @@ function isKidsFootwear(product) {
 export const REQUESTED_CATEGORY_GROUPS = [
   group("electronics", "Electronics", [
     subcategory("mobiles", "Mobiles", ["mobiles"], /smartphone|feature phone/i),
-    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|mobile case|open.box|hub|smart\s?watch/i),
+    subcategory("accessories", "Accessories", ["mobiles", "electronics", "jewellery-accessories"], /accessory|power bank|charging|cable|adapter|phone case|mobile case|hub|smart\s?watch|open.box/i),
     subcategory("computers", "Computers", ["electronics"], /laptop|computer|monitor|hard drive|flash drive|webcam|cooling pad|ssd|keyboard|mouse|printer/i),
     subcategory("tablets", "Tablets", ["electronics"], /tablet/i),
     subcategory("tvs", "TVs", ["electronics"], /smart tv|television|soundbar/i),
@@ -109,7 +109,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("home-appliances", "Home Appliances", ["home-furniture", "kitchen", "electronics"], /lamp|light|appliance|cleaning|storage/i),
   ]),
   group("mens-fashion", "Men's Fashion", [
-    subcategory("mens-clothing", "Clothing", ["fashion-men"], /innerwear|shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat/i),
+    subcategory("mens-clothing", "Clothing", ["fashion-men"], /innerwear|underwear|shirt|t-shirt|jeans|trouser|pants|kurta|jacket|sweater|tracksuit|shorts|blazer|sherwani|waistcoat/i),
     subcategory("mens-footwear", "Footwear", ["footwear"], isMensFootwear),
     subcategory("mens-grooming", "Grooming", ["beauty-personal-care"], isMensGrooming),
     subcategory("mens-watches", "Watches", ["electronics", "jewellery-accessories"], isMensWatch),
@@ -140,7 +140,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
         menuItem("Winter Wear"),
       ]),
     ]),
-    subcategory("ethnic-wear", "Ethnic Wear", ["fashion-women"], /saree|kurti|salwar|churidar|dupatta|lehenga|blouse|anarkali|chikankari|palazzo/i, [
+    subcategory("ethnic-wear", "Ethnic Wear", ["fashion-women"], /saree|kurti|salwar|churidar|dupatta|lehenga|blouse|anarkali|chikankari|palazzo|petticoat/i, [
       menuItem("Sarees"),
       menuItem("Kurtas & Kurtis"),
       menuItem("Dress Material"),
@@ -159,7 +159,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
         menuItem("Saree Shapewear & Petticoats"),
       ]),
     ]),
-    subcategory("lingerie", "Lingerie & Sleepwear", ["fashion-women"], /lingerie|innerwear|bra|panty|nightwear|shapewear|camisole|sleepwear|swimwear/i, [], true),
+    subcategory("lingerie", "Lingerie & Sleepwear", ["fashion-women"], /lingerie|innerwear|bras?|pant(?:y|ies)|nightwear|shapewear|camisole|sleepwear|swimwear/i, [], true),
     subcategory("womens-footwear", "Footwear", ["footwear"], isWomensFootwear, [
       menuItem("Sandals"),
       menuItem("Flats"),
@@ -218,7 +218,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("home-kitchen-furniture", "Home, Kitchen & Furniture", [
     subcategory("kitchenware", "Kitchenware", ["kitchen"], /pressure cooker|cookware|dinner|utensil|kadai|saucepan|plate|bottle|lunch box|spice jar|rice cooker|bowl|knife|chopping|strainer|steamer|tiffin|casserole|colander|mug|cup|glass/i),
     subcategory("furniture", "Furniture", ["home-furniture"], /sofa|table|chair|bed|bookshelf|wardrobe|rack|cabinet|shelf|bean bag|ottoman|sideboard|console/i),
-    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /bed ?sheet|bathroom|curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
+    subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /bedsheets?|bed ?sheets?|bathroom|curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
     subcategory("decor", "Decor", ["home-furniture", "local-handmade-products"], /decor|mirror|wall hanging|vase|frame|diyas|dream catcher|clock|coaster|tray|bouquet/i),
     subcategory("lighting", "Lighting", ["home-furniture", "local-handmade-products"], /lamp|lantern|diya|light/i),
     subcategory("gardening", "Gardening", ["home-furniture", "local-handmade-products"], /garden|planter|terracotta pot|plant/i),
@@ -234,7 +234,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
   group("grocery-food-nutrition", "Grocery, Food & Nutrition", [
     subcategory("staples", "Staples", ["grocery-essentials"], /rice|atta|dal|flour|oil|ghee|jaggery|millet/i),
     subcategory("fresh-food", "Fresh Food", ["grocery-essentials"], /fresh|fruit|vegetable|produce/i),
-    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /bakery|chocolate|pickle|podi|masala|papad|pack|chikki|laddu|murukku/i),
+    subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /pickle|podi|masala|spice|turmeric|chilli|coriander|papad|pack|chikki|laddu|murukku|bakery|chocolate/i),
     subcategory("beverages", "Beverages", ["grocery-essentials", "local-handmade-products"], /tea|coffee|beverage|drink|honey/i),
     subcategory("snacks", "Snacks", ["grocery-essentials", "local-handmade-products"], /murukku|laddu|chikki|snack|roasted peanuts|papad/i),
     subcategory("nutrition", "Nutrition", ["grocery-essentials", "local-handmade-products"], /dry fruits|nutrition|ragi|millet|honey|green tea/i),
@@ -320,7 +320,16 @@ export const CATEGORY_NAVIGATION = [
   { label: "GROCERY", groupIds: ["grocery-food-nutrition"] },
   { label: "ELECTRONICS", groupIds: ["electronics", "tv-home-appliances", "gaming-virtual-reality"] },
   { label: "FOOTWEAR", groupIds: ["footwear"] },
-  { label: "HEALTH & WELLNESS", groupIds: ["medical-personal-care-supplies"] },
+  { label: "HEALTH & WELLNESS", groupIds: ["medical-personal-care-supplies"], route: "/health-wellness" },
+  { label: "MOBILES", groupIds: ["electronics"], categoryId: "mobiles" },
+  { label: "KITCHEN", groupIds: ["home-kitchen-furniture"], categoryId: "kitchen" },
+  { label: "SPORTS", groupIds: ["sports-fitness-outdoors"], categoryId: "sports-fitness" },
+  { label: "BOOKS", groupIds: ["books-stationery-learning"], categoryId: "books-stationery" },
+  { label: "TOYS", groupIds: ["kids-baby-toys"], categoryId: "toys-games" },
+  { label: "AUTOMOTIVE", groupIds: ["automotive"], categoryId: "automotive" },
+  { label: "JEWELLERY", groupIds: ["jewellery-accessories"], categoryId: "jewellery-accessories" },
+  { label: "LOCAL & HANDMADE", groupIds: [], categoryId: "local-handmade-products" },
+  { label: "HANDMADE", groupIds: [] },
   {
     label: "MORE",
     groupIds: [
@@ -334,6 +343,18 @@ export const CATEGORY_NAVIGATION = [
     ],
   },
 ];
+
+export const DESKTOP_CATEGORY_NAVIGATION = CATEGORY_NAVIGATION.filter(({ label }) => [
+  "MEN",
+  "WOMEN",
+  "KIDS",
+  "HOME",
+  "BEAUTY",
+  "GROCERY",
+  "ELECTRONICS",
+  "HEALTH & WELLNESS",
+  "MORE",
+].includes(label));
 
 const CATEGORY_CARD_GROUPS = {
   mobiles: "electronics",
@@ -440,6 +461,27 @@ export function matchesCategoryGroupProduct(group, product, requested = []) {
 
 const PRODUCT_TYPE_FILTER_ALIASES = new Map([
   ["mobile cases", ["Phone case"]],
+  ["handbags", ["Women's Shoulder Bag", "Sling Bag"]],
+  ["shoulder bags", ["Women's Shoulder Bag"]],
+  ["totes", ["Women's Tote Bag"]],
+  ["clutches", ["Women's Clutch Bag"]],
+  ["wallets & belts", ["Women's Wallet", "Women's Belt"]],
+  ["luggage & travel", ["Women's Travel Bag"]],
+  ["frames", ["Women's Eyeglass Frames"]],
+  ["girls ethnic wear", ["Girls' Ethnic Dress"]],
+  ["bakery products", ["Local Bakery Selection"]],
+  ["fresh food", ["Fresh Produce Basket"]],
+  ["vr devices", ["VR Headset"]],
+  ["trousers & capris", ["Women's Trousers"]],
+  ["night dresses & nighties", ["Women's Nightwear Set"]],
+  ["jeggings & tights", ["Leggings"]],
+  ["swim & beachwear", ["Women's Swimwear"]],
+  ["sports wear", ["Women's Sportswear Set"]],
+  ["winter wear", ["Women's Winter Sweater"]],
+  ["dress material", ["Salwar Suit"]],
+  ["shararas", ["Salwar Suit"]],
+  ["ethnic trousers", ["Women's Trousers"]],
+  ["saree shapewear & petticoats", ["Saree Petticoat"]],
   ["topwear", ["Women's Casual Top", "Women's Tunic Top", "Co-ord Set", "Linen Co-ord Set"]],
   ["dresses", ["Long Gown", "Maxi Dress", "Party Wear Gown", "Printed Maxi Dress"]],
   ["party dresses", ["Party Wear Gown", "Printed Maxi Dress"]],
@@ -464,10 +506,12 @@ const PRODUCT_TYPE_FILTER_ALIASES = new Map([
   ["slippers & flip-flops", ["Flip-Flops", "House Slippers"]],
   ["shoes", ["Women's Casual Sneakers", "Running Shoes", "Sports Shoes", "Waterproof Rain Boots", "Ballet Flats", "Women's Ballet Flats", "Flip-Flops", "House Slippers"]],
   ["smart watches", ["Smartwatch"]],
-  ["make up", ["Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set", "Nail Polish Set"]],
-  ["skin care", ["Aloe Vera Face Wash", "Vitamin C Face Serum", "Moisturizing Face Cream", "Sunscreen Lotion", "Rose Water Toner", "Face Scrub", "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "SPF 50 Sunscreen", "Sheet Face Mask Pack"]],
-  ["hair care", ["Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Hair Comb Set", "Herbal Hair Mask", "Anti-Dandruff Shampoo", "Hair Styling Brush"]],
-  ["bath & spa", ["Herbal Bath Soap", "Body Lotion", "Body Wash", "Hand Cream"]],
+  ["make up", ["Women's Makeup Kit", "Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set", "Nail Polish Set"]],
+  ["skin care", ["Women's Skincare Set", "Aloe Vera Face Wash", "Vitamin C Face Serum", "Moisturizing Face Cream", "Sunscreen Lotion", "Rose Water Toner", "Face Scrub", "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "SPF 50 Sunscreen", "Sheet Face Mask Pack"]],
+  ["hair care", ["Women's Hair Care Kit", "Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Hair Comb Set", "Herbal Hair Mask", "Anti-Dandruff Shampoo", "Hair Styling Brush"]],
+  ["bath & spa", ["Women's Bath & Spa Set", "Herbal Bath Soap", "Body Lotion", "Body Wash", "Hand Cream"]],
+  ["deodorants & perfumes", ["Women's Deodorant & Perfume Set"]],
+  ["coins and bars", ["Gold Coin", "Silver Coin"]],
   ["artificial jewellery", ["Jhumka Earrings", "Stud Earrings", "Hoop Earrings", "Chandbali Earrings", "Traditional Bangles", "Gold-Plated Bangle Set"]],
   ["silver jewellery", ["Silver-Plated Bracelet", "Silver Anklets", "Oxidised Silver Ring"]],
   ["precious jewellery", ["Gold-Plated Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Kundan Pendant Set", "Gold-Plated Bangle Set", "Bridal Earring Set"]],

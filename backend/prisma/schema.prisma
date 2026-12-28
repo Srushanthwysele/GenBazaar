@@ -36,6 +36,13 @@ enum BusinessStatus {
   SUSPENDED
 }
 
+enum BusinessActivationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ProductStatus {
   DRAFT
   PENDING
@@ -131,6 +138,7 @@ model User {
   auditLogs        AuditLog[]
   virtualTryOnRequests VirtualTryOnRequest[]
   reviewedSellerSubmissions SellerVerificationSubmission[] @relation("SellerVerificationReviewer")
+  reviewedBusinessActivations Business[] @relation("BusinessActivationReviewer")
 }
 
 model EmailVerificationChallenge {
@@ -241,7 +249,13 @@ model Business {
   exteriorUrl String?        @db.VarChar(2048)
   interiorUrl String?        @db.VarChar(2048)
   status      BusinessStatus @default(DRAFT)
+  activationStatus BusinessActivationStatus @default(DRAFT)
+  activationRequestedAt DateTime?
+  activationReviewedAt DateTime?
+  activationReviewedBy String? @db.Uuid
+  activationReviewReason String?
   seller      SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  activationReviewer User? @relation("BusinessActivationReviewer", fields: [activationReviewedBy], references: [id], onDelete: SetNull)
   documents   BusinessDocument[]
   categories  Category[]
   products    Product[]
@@ -249,6 +263,7 @@ model Business {
   updatedAt   DateTime       @updatedAt
 
   @@index([sellerId, status])
+  @@index([activationStatus, activationRequestedAt])
 }
 
 model BusinessDocument {

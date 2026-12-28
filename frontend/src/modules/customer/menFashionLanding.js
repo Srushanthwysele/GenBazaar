@@ -34,7 +34,7 @@ const menFashionConfig = {
         { name: "Jackets", image: "/images/products/fashion-men/denim-jacket.webp", alt: "Model wearing a men's denim jacket", filter: ["Denim Jacket", "Sleeveless Jacket", "Men's Ethnic Jacket"] },
         { name: "Shorts", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Model wearing men's cotton shorts", filter: "Cotton Shorts" },
         { name: "Loungewear", image: "/images/products/fashion-men/hooded-sweatshirt.webp", alt: "Model wearing casual men's loungewear", filter: ["Hooded Sweatshirt", "Tracksuit", "Jogger Pants", "Cotton Shorts"] },
-        { name: "Innerwear", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Men's everyday clothing from the local fashion collection", filter: "Innerwear" },
+        { name: "Innerwear", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Men's everyday clothing from the local fashion collection", filter: ["Men's Innerwear Set", "Innerwear"] },
       ],
     },
     {

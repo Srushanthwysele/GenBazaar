@@ -8,8 +8,11 @@ test("maps a database wishlist response to the existing frontend entry shape", (
     productId: "00000000-0000-4000-8000-000000000010",
     name: "Synthetic product",
     description: "Synthetic description",
-    images: [{ url: "/synthetic.jpg", altText: "Synthetic" }],
-    image: "/synthetic.jpg",
+    images: [{
+      url: "/media/products/00000000-0000-4000-8000-000000000001/test.jpg",
+      altText: "Synthetic",
+    }],
+    image: "/media/products/00000000-0000-4000-8000-000000000001/test.jpg",
     price: 100,
     availability: "in_stock",
     inStock: true,
@@ -26,4 +29,9 @@ test("maps a database wishlist response to the existing frontend entry shape", (
   assert.equal(entry.wishlistItemId, "wishlist-entry-id");
   assert.equal(entry.productSnapshot.name, "Synthetic product");
   assert.equal(entry.productSnapshot.inStock, true);
+  assert.equal(
+    entry.productSnapshot.image,
+    "http://localhost:3000/api/v1/media/products/00000000-0000-4000-8000-000000000001/test.jpg",
+  );
+  assert.equal(entry.productSnapshot.images[0].url, entry.productSnapshot.image);
 });

@@ -20,6 +20,8 @@ test("maps persisted business fields and server-owned completion into the form",
     id: "business-id",
     shopName: "Saved shop",
     businessType: "shopOwner",
+    businessStatus: "inactive",
+    activationStatus: "approved",
     categoryIds: ["category-id"],
     categories: [{ id: "category-id", name: "Electronics", active: true }],
     openingHours: { monday: { closed: true, open: "", close: "" } },
@@ -34,6 +36,8 @@ test("maps persisted business fields and server-owned completion into the form",
   });
 
   assert.equal(profile.businessType, "shop_owner");
+  assert.equal(profile.businessStatus, "inactive");
+  assert.equal(profile.activationStatus, "approved");
   assert.deepEqual(profile.categoryIds, ["category-id"]);
   assert.equal(profile.hours.monday.closed, true);
   assert.equal(profile.photos.logo, "/media/products/seller-id/logo.jpg");

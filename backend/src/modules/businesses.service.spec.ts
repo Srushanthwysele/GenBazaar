@@ -3,7 +3,11 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { BusinessStatus, VerificationStatus } from '@prisma/client';
+import {
+  BusinessActivationStatus,
+  BusinessStatus,
+  VerificationStatus,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { BusinessesService } from './businesses.service';
 
@@ -39,6 +43,12 @@ const profile = {
   exteriorUrl: null,
   interiorUrl: null,
   status: BusinessStatus.DRAFT,
+  activationStatus: BusinessActivationStatus.DRAFT,
+  activationRequestedAt: null,
+  activationReviewedAt: null,
+  activationReviewedBy: null,
+  activationReviewReason: null,
+  activationReviewer: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   seller: {
@@ -50,6 +60,7 @@ const profile = {
       name: 'Synthetic seller',
       email: 'seller@example.test',
       phone: '+919876543210',
+      status: 'ACTIVE',
     },
   },
   categories: [
@@ -69,8 +80,10 @@ describe('BusinessesService', () => {
   const prisma = {
     business: {
       findFirst: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     sellerProfile: { findUnique: jest.fn() },
     category: { findMany: jest.fn() },
@@ -81,6 +94,14 @@ describe('BusinessesService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.business.findUniqueOrThrow.mockResolvedValue({
+      ...profile,
+      seller: {
+        ...profile.seller,
+        verificationStatus: VerificationStatus.APPROVED,
+      },
+    });
+    prisma.business.updateMany.mockResolvedValue({ count: 1 });
     prisma.$transaction.mockImplementation(
       (callback: (transaction: typeof prisma) => unknown) => callback(prisma),
     );
@@ -121,6 +142,7 @@ describe('BusinessesService', () => {
     ).resolves.toMatchObject({
       description: 'Updated description',
       businessStatus: 'draft',
+      activationStatus: 'draft',
       addressLine: '1 Test Street',
     });
     expect(prisma.business.update).toHaveBeenCalledWith(
@@ -186,6 +208,83 @@ describe('BusinessesService', () => {
     await expect(
       service.updateProfile(SELLER_ID, { description: 'Changed' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.business.update).not.toHaveBeenCalled();
+  });
+
+  it('submits a complete, verified business for Admin review', async () => {
+    prisma.business.findFirst
+      .mockResolvedValueOnce({ id: BUSINESS_ID })
+      .mockResolvedValueOnce({
+        ...profile,
+        activationStatus: BusinessActivationStatus.PENDING,
+        activationRequestedAt: new Date('2026-01-02T00:00:00Z'),
+      });
+    prisma.business.findUniqueOrThrow.mockResolvedValue({
+      ...profile,
+      seller: {
+        ...profile.seller,
+        verificationStatus: VerificationStatus.APPROVED,
+      },
+    });
+
+    await expect(service.requestActivation(SELLER_ID)).resolves.toMatchObject({
+      id: BUSINESS_ID,
+      activationStatus: 'pending',
+      activationRequestedAt: '2026-01-02T00:00:00.000Z',
+    });
+    expect(prisma.business.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          activationStatus: { not: BusinessActivationStatus.PENDING },
+        }),
+        data: expect.objectContaining({
+          activationStatus: BusinessActivationStatus.PENDING,
+          activationReviewReason: null,
+        }),
+      }),
+    );
+  });
+
+  it('requires a complete profile and approved seller verification before submission', async () => {
+    prisma.business.findFirst.mockResolvedValue({ id: BUSINESS_ID });
+    prisma.business.findUniqueOrThrow
+      .mockResolvedValueOnce({
+        ...profile,
+        addressLine: null,
+        seller: {
+          ...profile.seller,
+          verificationStatus: VerificationStatus.APPROVED,
+        },
+      })
+      .mockResolvedValueOnce({
+        ...profile,
+        seller: {
+          ...profile.seller,
+          verificationStatus: VerificationStatus.PENDING,
+        },
+      });
+
+    await expect(service.requestActivation(SELLER_ID)).rejects.toThrow(
+      'Complete the business profile',
+    );
+    expect(prisma.business.updateMany).not.toHaveBeenCalled();
+
+    await expect(service.requestActivation(SELLER_ID)).rejects.toThrow(
+      'Seller verification status is pending',
+    );
+    expect(prisma.business.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('prevents profile changes while the activation request is pending', async () => {
+    prisma.business.findFirst.mockResolvedValue({ id: BUSINESS_ID });
+    prisma.business.findUniqueOrThrow.mockResolvedValue({
+      ...profile,
+      activationStatus: BusinessActivationStatus.PENDING,
+    });
+
+    await expect(
+      service.updateProfile(SELLER_ID, { description: 'Updated while pending' }),
+    ).rejects.toThrow('locked while activation is pending');
     expect(prisma.business.update).not.toHaveBeenCalled();
   });
 });

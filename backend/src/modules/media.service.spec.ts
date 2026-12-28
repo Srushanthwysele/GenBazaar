@@ -33,7 +33,12 @@ describe('MediaService', () => {
 
   it('stores a valid PNG and serves the same bytes from its persistent URL', async () => {
     const [saved] = await service.saveProductImages(userId, [
-      { buffer: validPng, mimetype: 'image/png', size: validPng.length },
+      {
+        buffer: validPng,
+        mimetype: 'image/png',
+        originalname: 'synthetic-product.png',
+        size: validPng.length,
+      },
     ]);
 
     expect(saved.url).toMatch(
@@ -53,7 +58,22 @@ describe('MediaService', () => {
   it('rejects MIME spoofing, invalid image bytes, and uploads over 5 MB', async () => {
     await expect(
       service.saveProductImages(userId, [
-        { buffer: validPng, mimetype: 'image/jpeg', size: validPng.length },
+        {
+          buffer: validPng,
+          mimetype: 'image/jpeg',
+          originalname: 'synthetic-product.jpg',
+          size: validPng.length,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.saveProductImages(userId, [
+        {
+          buffer: validPng,
+          mimetype: 'image/png',
+          originalname: 'spoofed-image.jpg',
+          size: validPng.length,
+        },
       ]),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
@@ -61,7 +81,18 @@ describe('MediaService', () => {
         {
           buffer: Buffer.from('not-an-image'),
           mimetype: 'image/png',
+          originalname: 'invalid.png',
           size: 12,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.saveProductImages(userId, [
+        {
+          buffer: validPng,
+          mimetype: 'image/png',
+          originalname: 'wrong-size.png',
+          size: validPng.length + 1,
         },
       ]),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -75,6 +106,7 @@ describe('MediaService', () => {
         {
           buffer: oversizedPng,
           mimetype: 'image/png',
+          originalname: 'oversized.png',
           size: oversizedPng.length,
         },
       ]),

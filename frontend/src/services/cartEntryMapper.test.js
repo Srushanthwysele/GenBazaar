@@ -9,6 +9,8 @@ test("maps server-owned product price, reserved-aware stock, and cart item id", 
     name: "Synthetic product",
     price: 42.5,
     originalPrice: 42.5,
+    image: "/media/products/00000000-0000-4000-8000-000000000001/test.jpg",
+    images: [{ url: "/media/products/00000000-0000-4000-8000-000000000001/test.jpg" }],
     stock: 3,
     inStock: true,
     availability: "in_stock",
@@ -21,6 +23,8 @@ test("maps server-owned product price, reserved-aware stock, and cart item id", 
   assert.equal(entry.price, 42.5);
   assert.equal(entry.stock, 3);
   assert.equal(entry.isDatabaseProduct, true);
+  assert.equal(entry.image, "http://localhost:3000/api/v1/media/products/00000000-0000-4000-8000-000000000001/test.jpg");
+  assert.equal(entry.images[0].url, entry.image);
 });
 
 test("maps server cart totals and safely handles an empty response", () => {

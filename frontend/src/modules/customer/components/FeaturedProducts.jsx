@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import RatingStars from "./RatingStars";
 import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
 import { HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS } from "../healthcareCatalog";
+import { getDemoProductCategoryFallbackImagePath } from "../demoProductCatalog.js";
 import { MarketplaceDemoContext } from "../../../marketplaceContext";
 import { getEstimatedDeliveryDate, getMockDeliveryDetails } from "../../../services/cartPricing";
 import VirtualTryOn from "./VirtualTryOn";
@@ -145,6 +146,7 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
   const [added, setAdded] = useState(false);
   const [popCycle, setPopCycle] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageSource, setImageSource] = useState(product.image);
   const [alternateImageFailed, setAlternateImageFailed] = useState(false);
   const addTimer = useRef(null);
   const cardRef = useRef(null);
@@ -152,10 +154,25 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
     ? `Delivery by ${getEstimatedDeliveryDate(getMockDeliveryDetails(marketplace.deliveryLocation.pinCode).deliveryDays)}`
     : "Choose a location for delivery estimate";
   const hasAlternateImage = Boolean(product.hoverImage && !alternateImageFailed);
+  const fallbackImage = product.isDemoListing && product.categoryId
+    ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+    : null;
   const isOutOfStock = product.inStock === false || (Number.isFinite(product.stock) && product.stock <= 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
 
   useEffect(() => () => window.clearTimeout(addTimer.current), []);
+  useEffect(() => {
+    setImageSource(product.image);
+    setImageFailed(false);
+  }, [product.id, product.image]);
+
+  function handleImageError() {
+    if (fallbackImage && imageSource !== fallbackImage) {
+      setImageSource(fallbackImage);
+      return;
+    }
+    setImageFailed(true);
+  }
 
   function openProduct(event) {
     if (event.target.closest("button, a")) return;
@@ -190,13 +207,13 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
         {product.isHealthcareDemo && <span className="healthcare-demo-badge">DEMO</span>}
         <VirtualTryOn product={product} user={cartState?.user} onAdd={handleAdd} compact />
         <div className={`featured-product-media${hasAlternateImage ? " has-hover-image" : ""}`}>
-          {product.image && !imageFailed ? (
+          {imageSource && !imageFailed ? (
             <>
-              <img className="featured-product-image-primary" src={product.image} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} />
+              <img className="featured-product-image-primary" src={imageSource} alt={product.name} loading="lazy" onError={handleImageError} />
               {hasAlternateImage && <img className="featured-product-image-alternate" src={product.hoverImage} alt="" aria-hidden="true" loading="lazy" onError={() => setAlternateImageFailed(true)} />}
             </>
           ) : (
-            <div className="featured-image-missing">{product.imagePending ? "Demo photo pending" : "Product photo unavailable"}</div>
+            <div className="featured-image-missing">Product photo unavailable</div>
           )}
         </div>
         <button type="button" className={`featured-wishlist ${isWishlisted ? "is-active" : ""}`} aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`} aria-pressed={isWishlisted} onClick={handleWishlist}>
@@ -235,7 +252,7 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
   );
 }
 
-export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist }) {
+export default function FeaturedProducts({ categories, products, demoProducts, businesses, onAdd, wishlist, onToggleWishlist, catalogueStatus, demoFallback }) {
   const [activeCategory, setActiveCategory] = useState("all");
   const [visibleCount, setVisibleCount] = useState(categories.length);
   const [gridColumnCount, setGridColumnCount] = useState(6);
@@ -312,7 +329,9 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         <div><span className="eyebrow">Curated finds</span><h2 id="featured-products-heading">Featured products</h2></div>
         <Link to="/shop" className="text-link">Shop all</Link>
       </div>
-      {demoProducts.length > 0 && <p className="featured-demo-note">Demo products, sellers, prices and locations are sample data—not live listings.</p>}
+      {(demoFallback || demoProducts.length > 0) && <p className="featured-demo-note" role="note">Showing sample demo products; products, sellers, prices and locations are not live listings.</p>}
+      {catalogueStatus === "loading" && <p className="featured-demo-note" role="status">Loading the live product catalogue…</p>}
+      {catalogueStatus === "success" && products.length === 0 && demoProducts.length === 0 && !demoFallback && <p className="featured-demo-note" role="status">No live products are available yet.</p>}
       <div className="featured-category-filter">
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories left" onClick={() => scrollCategories(-1)}><FeaturedIcon name="chevronLeft" /></button>
         <div className="featured-filter-track" ref={filterTrack} aria-label="Filter featured products by category">

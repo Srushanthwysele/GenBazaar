@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   CATEGORY_GROUPS,
   CATEGORY_NAVIGATION,
+  DESKTOP_CATEGORY_NAVIGATION,
   REQUESTED_CATEGORY_GROUPS,
   buildCategoryBrowseUrl,
   expandProductTypeFilters,
@@ -13,6 +14,7 @@ import {
   matchesCategoryGroupProduct,
   matchesCategorySubcategoryProduct,
 } from "./categoryNavigation.js";
+import { CATEGORY_LANDING_ROUTE_BY_NAV_LABEL } from "./categoryLandingPages.js";
 
 test("all requested navigation groups and subcategories are configured", () => {
   assert.equal(REQUESTED_CATEGORY_GROUPS.length, 14);
@@ -39,14 +41,32 @@ test("all requested navigation groups and subcategories are configured", () => {
 
 test("navigation labels preserve the requested mappings and all canonical categories remain mapped", () => {
   assert.deepEqual(CATEGORY_NAVIGATION.map((item) => item.label), [
-    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTH & WELLNESS", "MORE",
+    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "FOOTWEAR", "HEALTH & WELLNESS",
+    "MOBILES", "KITCHEN", "SPORTS", "BOOKS", "TOYS", "AUTOMOTIVE", "JEWELLERY", "LOCAL & HANDMADE", "HANDMADE", "MORE",
   ]);
+  assert.deepEqual(DESKTOP_CATEGORY_NAVIGATION.map((item) => item.label), [
+    "MEN", "WOMEN", "KIDS", "HOME", "BEAUTY", "GROCERY", "ELECTRONICS", "HEALTH & WELLNESS", "MORE",
+  ]);
+  assert.ok(CATEGORY_NAVIGATION.some((item) => item.label === "FOOTWEAR"));
   for (const groupId of CATEGORY_NAVIGATION.flatMap((item) => item.groupIds)) {
     assert.ok(CATEGORY_GROUPS.some((item) => item.id === groupId), `Missing category group: ${groupId}`);
   }
   assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("medical-personal-care-supplies"));
   assert.ok(!CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("footwear"));
   assert.ok(CATEGORY_NAVIGATION.find((item) => item.label === "MORE").groupIds.includes("sports-fitness-outdoors"));
+  assert.equal(CATEGORY_NAVIGATION.find((item) => item.label === "HEALTH & WELLNESS").route, "/health-wellness");
+  assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.HANDMADE, "/handmade-products");
+  for (const categoryId of [
+    "mobiles", "electronics", "fashion-men", "fashion-women", "kids-baby", "home-furniture", "kitchen",
+    "beauty-personal-care", "grocery-essentials", "footwear", "sports-fitness", "books-stationery",
+    "toys-games", "automotive", "jewellery-accessories", "local-handmade-products",
+  ]) {
+    assert.ok(
+      CATEGORY_NAVIGATION.some((item) => item.categoryId === categoryId)
+      || CATEGORY_NAVIGATION.some((item) => item.groupIds.some((groupId) => getCategoryGroup(groupId)?.categoryIds.includes(categoryId))),
+      `Missing navbar route for demo category: ${categoryId}`,
+    );
+  }
   assert.deepEqual(getCanonicalCategoryIds().sort(), [
     "automotive", "beauty-personal-care", "books-stationery", "electronics", "fashion-men",
     "fashion-women", "footwear", "grocery-essentials", "home-furniture", "jewellery-accessories",

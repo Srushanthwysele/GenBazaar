@@ -1,10 +1,35 @@
 import { NotFoundException } from '@nestjs/common';
+import { VerificationStatus } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { validate } from 'class-validator';
 import { SellersService } from './sellers.service';
 import { PrismaService } from '../database/prisma.service';
 import { InventoryUpdateDto } from './dto/inventory-update.dto';
 import { VerificationDocumentStorageService } from './verification-document-storage.service';
+
+type BusinessDocumentCreateInput = {
+  data: {
+    businessId: string;
+    name: string;
+    type: string;
+    fileUrl: string;
+    originalFilename: string;
+    mimeType: string;
+    fileSize: number;
+    version: number;
+    status: VerificationStatus;
+  };
+  select: Record<string, boolean>;
+};
+
+type BusinessDocumentCreateResult = {
+  id: string;
+  name: string;
+  type: string;
+  status: VerificationStatus;
+  version: number;
+  createdAt: Date;
+};
 
 describe('SellersService', () => {
   let service: SellersService;
@@ -13,6 +38,15 @@ describe('SellersService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
     },
+    business: { findFirst: jest.fn() },
+    businessDocument: {
+      findFirst: jest.fn(),
+      create: jest.fn<
+        Promise<BusinessDocumentCreateResult>,
+        [BusinessDocumentCreateInput]
+      >(),
+    },
+    sellerVerificationSubmission: { findFirst: jest.fn() },
     inventory: {
       findUnique: jest.fn(),
     },
@@ -200,6 +234,114 @@ describe('SellersService', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('stores a seller-owned verification document using an opaque storage key', async () => {
+    const storage = {
+      save: jest.fn(() =>
+        Promise.resolve({
+          storageKey: '9ef4fbed-795c-4c0f-8ae4-f4eaa127d301.pdf',
+          originalFilename: 'business-proof.pdf',
+          mimeType: 'application/pdf',
+          fileSize: 18,
+        }),
+      ),
+      remove: jest.fn(() => Promise.resolve(undefined)),
+      stream: jest.fn(),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        SellersService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: VerificationDocumentStorageService,
+          useValue: storage,
+        },
+      ],
+    }).compile();
+    service = module.get<SellersService>(SellersService);
+    prisma.business.findFirst.mockResolvedValue({
+      id: 'business-1',
+      seller: {
+        id: 'seller-profile-1',
+        verificationStatus: VerificationStatus.DRAFT,
+      },
+    });
+    prisma.sellerVerificationSubmission.findFirst.mockResolvedValue(null);
+    prisma.businessDocument.findFirst.mockResolvedValue(null);
+    prisma.businessDocument.create.mockResolvedValue({
+      id: 'document-1',
+      name: 'business-proof.pdf',
+      type: 'pan',
+      status: VerificationStatus.DRAFT,
+      version: 1,
+      createdAt: new Date('2026-12-23T00:00:00Z'),
+    });
+
+    await expect(
+      service.saveVerificationDocument('seller-user-1', 'pan', {
+        buffer: Buffer.from('%PDF-1.7 synthetic'),
+        mimetype: 'application/pdf',
+        originalname: 'business-proof.pdf',
+        size: 18,
+      }),
+    ).resolves.toMatchObject({
+      id: 'document-1',
+      status: 'draft',
+      version: 1,
+    });
+    expect(prisma.business.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { seller: { userId: 'seller-user-1' } },
+      }),
+    );
+    expect(prisma.businessDocument.create).toHaveBeenCalledTimes(1);
+    expect(prisma.businessDocument.create.mock.calls[0][0].data).toMatchObject({
+      businessId: 'business-1',
+      fileUrl: '9ef4fbed-795c-4c0f-8ae4-f4eaa127d301.pdf',
+    });
+  });
+
+  it('blocks verification uploads while a seller submission is pending', async () => {
+    const storage = {
+      save: jest.fn(),
+      remove: jest.fn(),
+      stream: jest.fn(),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        SellersService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: VerificationDocumentStorageService,
+          useValue: storage,
+        },
+      ],
+    }).compile();
+    service = module.get<SellersService>(SellersService);
+    prisma.business.findFirst.mockResolvedValue({
+      id: 'business-1',
+      seller: {
+        id: 'seller-profile-1',
+        verificationStatus: VerificationStatus.PENDING,
+      },
+    });
+    prisma.sellerVerificationSubmission.findFirst.mockResolvedValue({
+      id: 'submission-1',
+    });
+
+    await expect(
+      service.saveVerificationDocument('seller-user-1', 'pan', {
+        buffer: Buffer.from('%PDF-1.7 synthetic'),
+        mimetype: 'application/pdf',
+        originalname: 'business-proof.pdf',
+        size: 20,
+      }),
+    ).rejects.toThrow(
+      'Documents cannot be changed while a submission is under review.',
+    );
+    expect(storage.save).not.toHaveBeenCalled();
+    expect(prisma.businessDocument.create).not.toHaveBeenCalled();
   });
 
   it('rejects negative inventory quantities through DTO validation', async () => {

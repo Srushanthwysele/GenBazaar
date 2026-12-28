@@ -4,7 +4,7 @@
 
 - React 19-era application built with Vite and React Router DOM.
 - The frontend package has React, React DOM, React Router DOM, and Vite only. It does not currently depend on Axios or another API client.
-- State and sample records are browser-local: React state, mock services, and `localStorage`.
+- Demo state and sample records are browser-local: React state, mock services, and `localStorage`; authenticated API sessions use backend services for supported workflows.
 - Existing frontend behavior is intentionally demo-oriented; it must remain unchanged.
 
 ## Customer routes
@@ -28,6 +28,7 @@
 | `/coupons` | Coupon UI |
 | `/contact` | Contact/support form |
 | `/orders` | Order history |
+| `/orders/:orderId` | Seller-grouped order details and pending cancellation |
 
 ## Seller routes
 
@@ -39,7 +40,7 @@
 - `/seller/orders`
 - `/seller/subscription`
 
-The seller UI includes business profile editing, image upload UI, product management, stock management, independent order management, verification submission/status, and subscription status. The verification flow uses seller types, FSSAI/GST/registration-related document requirements, email OTP metadata, seller declarations, file metadata, draft storage, and admin review actions.
+The seller UI includes business profile editing, image upload UI, product management, stock management, independent order management, verification submission/status, and subscription status. Authenticated API sessions load seller orders from the backend and permit rejection of pending unpaid seller groups with a required reason; fulfillment transitions remain disabled without verified payment. The verification flow uses seller types, FSSAI/GST/registration-related document requirements, email OTP metadata, seller declarations, file metadata, draft storage, and admin review actions.
 
 ## Admin routes
 
@@ -66,12 +67,12 @@ Admin roles are Super Admin, Verification Admin, and Operations Admin. The UI re
 
 - `demoAuth.js`: mock users and browser session.
 - `authService.js`: mock email OTP and verification state.
-- `sellerService.js`: seller drafts and mock verification submissions/documents.
+- `sellerService.js`: seller drafts and demo verification submissions/documents. Authenticated API sessions use `SellerVerificationPage.jsx` and `verificationApi.js` for persisted status, private document uploads, and Admin review.
 - `adminService.js`: mock customers, sellers, products, categories, orders, subscriptions, complaints, reviews, invitations, reports, and audit logs.
 - `customerService.js` and hook files: frontend customer/product-state support.
-- Cart and orders are browser-local in `App.jsx`.
+- Demo cart and order tracking remain browser-local in `App.jsx`; authenticated API sessions use backend cart, checkout, customer-order, and seller-order services.
 
-No real network API integration is present. LocalKart backend endpoints must preserve the existing camelCase-facing UI where appropriate and use consistent JSON responses.
+The frontend is hybrid: marketplace/demo flows continue to use browser-local adapters, while authenticated seller business-profile, Phase 2 verification, checkout, customer-order, and seller-order flows use backend APIs. Preserve the existing demo adapters and camelCase-facing UI when extending those integrations.
 
 ## Frontend-derived assumptions
 

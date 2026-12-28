@@ -24,6 +24,8 @@ export const DEMO_PRODUCT_CATALOG = {
       "Portable Projector", "CCTV Camera", "Soundbar", "USB Charging Cable", "Fast Charging Adapter",
       "USB-C Hub", "Laptop Cooling Pad", "HDMI Cable", "Smart Plug", "Surge Protector",
       "Webcam", "USB Microphone", "Gaming Headset", "Portable SSD", "Laptop Stand",
+      "Desktop Computer", "Printer", "Refrigerator", "Washing Machine", "Air Conditioner",
+      "Protective Phone Case", "Gaming Console", "VR Headset", "Open-Box Electronics Bundle",
     ],
   },
   "fashion-men": {
@@ -35,6 +37,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Tracksuit", "Checked Shirt", "Linen Shirt", "Jogger Pants", "Sleeveless Jacket",
       "Cotton Printed Kurta", "Oxford Casual Shirt", "Linen Blend Trousers", "Men's Ethnic Jacket", "Checked Casual Shirt",
       "Graphic T-Shirt", "Winter Sweater", "Sleeveless Nehru Jacket", "Chino Trousers", "Wedding Waistcoat",
+      "Men's Innerwear Set",
     ],
   },
   "fashion-women": {
@@ -46,6 +49,8 @@ export const DEMO_PRODUCT_CATALOG = {
       "Designer Lehenga", "Embroidered Kurti", "Co-ord Set", "Women's Casual Top", "Ethnic Skirt",
       "Cotton Anarkali Suit", "Printed Georgette Saree", "Embroidered Salwar Suit", "Linen Co-ord Set", "Women's Tunic Top",
       "Party Wear Gown", "Cotton Palazzo Set", "Chikankari Kurti", "Festive Blouse", "Printed Maxi Dress",
+      "Women's Shirt", "Women's Jeans", "Women's Trousers", "Women's Nightwear Set",
+      "Women's Lingerie Set", "Women's Sportswear Set",
     ],
   },
   "kids-baby": {
@@ -57,6 +62,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Baby Socks", "Baby Muslin Swaddle", "Kids' Raincoat", "Baby High Chair", "Baby Cradle",
       "Baby Hooded Towel", "Toddler Cotton Shorts", "Kids' School Backpack", "Baby Teething Toy", "Kids' Sweatshirt",
       "Girls' Cotton Leggings", "Boys' Party Shirt", "Infant Crib Sheet", "Kids' Water Bottle", "Baby Care Gift Set",
+      "Girls' Ethnic Dress", "Baby Diapers",
     ],
   },
   "home-furniture": {
@@ -68,6 +74,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Cotton Curtains", "Cushion Cover Set", "Living Room Carpet", "Folding Chair", "Wooden Storage Cabinet",
       "Modular Storage Shelf", "Wooden Dining Bench", "Upholstered Armchair", "Bedside Lamp", "Entryway Console Table",
       "Dining Chair Set", "Decorative Throw Blanket", "Storage Ottoman", "Wooden Sideboard", "Bamboo Laundry Basket",
+      "Cotton Bedsheet Set", "Bath Towel Set", "Bathroom Accessories Set",
     ],
   },
   kitchen: {
@@ -90,6 +97,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Rose Water Toner", "Face Scrub", "Hair Comb Set", "Beard Grooming Kit", "Nail Polish Set",
       "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "Herbal Hair Mask", "Anti-Dandruff Shampoo",
       "Body Wash", "SPF 50 Sunscreen", "Hand Cream", "Sheet Face Mask Pack", "Hair Styling Brush",
+      "Liquid Foundation",                   "Perfume", "Deodorant Spray", "Shaving Essentials Kit",
     ],
   },
   "grocery-essentials": {
@@ -100,6 +108,8 @@ export const DEMO_PRODUCT_CATALOG = {
       "Natural Honey", "Mixed Dry Fruits",
       "Sona Masoori Rice", "Chana Dal", "Organic Turmeric Powder", "Cold-Pressed Sesame Oil", "Millet Flour",
       "Roasted Peanuts", "Organic Green Tea", "Filter Coffee Powder", "Whole Spices Combo", "Ragi Papad",
+      "Local Bakery Selection", "Chocolate Assortment", "Fresh Produce Basket",
+      "Homemade Mango Pickle", "Homemade Lemon Pickle", "Homemade Masala Powder", "Idli Podi",
     ],
   },
   footwear: {
@@ -122,6 +132,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Push-Up Board", "Gym Gloves", "Foam Roller", "Sports Water Bottle", "Fitness Gym Bag",
       "Football Training Cones", "Cricket Batting Gloves", "Adjustable Kettlebell", "Yoga Block Pair", "Resistance Tube Set",
       "Table Tennis Paddle", "Badminton Net Set", "Cycling Helmet", "Fitness Tracker", "Gym Training Bench",
+      "Men's Backpack", "Travel Bag",
     ],
   },
   "books-stationery": {
@@ -165,7 +176,20 @@ export const DEMO_PRODUCT_CATALOG = {
       "Adjustable Ring", "Silver Anklets", "Maang Tikka", "Traditional Nose Pin", "Decorative Hair Clips",
       "Pendant Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Beaded Necklace",
       "Kundan Pendant Set", "Pearl Stud Earrings", "Oxidised Silver Ring", "Gold-Plated Bangle Set", "Beaded Anklet",
-      "Temple Pendant Necklace", "Hair Accessory Set", "Minimalist Bracelet", "Bridal Earring Set",
+      "Temple Pendant Necklace", "Hair Accessory Set", "Minimalist Bracelet", "Bridal Earring Set", "Handmade Bead Earrings",
+      "Analog Watch", "Women's Sling Bag", "Women's Sunglasses",
+    ],
+  },
+  "local-handmade-products": {
+    category: "Local & Handmade Products",
+    products: [
+      "Homemade Scented Candles", "Handmade Herbal Soap", "Wooden Photo Frame", "Macrame Wall Hanging", "Handmade Greeting Cards",
+      "Hand-Painted Decorative Vase", "Resin Keychain", "Handmade Gift Box", "Crochet Handbag", "Handmade Jute Basket",
+      "Terracotta Pot", "Hand-Painted Diyas", "Handmade Dream Catcher", "Handmade Wall Clock", "Embroidered Cushion Cover",
+      "Wooden Coaster Set", "Handmade Notebook", "Resin Art Tray", "Handmade Decorative Lantern", "Handmade Flower Bouquet",
+      "Handwoven Cotton Table Runner", "Handcrafted Wooden Bowl", "Terracotta Planter Set", "Hand-Block-Printed Tote Bag", "Crochet Table Mat Set",
+      "Hand-Painted Ceramic Mug", "Natural Soy Candle Set", "Handwoven Jute Doormat", "Brass Decorative Diya", "Handcrafted Paper Journal",
+      "Pet Care Kit",
     ],
   },
   "health-wellness": {
@@ -315,6 +339,9 @@ const BEAUTY_PERSONAL_CARE_PHOTO_PRODUCTS = new Set(
     .slice(0, 20)
     .map((name) => name.trim().toLocaleLowerCase())
 );
+const BEAUTY_PERSONAL_CARE_PHOTO_SLUGS = new Map([
+  ["neem face cleanser", "handmade-natural-soap"],
+]);
 const FEATURED_MOBILE_PHOTOS = new Map([
   ["smartphone", "/images/products/smartphone.jpg"],
   ["mobile power bank", "/images/products/mobile-power-bank.jpg"],
@@ -416,6 +443,8 @@ const SPORTS_FITNESS_PRODUCT_PHOTOS = new Map([
   ["cycling helmet", "cricket-kit"],
   ["fitness tracker", "fitness-tracker"],
   ["gym training bench", "dumbbell-set"],
+  ["men's backpack", "gym-bag"],
+  ["travel bag", "gym-bag"],
 ]);
 const BOOKS_STATIONERY_PRODUCT_PHOTOS = new Map([
   ["english grammar book", "academic-books"],
@@ -542,9 +571,74 @@ const JEWELLERY_ACCESSORIES_PRODUCT_PHOTOS = new Map([
   ["hair accessory set", "hair-accessories"],
   ["minimalist bracelet", "mens-accessories"],
   ["bridal earring set", "jhumka-earrings"],
+  ["handmade bead earrings", "jhumka-earrings"],
+  ["analog watch", "mens-watch"],
+  ["women's sling bag", "handbag"],
+  ["women's sunglasses", "sunglasses"],
 ]);
+const LOCAL_HANDMADE_PRODUCT_PHOTOS = new Map([
+  ["homemade scented candles", "handmade-candles"],
+  ["handmade herbal soap", "handmade-soaps"],
+  ["wooden photo frame", "wooden-handicraft"],
+  ["macrame wall hanging", "kalamkari-fabric"],
+  ["handmade greeting cards", "pattachitra-painting"],
+  ["hand-painted decorative vase", "terracotta-pottery"],
+  ["resin keychain", "tribal-art-folk-crafts"],
+  ["handmade gift box", "leather-handicrafts"],
+  ["crochet handbag", "jute-bags"],
+  ["handmade jute basket", "handwoven-baskets"],
+  ["terracotta pot", "terracotta-pottery"],
+  ["hand-painted diyas", "brass-handicraft"],
+  ["handmade dream catcher", "tribal-art-folk-crafts"],
+  ["handmade wall clock", "tribal-art-folk-crafts"],
+  ["embroidered cushion cover", "kalamkari-fabric"],
+  ["wooden coaster set", "wooden-handicraft"],
+  ["handmade notebook", "leather-handicrafts"],
+  ["resin art tray", "tribal-art-folk-crafts"],
+  ["handmade decorative lantern", "brass-handicraft"],
+  ["handmade flower bouquet", "handwoven-baskets"],
+  ["handwoven cotton table runner", "handloom-saree"],
+  ["handcrafted wooden bowl", "wooden-handicraft"],
+  ["terracotta planter set", "terracotta-pottery"],
+  ["hand-block-printed tote bag", "jute-bags"],
+  ["crochet table mat set", "handwoven-baskets"],
+  ["hand-painted ceramic mug", "terracotta-pottery"],
+  ["natural soy candle set", "handmade-candles"],
+  ["handwoven jute doormat", "handwoven-baskets"],
+  ["brass decorative diya", "brass-handicraft"],
+  ["handcrafted paper journal", "leather-handicrafts"],
+  ["pet care kit", "handwoven-baskets"],
+]);
+
 function getProductSlug(name) {
   return name.toLocaleLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+const DEMO_CATEGORY_FALLBACK_IMAGES = {
+  mobiles: "/images/products/mobiles/samsung-galaxy-smartphone.webp",
+  electronics: "/images/products/electronics/wireless-headphones.webp",
+  "fashion-men": "/images/products/fashion-men/cotton-casual-shirt.webp",
+  "fashion-women": "/images/products/fashion-women/silk-saree.webp",
+  "kids-baby": "/images/products/kids-baby/baby-cotton-romper.webp",
+  "home-furniture": "/images/products/home-furniture/wooden-sofa-set.webp",
+  kitchen: "/images/products/kitchen/pressure-cooker.webp",
+  "beauty-personal-care": "/images/products/beauty-personal-care/aloe-vera-face-wash.webp",
+  "grocery-essentials": "/images/products/organic-rice.jpg",
+  footwear: "/images/products/footwear/mens-casual-sneakers.webp",
+  "sports-fitness": "/images/products/sports-fitness/cricket-kit.webp",
+  "books-stationery": "/images/products/books-stationery/academic-books.webp",
+  "toys-games": "/images/products/toys-games/remote-control-car.webp",
+  automotive: "/images/products/automotive/bike-helmet.webp",
+  "jewellery-accessories": "/images/products/jewellery-accessories/necklace-set.webp",
+  "handmade-products": "/images/products/local-handmade-products/terracotta-pottery.webp",
+  "local-handmade-products": "/images/products/local-handmade-products/terracotta-pottery.webp",
+  "health-wellness": "/images/products/yoga-mat.jpg",
+};
+
+export function getDemoProductCategoryFallbackImagePath(categoryId) {
+  const image = DEMO_CATEGORY_FALLBACK_IMAGES[categoryId];
+  if (!image) throw new Error(`Missing demo image fallback for category: ${categoryId}`);
+  return image;
 }
 
 export function getKitchenProductImagePath(categoryId, name) {
@@ -604,7 +698,8 @@ export function getBeautyPersonalCareProductImagePath(categoryId, name) {
   if (categoryId !== "beauty-personal-care") return null;
   const productName = name.trim().toLocaleLowerCase();
   if (BEAUTY_PERSONAL_CARE_PHOTO_PRODUCTS.has(productName)) {
-    return `/images/products/beauty-personal-care/${getProductSlug(name)}.webp`;
+    const photoSlug = BEAUTY_PERSONAL_CARE_PHOTO_SLUGS.get(productName) || getProductSlug(name);
+    return `/images/products/beauty-personal-care/${photoSlug}.webp`;
   }
   return FEATURED_BEAUTY_PERSONAL_CARE_PHOTOS.get(productName) || null;
 }
@@ -651,6 +746,13 @@ export function getJewelleryAccessoriesProductImagePath(categoryId, name) {
   return photoSlug ? `/images/products/jewellery-accessories/${photoSlug}.webp` : null;
 }
 
+export function getLocalHandmadeProductImagePath(categoryId, name) {
+  if (categoryId !== "local-handmade-products") return null;
+  const productName = name.trim().toLocaleLowerCase();
+  const photoSlug = LOCAL_HANDMADE_PRODUCT_PHOTOS.get(productName);
+  return photoSlug ? `/images/products/local-handmade-products/${photoSlug}.webp` : null;
+}
+
 export function getDemoProductImagePath(categoryId, sellerId, name) {
   return `/images/products/catalog/${categoryId}/${sellerId}/${getProductSlug(name)}.webp`;
 }
@@ -678,7 +780,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
 
   const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   const price = getDemoProductPrice(categoryId, name, productIndex, sellerIndex);
-  const stock = healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22));
+  const stock = Math.max(1, healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22)));
   const brand = BRAND_PATTERNS.find(([pattern]) => pattern.test(name))?.[1];
   const image = getKitchenProductImagePath(categoryId, name)
     || getMobileProductImagePath(categoryId, name)
@@ -694,7 +796,9 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     || getToysGamesProductImagePath(categoryId, name)
     || getAutomotiveProductImagePath(categoryId, name)
     || getJewelleryAccessoriesProductImagePath(categoryId, name)
-    || getHealthcareProductImagePath(categoryId, name);
+    || getLocalHandmadeProductImagePath(categoryId, name)
+    || getHealthcareProductImagePath(categoryId, name)
+    || getDemoProductCategoryFallbackImagePath(categoryId);
   const isKidsClothing = categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|towel|swaddle|romper/i.test(name);
   const fashionMetadata = ["fashion-men", "fashion-women"].includes(categoryId) || isKidsClothing
     ? createFashionMetadata(categoryId, name, productIndex, sellerIndex)
@@ -750,7 +854,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     options: options || undefined,
     additionalImages: [],
     image,
-    photoPath: getDemoProductImagePath(categoryId, business.id, name),
+    photoPath: image,
     imagePending: !image,
     isDemoListing: true,
     ...(categoryId === "health-wellness" ? {

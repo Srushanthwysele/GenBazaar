@@ -21,8 +21,21 @@ function card(folder, name, filename, source, groupId, subcategoryId, filter, al
   };
 }
 
+const DEMO_CATEGORY_IMAGES = {
+  "womens-fashion": "/images/categories/women/hero-banner.webp",
+  "kids-baby-toys": "/images/categories/kids/hero-banner.webp",
+  "home-kitchen-furniture": "/images/categories/home/hero-banner.webp",
+  "beauty-personal-care": "/images/categories/beauty/hero-banner.webp",
+  "grocery-food-nutrition": "/images/categories/grocery/hero-banner.webp",
+  electronics: "/images/categories/electronics/hero-banner.webp",
+  "tv-home-appliances": "/images/categories/electronics/home-appliances.webp",
+  "gaming-virtual-reality": "/images/categories/electronics/gaming-accessories.webp",
+};
+
 function categoryCard(name, groupId, subcategoryId) {
-  return { name, groupId, subcategoryId, filter: name };
+  const image = DEMO_CATEGORY_IMAGES[groupId];
+  if (!image) throw new Error(`Missing demo category image for group: ${groupId}`);
+  return { name, groupId, subcategoryId, image, alt: `${name} collection`, filter: name };
 }
 
 function handmadeProduct(name, image, price, subcategoryId) {

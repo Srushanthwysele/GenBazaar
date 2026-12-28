@@ -25,11 +25,18 @@ services:
       JWT_ACCESS_SECRET: replace-with-a-secret-of-at-least-32-characters
       JWT_REFRESH_SECRET: replace-with-a-different-secret-of-at-least-32-characters
       REDIS_URL: redis://redis:6379
+      SELLER_DOCUMENT_STORAGE_DIR: /app/private/seller-documents
+      PRODUCT_IMAGE_STORAGE_DIR: /app/private/product-images
     ports:
       - "3000:3000"
     depends_on:
       - postgres
       - redis
+    volumes:
+      - seller-documents:/app/private/seller-documents
+      - product-images:/app/private/product-images
 
 volumes:
   genbazaar-postgres:
+  seller-documents:
+  product-images:
