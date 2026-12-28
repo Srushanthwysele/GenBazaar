@@ -1,15 +1,16 @@
 import { Link } from "react-router-dom";
-import {
-  buildCategoryBrowseUrl,
-  getCategorySubcategory,
-  matchesCategorySubcategoryProduct,
-} from "../categoryNavigation";
+import { ShoppingBag } from "lucide-react";
+import { buildCategoryBrowseUrl, getCategorySubcategory, matchesCategorySubcategoryProduct } from "../categoryNavigation";
 
-export default function CategoryShoppingCard({ item, groupId, defaultSubcategoryId, products }) {
+export default function CategoryShoppingCard({ item, groupId, defaultSubcategoryId, products = [] }) {
   const resolvedGroupId = item.groupId || groupId;
   const subcategoryId = item.subcategoryId || defaultSubcategoryId;
   const subcategory = getCategorySubcategory(resolvedGroupId, subcategoryId);
-  const productTypes = Array.isArray(item.filter) ? item.filter : item.filter ? [item.filter] : [];
+  const productTypes = [item.filter].flat().filter(Boolean);
+  const matchingProduct = products.find((product) =>
+    product.image && subcategory && matchesCategorySubcategoryProduct(subcategory, product, productTypes)
+  );
+  const image = item.image || matchingProduct?.image;
   const available = Boolean(subcategory)
     && products.some((product) => matchesCategorySubcategoryProduct(subcategory, product, productTypes));
 
@@ -18,7 +19,7 @@ export default function CategoryShoppingCard({ item, groupId, defaultSubcategory
       ? (
         <Link className="category-shopping-card" to={buildCategoryBrowseUrl(resolvedGroupId, subcategoryId, productTypes)}>
           <span className="category-shopping-image">
-            <img src={item.image} alt={item.alt} loading="lazy" />
+            {image ? <img src={image} alt={item.alt || ""} loading="lazy" /> : <ShoppingBag aria-hidden="true" />}
           </span>
           <span className="category-shopping-copy">
             <strong>{item.name}</strong>
@@ -29,7 +30,7 @@ export default function CategoryShoppingCard({ item, groupId, defaultSubcategory
       : (
         <article className="category-shopping-card is-unavailable" aria-label={`${item.name}: no products available`}>
           <span className="category-shopping-image">
-            {item.image && <img src={item.image} alt="" loading="lazy" />}
+            {image && <img src={image} alt="" loading="lazy" />}
           </span>
           <span className="category-shopping-copy">
             <strong>{item.name}</strong>

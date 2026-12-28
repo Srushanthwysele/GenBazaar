@@ -170,6 +170,29 @@ test("men's fashion filters exclude women's, kids', sports and unrelated electro
   assert.equal(matchesCategorySubcategoryProduct(menWatches, { categoryId: "electronics", productType: "Wireless Headphones" }), false);
 });
 
+test("generic personal-care products stay in beauty categories instead of gendered fashion", () => {
+  const genericShampoo = {
+    categoryId: "beauty-personal-care",
+    productType: "Shampoo",
+    name: "Herbal Shampoo",
+  };
+  const mensGrooming = getCategorySubcategory("mens-fashion", "mens-grooming");
+  const womensBeauty = getCategorySubcategory("womens-fashion", "womens-beauty");
+  const hairCare = getCategorySubcategory("beauty-personal-care", "hair-care");
+
+  assert.equal(matchesCategorySubcategoryProduct(mensGrooming, genericShampoo), false);
+  assert.equal(matchesCategorySubcategoryProduct(womensBeauty, genericShampoo), false);
+  assert.equal(matchesCategorySubcategoryProduct(hairCare, genericShampoo), true);
+  assert.equal(matchesCategorySubcategoryProduct(mensGrooming, {
+    ...genericShampoo,
+    productType: "Men's Anti-Dandruff Shampoo",
+  }), true);
+  assert.equal(matchesCategorySubcategoryProduct(womensBeauty, {
+    ...genericShampoo,
+    productType: "Women's Herbal Shampoo",
+  }), true);
+});
+
 test("men's landing aliases select related existing product types without changing canonical products", () => {
   assert.deepEqual(expandProductTypeFilters(["Men's cotton shirt"]), [
     "Cotton Casual Shirt", "Formal Shirt", "Checked Shirt", "Linen Shirt", "Oxford Casual Shirt", "Checked Casual Shirt",

@@ -1,3 +1,5 @@
+import { isOrderOwnedBySeller } from "../modules/seller/sellerDashboardData.js";
+
 const STORAGE_KEY = "genbazaar:customer-orders";
 
 const listeners = new Set();
@@ -58,7 +60,8 @@ function normalizeStatus(order) {
   if (status.includes("ship")) return "shipped";
   if (status.includes("pack")) return "packed";
   if (status.includes("process") || status.includes("prepar")) return "preparing";
-  if (status.includes("confirm") || status.includes("placed")) return "confirmed";
+  if (status.includes("place")) return "placed";
+  if (status.includes("confirm")) return "confirmed";
   return "confirmed";
 }
 
@@ -70,6 +73,16 @@ export const orderTrackingService = {
   },
   getOrder(orderId) {
     return readOrders().find((order) => order.id === orderId || order.orderNumber === orderId) || null;
+  },
+  storeDemoOrder(order) {
+    if (!order?.id || order.demoOrder !== true) {
+      throw new Error("Only a clearly marked demo order can be stored in this browser.");
+    }
+    const orders = readOrders();
+    const existing = orders.find((entry) => entry.id === order.id);
+    if (existing) return existing;
+    writeOrders([order, ...orders]);
+    return order;
   },
   subscribe(listener) {
     listeners.add(listener);
@@ -115,24 +128,41 @@ export const orderTrackingService = {
     return demoOrder;
   },
   initialiseOrder(order) {
-    if (order.statusHistory || order.status) return order;
-    const now = order.placedAt || new Date().toISOString();
+    if (Array.isArray(order.statusHistory)) return order;
     return {
       ...order,
-      status: "Confirmed",
-      fulfilmentStatus: "confirmed",
-      statusHistory: [{ key: "placed", label: "Order Placed", at: now }, { key: "confirmed", label: "Order Confirmed", at: now }],
+      status: order.status || "Order placed",
+      fulfilmentStatus: order.fulfilmentStatus || order.status || "placed",
+      statusHistory: [],
     };
   },
-  updateOrderStatus(orderId, nextKey, reason = "") {
+  updateOrderStatus(orderId, nextKey, reason = "", actor) {
     const orders = readOrders();
     const index = orders.findIndex((order) => order.id === orderId || order.orderNumber === orderId);
-    if (index === -1) throw new Error("Demo order not found.");
+    if (index === -1 || orders[index].demoOrder !== true) {
+      throw new Error("Only a clearly marked demo order can be changed in this browser.");
+    }
     const order = orders[index];
+    const isCustomerOwner = actor?.role === "customer" && order.customerId === actor.id;
+    const isOwningSeller = actor?.role === "seller" && isOrderOwnedBySeller(order, actor);
+    if (!isCustomerOwner && !isOwningSeller) {
+      throw new Error("You are not authorized to update this demo order.");
+    }
+    if (isCustomerOwner && nextKey !== "cancelled") {
+      throw new Error("Customers can only cancel eligible demo orders.");
+    }
+    const sellerCanReject = isOwningSeller && nextKey === "cancelled"
+      && ["placed", "confirmed", "preparing"].includes(normalizeStatus(order));
+    if (isOwningSeller && !["confirmed", "preparing", "packed", "ready"].includes(nextKey) && !sellerCanReject) {
+      throw new Error("This status cannot be set by a demo seller.");
+    }
     const current = normalizeStatus(order);
     if (current === "cancelled" || current === "delivered" || current === "collected") throw new Error("A delivered, collected or cancelled demo order cannot move backwards.");
     if (nextKey === "cancelled" && current === "cancelled") throw new Error("This demo order is already cancelled.");
-    if (!transitions[current]?.includes(nextKey) && nextKey !== "cancelled") throw new Error(`Invalid demo status transition: ${current} → ${nextKey}.`);
+    const pickupReady = nextKey === "ready" && current === "preparing" && order.deliveryOption === "pickup";
+    if (!transitions[current]?.includes(nextKey) && !pickupReady && nextKey !== "cancelled") {
+      throw new Error(`Invalid demo status transition: ${current} → ${nextKey}.`);
+    }
 
     const labels = {
       confirmed: "Order Confirmed",
@@ -146,7 +176,7 @@ export const orderTrackingService = {
       collected: "Collected",
     };
     const at = new Date().toISOString();
-    const history = [...(order.statusHistory || [])];
+    const history = [...(Array.isArray(order.statusHistory) ? order.statusHistory : [])];
     history.push({ key: nextKey, label: labels[nextKey] || nextKey, at, ...(reason ? { reason } : {}) });
 
     orders[index] = {
@@ -155,6 +185,38 @@ export const orderTrackingService = {
       fulfilmentStatus: nextKey,
       statusHistory: history,
       ...(nextKey === "cancelled" ? { cancellationReason: reason || "Cancelled through the demo seller interface." } : {}),
+    };
+    writeOrders(orders);
+    return orders[index];
+  },
+  requestDemoReturn(orderId, requestType, reason, comments = "", actor) {
+    const orders = readOrders();
+    const index = orders.findIndex((order) => order.id === orderId);
+    if (index === -1 || orders[index].demoOrder !== true || actor?.role !== "customer" || orders[index].customerId !== actor.id) {
+      throw new Error("Only a clearly marked demo order can be changed in this browser.");
+    }
+    if (normalizeStatus(orders[index]) !== "delivered") {
+      throw new Error("A demo return or exchange can only be requested for a delivered order.");
+    }
+    if (!["return", "exchange"].includes(requestType) || typeof reason !== "string" || !reason.trim()) {
+      throw new Error("Choose a request type and reason.");
+    }
+    const at = new Date().toISOString();
+    const entry = {
+      type: requestType,
+      status: "Demo request recorded",
+      reason: reason.trim(),
+      comments: comments.trim(),
+      at,
+    };
+    const history = [...(Array.isArray(orders[index].returnHistory) ? orders[index].returnHistory : []), entry];
+    orders[index] = {
+      ...orders[index],
+      returnStatus: "Demo request recorded",
+      returnReason: reason.trim(),
+      returnComments: comments.trim(),
+      returnRequestedAt: at,
+      returnHistory: history,
     };
     writeOrders(orders);
     return orders[index];

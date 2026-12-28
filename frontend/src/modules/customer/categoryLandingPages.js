@@ -26,10 +26,10 @@ const DEMO_CATEGORY_IMAGES = {
   "gaming-virtual-reality": "/images/categories/electronics/gaming-accessories.webp",
 };
 
-function demoCategory(name, groupId, subcategoryId) {
+function categoryCard(name, groupId, subcategoryId) {
   const image = DEMO_CATEGORY_IMAGES[groupId];
   if (!image) throw new Error(`Missing demo category image for group: ${groupId}`);
-  return { name, groupId, subcategoryId, image, alt: `${name} collection` };
+  return { name, groupId, subcategoryId, image, alt: `${name} collection`, filter: name };
 }
 
 function section(id, title, eyebrow, groupId, subcategoryId, items, description = "") {
@@ -138,27 +138,27 @@ const womenSections = [
   section("women-western", "Western & Everyday Wear", "Styles for every day", "womens-fashion", "western-wear", [
     womenCards.dresses,
     womenCards.tops,
-    demoCategory("Shirts", "womens-fashion", "western-wear"),
-    demoCategory("Jeans", "womens-fashion", "western-wear"),
-    demoCategory("Trousers", "womens-fashion", "western-wear"),
+    categoryCard("Shirts", "womens-fashion", "western-wear"),
+    categoryCard("Jeans", "womens-fashion", "western-wear"),
+    categoryCard("Trousers", "womens-fashion", "western-wear"),
     womenCards.leggings,
     womenCards.palazzos,
     womenCards.skirts,
-    demoCategory("Nightwear", "womens-fashion", "lingerie"),
-    demoCategory("Lingerie", "womens-fashion", "lingerie"),
-    demoCategory("Sportswear", "womens-fashion", "western-wear"),
+    categoryCard("Nightwear", "womens-fashion", "lingerie"),
+    categoryCard("Lingerie", "womens-fashion", "lingerie"),
+    categoryCard("Sportswear", "womens-fashion", "western-wear"),
   ]),
   section("women-footwear", "Footwear Collection", "Find your next favourite pair", "womens-fashion", "womens-footwear", [
     womenCards.heels, womenCards.flats, womenCards.sandals, womenCards.sneakers,
   ]),
   section("women-accessories", "Jewellery & Accessories", "Thoughtful finishing touches", "womens-fashion", "womens-accessories", [
     womenCards.handbags,
-    demoCategory("Sling Bags", "womens-fashion", "womens-accessories"),
+    categoryCard("Sling Bags", "womens-fashion", "womens-accessories"),
     womenCards.jewellery,
     womenCards.earrings,
     womenCards.bangles,
     womenCards.watches,
-    demoCategory("Sunglasses", "womens-fashion", "womens-accessories"),
+    categoryCard("Sunglasses", "womens-fashion", "womens-accessories"),
     womenCards.hairAccessories,
     womenCards.handmadeFashion,
   ]),
@@ -174,7 +174,7 @@ const kidsSections = [
       ["Baby Cotton Romper", "Newborn Clothing Set", "Baby Socks", "Baby Muslin Swaddle", "Infant Crib Sheet"], "Baby clothing"),
     card("kids", "Boys Ethnic Wear", "boys-ethnic-wear", "kids-baby/boys-traditional-kurta.webp", "kids-baby-toys", "kids-clothing",
       ["Boys' Traditional Kurta"], "Boy wearing a traditional kurta"),
-    demoCategory("Girls Ethnic Wear", "kids-baby-toys", "kids-clothing"),
+    categoryCard("Girls Ethnic Wear", "kids-baby-toys", "kids-clothing"),
     card("kids", "Kids T-Shirts", "kids-t-shirts", "kids-baby/kids-t-shirt.webp", "kids-baby-toys", "kids-clothing",
       ["Kids' T-Shirt"], "Kids' T-shirt"),
     card("kids", "Kids Dresses", "kids-dresses", "kids-baby/girls-party-frock.webp", "kids-baby-toys", "kids-clothing",
@@ -195,7 +195,7 @@ const kidsSections = [
       ["Baby Feeding Bottle"], "Baby feeding bottle"),
     card("kids", "Baby Blankets", "baby-blankets", "kids-baby/baby-blanket.webp", "kids-baby-toys", "baby-care",
       ["Baby Blanket"], "Baby blanket"),
-    demoCategory("Diapers", "kids-baby-toys", "baby-care"),
+    categoryCard("Diapers", "kids-baby-toys", "baby-care"),
     card("kids", "Baby Gear", "baby-gear", "kids-baby/baby-carrier.webp", "kids-baby-toys", "baby-gear",
       ["Baby Carrier", "Baby Cradle", "Baby High Chair", "Baby Diaper Bag"], "Baby carrier and gear"),
     card("kids", "Strollers", "strollers", "kids-baby/baby-stroller.webp", "kids-baby-toys", "baby-gear",
@@ -235,13 +235,13 @@ const homeSections = [
     card("home", "Bookshelves", "bookshelves", "home-furniture/wooden-bookshelf.webp", "home-kitchen-furniture", "furniture", ["Wooden Bookshelf"], "Wooden bookshelf"),
   ]),
   section("home-furnishings", "Furnishings", "Comfort for every room", "home-kitchen-furniture", "furnishings", [
-    demoCategory("Bedsheets", "home-kitchen-furniture", "furnishings"),
+    categoryCard("Bedsheets", "home-kitchen-furniture", "furnishings"),
     card("home", "Blankets & Quilts", "blankets-quilts", "home-furniture/cushion-cover-set.webp", "home-kitchen-furniture", "furnishings", ["Decorative Throw Blanket"], "Soft home furnishings"),
     card("home", "Pillows & Cushions", "pillows-cushions", "home-furniture/cushion-cover-set.webp", "home-kitchen-furniture", "furnishings", ["Cushion Cover Set"], "Cushion covers"),
     card("home", "Curtains", "curtains", "home-furniture/cotton-curtains.webp", "home-kitchen-furniture", "furnishings", ["Cotton Curtains"], "Cotton curtains"),
     card("home", "Carpets & Rugs", "carpets-rugs", "home-furniture/living-room-carpet.webp", "home-kitchen-furniture", "furnishings", ["Living Room Carpet"], "Living room carpet"),
-    demoCategory("Bath Towels", "home-kitchen-furniture", "furnishings"),
-    demoCategory("Bathroom Accessories", "home-kitchen-furniture", "furnishings"),
+    categoryCard("Bath Towels", "home-kitchen-furniture", "furnishings"),
+    categoryCard("Bathroom Accessories", "home-kitchen-furniture", "furnishings"),
   ]),
   section("home-kitchen", "Kitchen & Dining", "Useful essentials for home cooking", "home-kitchen-furniture", "kitchenware", [
     card("home", "Pressure Cookers", "pressure-cookers", "kitchen/pressure-cooker.webp", "home-kitchen-furniture", "kitchenware", ["Pressure Cooker"], "Pressure cooker"),
@@ -263,7 +263,7 @@ const homeSections = [
   section("home-garden", "Gardening & Handmade Home", "Thoughtful pieces from local makers", "home-kitchen-furniture", "gardening", [
     card("home", "Plants & Planters", "plants-planters", "local-handmade-products/terracotta-pottery.webp", "home-kitchen-furniture", "gardening", ["Terracotta Planter Set", "Terracotta Pot"], "Terracotta planters"),
     card("home", "Gardening Supplies", "gardening-supplies", "local-handmade-products/terracotta-pottery.webp", "home-kitchen-furniture", "gardening", ["Terracotta Planter Set"], "Terracotta gardening planters"),
-    demoCategory("Pet Supplies", "home-kitchen-furniture", "pet-supplies"),
+    categoryCard("Pet Supplies", "home-kitchen-furniture", "pet-supplies"),
     card("home", "Handmade Home Decor", "handmade-home-decor", "local-handmade-products/handmade-candles.webp", "local-handmade-products", "artisan-home",
       ["Homemade Scented Candles", "Hand-Painted Decorative Vase", "Handmade Wall Clock", "Handmade Dream Catcher", "Wooden Photo Frame"], "Handmade decor from local makers"),
   ]),
@@ -275,7 +275,7 @@ const beautySections = [
       ["Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set", "Nail Polish Set"], "Makeup essentials"),
     card("beauty", "Lipsticks", "lipsticks", "beauty-personal-care/matte-lipstick.webp", "beauty-personal-care", "makeup", ["Matte Lipstick"], "Matte lipstick"),
     card("beauty", "Kajal", "kajal", "beauty-personal-care/kajal-pencil.webp", "beauty-personal-care", "makeup", ["Kajal Pencil"], "Kajal pencil"),
-    demoCategory("Foundation", "beauty-personal-care", "makeup"),
+    categoryCard("Foundation", "beauty-personal-care", "makeup"),
     card("beauty", "Beauty Accessories", "beauty-accessories", "beauty-personal-care/makeup-brush-set.webp", "beauty-personal-care", "makeup", ["Makeup Brush Set", "Hair Comb Set"], "Makeup brushes and beauty accessories"),
   ]),
   section("beauty-skincare", "Skincare", "Simple care for everyday routines", "beauty-personal-care", "skin-care", [
@@ -283,8 +283,8 @@ const beautySections = [
     card("beauty", "Face Serums", "face-serums", "beauty-personal-care/vitamin-c-face-serum.webp", "beauty-personal-care", "skin-care", ["Vitamin C Face Serum", "Hyaluronic Acid Serum"], "Face serum"),
     card("beauty", "Moisturizers", "moisturizers", "beauty-personal-care/moisturizing-face-cream.webp", "beauty-personal-care", "skin-care", ["Moisturizing Face Cream", "Aloe Moisturizer"], "Moisturizing face cream"),
     card("beauty", "Sunscreen", "sunscreen", "beauty-personal-care/sunscreen-lotion.webp", "beauty-personal-care", "skin-care", ["Sunscreen Lotion", "SPF 50 Sunscreen"], "Sunscreen lotion"),
-    demoCategory("Perfumes", "beauty-personal-care", "grooming"),
-    demoCategory("Deodorants", "beauty-personal-care", "grooming"),
+    categoryCard("Perfumes", "beauty-personal-care", "grooming"),
+    categoryCard("Deodorants", "beauty-personal-care", "grooming"),
   ]),
   section("beauty-hair", "Hair Care", "Care for your hair", "beauty-personal-care", "hair-care", [
     card("beauty", "Shampoo", "shampoo", "beauty-personal-care/herbal-shampoo.webp", "beauty-personal-care", "hair-care", ["Herbal Shampoo", "Anti-Dandruff Shampoo"], "Herbal shampoo"),
@@ -304,9 +304,9 @@ const beautySections = [
     card("beauty", "Natural Cosmetics", "natural-cosmetics", "beauty-personal-care/rose-water-toner.webp", "beauty-personal-care", "skin-care",
       ["Rose Water Toner", "Aloe Vera Face Wash", "Aloe Moisturizer"], "Natural personal care products"),
     card("beauty", "Men's Grooming", "mens-grooming", "beauty-personal-care/beard-grooming-kit.webp", "beauty-personal-care", "grooming",
-      ["Beard Grooming Kit", "Herbal Shampoo", "Aloe Vera Face Wash"], "Men's grooming products"),
+      ["Beard Grooming Kit"], "Men's grooming products"),
     card("beauty", "Beard Grooming Kits", "beard-grooming", "beauty-personal-care/beard-grooming-kit.webp", "beauty-personal-care", "grooming", ["Beard Grooming Kit"], "Beard grooming kit"),
-    demoCategory("Shaving Essentials", "beauty-personal-care", "grooming"),
+    categoryCard("Shaving Essentials", "beauty-personal-care", "grooming"),
   ]),
 ];
 
@@ -350,11 +350,11 @@ const grocerySections = [
     card("grocery", "Papad", "papad", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks", ["Ragi Papad"], "Ragi papad"),
   ]),
   section("grocery-more", "More from Local Kitchens", "Homemade flavours. Everyday goodness.", "grocery-food-nutrition", "packaged-food", [
-    demoCategory("Bakery Products", "grocery-food-nutrition", "packaged-food"),
-    demoCategory("Chocolates", "grocery-food-nutrition", "packaged-food"),
+    categoryCard("Bakery Products", "grocery-food-nutrition", "packaged-food"),
+    categoryCard("Chocolates", "grocery-food-nutrition", "packaged-food"),
     card("grocery", "Packaged Food", "packaged-food", "local-handmade-products/homemade-pickles.webp", "grocery-food-nutrition", "packaged-food",
       ["Homemade Mango Pickle", "Homemade Lemon Pickle", "Homemade Masala Powder", "Idli Podi"], "Packaged homemade foods"),
-    demoCategory("Fresh Food", "grocery-food-nutrition", "fresh-food"),
+    categoryCard("Fresh Food", "grocery-food-nutrition", "fresh-food"),
     card("grocery", "Beverages", "beverages", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "beverages",
       ["Organic Green Tea", "Filter Coffee Powder"], "Tea and coffee"),
     card("grocery", "Nutrition Products", "nutrition-products", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "nutrition",
@@ -373,12 +373,12 @@ const electronicsSections = [
   ]),
   section("electronics-computers", "Computers & Tablets", "Tools for work, study and play", "electronics", "computers", [
     card("electronics", "Laptops", "laptops", "electronics/laptop.webp", "electronics", "computers", ["Laptop"], "Laptop computer"),
-    demoCategory("Desktop Computers", "electronics", "computers"),
+    categoryCard("Desktop Computers", "electronics", "computers"),
     card("electronics", "Tablets", "tablets", "electronics/tablet.webp", "electronics", "tablets", ["Tablet"], "Tablet"),
     card("electronics", "Monitors", "monitors", "electronics/computer-monitor.webp", "electronics", "computers", ["Computer Monitor"], "Computer monitor"),
     card("electronics", "Keyboards & Mouse", "keyboards-mouse", "electronics/gaming-keyboard.webp", "electronics", "computers",
       ["Gaming Keyboard", "Wireless Mouse"], "Keyboard and mouse"),
-    demoCategory("Printers", "electronics", "computers"),
+    categoryCard("Printers", "electronics", "computers"),
   ]),
   section("electronics-audio", "Audio & Wearables", "Sound and smart essentials", "electronics", "audio", [
     card("electronics", "Headphones", "headphones", "electronics/wireless-headphones.webp", "electronics", "audio", ["Wireless Headphones", "Gaming Headset"], "Wireless headphones"),
@@ -389,9 +389,9 @@ const electronicsSections = [
   ]),
   section("electronics-home", "TVs & Home Appliances", "Useful technology for your home", "tv-home-appliances", "televisions", [
     card("electronics", "Televisions", "televisions", "electronics/led-smart-tv.webp", "tv-home-appliances", "televisions", ["LED Smart TV"], "LED smart television"),
-    demoCategory("Refrigerators", "tv-home-appliances", "refrigerators"),
-    demoCategory("Washing Machines", "tv-home-appliances", "washing-machines"),
-    demoCategory("Air Conditioners", "tv-home-appliances", "air-conditioners"),
+    categoryCard("Refrigerators", "tv-home-appliances", "refrigerators"),
+    categoryCard("Washing Machines", "tv-home-appliances", "washing-machines"),
+    categoryCard("Air Conditioners", "tv-home-appliances", "air-conditioners"),
     card("electronics", "Mixer Grinders", "mixer-grinders", "kitchen/mixer-grinder.webp", "tv-home-appliances", "kitchen-appliances", ["Mixer Grinder"], "Mixer grinder"),
     card("electronics", "Kitchen Appliances", "kitchen-appliances", "kitchen/pressure-cooker.webp", "tv-home-appliances", "kitchen-appliances",
       ["Pressure Cooker", "Electric Rice Cooker", "Mixer Grinder"], "Kitchen appliances"),
@@ -401,17 +401,17 @@ const electronicsSections = [
     card("electronics", "Mobile Chargers", "mobile-chargers", "electronics/fast-charging-adapter.webp", "electronics", "accessories",
       ["Fast Charging Adapter", "USB Charging Cable"], "Mobile charger and cable"),
     card("electronics", "Power Banks", "power-banks", "electronics/power-bank.webp", "electronics", "accessories", ["Power Bank"], "Power bank"),
-    demoCategory("Mobile Cases", "electronics", "accessories"),
+    categoryCard("Mobile Cases", "electronics", "accessories"),
     card("electronics", "USB Cables", "usb-cables", "electronics/usb-charging-cable.webp", "electronics", "accessories",
       ["USB Charging Cable", "HDMI Cable", "USB-C Hub"], "USB cables and hubs"),
     card("electronics", "Networking Devices", "networking-devices", "electronics/wi-fi-router.webp", "electronics", "networking", ["Wi-Fi Router"], "Wi-Fi router"),
   ]),
   section("electronics-gaming", "Gaming", "Play your way", "gaming-virtual-reality", "consoles", [
-    demoCategory("Gaming Consoles", "gaming-virtual-reality", "consoles"),
+    categoryCard("Gaming Consoles", "gaming-virtual-reality", "consoles"),
     card("electronics", "Gaming Accessories", "gaming-accessories", "electronics/gaming-keyboard.webp", "gaming-virtual-reality", "gaming-accessories",
       ["Gaming Keyboard", "Gaming Headset"], "Gaming keyboard and headset"),
-    demoCategory("VR Devices", "gaming-virtual-reality", "vr-devices"),
-    demoCategory("Open-Box Electronics", "electronics", "accessories"),
+    categoryCard("VR Devices", "gaming-virtual-reality", "vr-devices"),
+    categoryCard("Open-Box Electronics", "electronics", "accessories"),
   ]),
 ];
 

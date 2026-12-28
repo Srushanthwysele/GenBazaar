@@ -35,6 +35,17 @@ const STATUS_LABELS = {
   rejected: "Rejected",
   suspended: "Suspended",
 };
+const ACCOUNT_STATUS_LABELS = {
+  active: "Active",
+  suspended: "Suspended",
+  inactive: "Inactive",
+};
+const BUSINESS_STATUS_LABELS = {
+  draft: "Draft",
+  active: "Active",
+  inactive: "Inactive",
+  suspended: "Suspended",
+};
 const ACCEPTED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -299,6 +310,20 @@ export default function SellerVerificationPage() {
           <div className="seller-verification-status-row">
             <span>Status</span>
             <strong>{statusLabel}</strong>
+          </div>
+          <div className="seller-verification-status-row">
+            <span>Seller account</span>
+            <strong>
+              {ACCOUNT_STATUS_LABELS[data.seller?.accountStatus] ||
+                "Status unavailable"}
+            </strong>
+          </div>
+          <div className="seller-verification-status-row">
+            <span>Business</span>
+            <strong>
+              {BUSINESS_STATUS_LABELS[data.business?.status] ||
+                "Status unavailable"}
+            </strong>
           </div>
         </div>
         <div className="seller-verification-shield" aria-hidden="true">

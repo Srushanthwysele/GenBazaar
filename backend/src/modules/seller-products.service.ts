@@ -520,26 +520,43 @@ export class SellerProductsService {
         );
       }
       if (
-        product.business.status !== BusinessStatus.ACTIVE ||
-        product.business.seller.verificationStatus !==
-          VerificationStatus.APPROVED ||
         product.business.seller.user.status !== UserStatus.ACTIVE
       ) {
         throw new ForbiddenException(
-          'Seller and business approval are required to activate products.',
+          `Seller account status is ${product.business.seller.user.status.toLowerCase()}. Contact an authorized Admin to restore your account before activating products.`,
+        );
+      }
+      if (
+        product.business.seller.verificationStatus !==
+        VerificationStatus.APPROVED
+      ) {
+        throw new ForbiddenException(
+          `Seller verification status is ${product.business.seller.verificationStatus.toLowerCase()}. Complete Seller Verification and wait for Admin approval before activating products.`,
+        );
+      }
+      if (product.business.status !== BusinessStatus.ACTIVE) {
+        throw new ForbiddenException(
+          `Business status is ${product.business.status.toLowerCase()}. Complete your business profile and request Admin activation before activating products.`,
         );
       }
       const updated = await this.prisma.product.updateMany({
         where: {
           id: product.id,
           status: ProductStatus.PAUSED,
-          business: { seller: { userId } },
+          business: {
+            status: BusinessStatus.ACTIVE,
+            seller: {
+              userId,
+              verificationStatus: VerificationStatus.APPROVED,
+              user: { status: UserStatus.ACTIVE },
+            },
+          },
         },
         data: { status: ProductStatus.APPROVED },
       });
       if (!updated.count)
         throw new ConflictException(
-          'Product status changed. Refresh and try again.',
+          'Product or seller eligibility changed while activation was being processed. Refresh and try again.',
         );
     } else {
       if (product.status !== ProductStatus.APPROVED) {

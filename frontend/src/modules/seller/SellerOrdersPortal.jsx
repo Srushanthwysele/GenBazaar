@@ -3,6 +3,7 @@ import { ArrowLeft, ClipboardList, Package, RefreshCw, Search, X } from "lucide-
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, Modal } from "../../components/Ui.jsx";
 import { resolveApiAssetUrl } from "../../services/api.js";
+import { loadOrderList } from "../../services/orderListState.js";
 import { getSellerOrder, getSellerOrders, rejectSellerOrder } from "../../services/sellerOrderService.js";
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
@@ -112,20 +113,22 @@ export default function SellerOrdersPortal() {
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError("");
-      getSellerOrders({
+      setOrders([]);
+      setStatusCounts({});
+      setPagination((current) => ({ ...current, total: 0, pages: 0 }));
+      loadOrderList(() => getSellerOrders({
         page: pagination.page,
         limit: pagination.limit,
         status: status || undefined,
         from: from || undefined,
         to: to || undefined,
         q: search || undefined,
-      }).then((result) => {
+      }), pagination, "Could not load seller orders.").then((result) => {
         if (!active) return;
-        setOrders(Array.isArray(result.items) ? result.items : []);
-        setPagination(result.pagination || { page: 1, limit: 10, total: 0, pages: 0 });
-        setStatusCounts(result.statusCounts || {});
-      }).catch((requestError) => {
-        if (active) setError(requestError instanceof Error ? requestError.message : "Could not load seller orders.");
+        setOrders(result.items);
+        setPagination(result.pagination);
+        setStatusCounts(result.statusCounts);
+        setError(result.error);
       }).finally(() => {
         if (active) setLoading(false);
       });

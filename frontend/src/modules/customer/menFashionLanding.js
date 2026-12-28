@@ -34,7 +34,7 @@ const menFashionConfig = {
         { name: "Jackets", image: "/images/products/fashion-men/denim-jacket.webp", alt: "Model wearing a men's denim jacket", filter: ["Denim Jacket", "Sleeveless Jacket", "Men's Ethnic Jacket"] },
         { name: "Shorts", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Model wearing men's cotton shorts", filter: "Cotton Shorts" },
         { name: "Loungewear", image: "/images/products/fashion-men/hooded-sweatshirt.webp", alt: "Model wearing casual men's loungewear", filter: ["Hooded Sweatshirt", "Tracksuit", "Jogger Pants", "Cotton Shorts"] },
-        { name: "Innerwear", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Men's everyday clothing from the local fashion collection", filter: "Men's Innerwear Set" },
+        { name: "Innerwear", image: "/images/products/fashion-men/cotton-shorts.webp", alt: "Men's everyday clothing from the local fashion collection", filter: ["Men's Innerwear Set", "Innerwear"] },
       ],
     },
     {
@@ -68,7 +68,7 @@ const menFashionConfig = {
       eyebrow: "Carry what you need",
       title: "Bags Collection",
       items: [
-        { name: "Men's Backpacks", image: "/images/products/jewellery-accessories/backpack.webp", alt: "Men's backpack", subcategoryId: "mens-bags", filter: "Men's Backpack" },
+        { name: "Men's Backpacks", image: "/images/products/jewellery-accessories/backpack.webp", alt: "Men's backpack", subcategoryId: "mens-bags", filter: ["Men's Backpack", "Backpack"] },
         { name: "Fitness Gym Bags", image: "/images/products/sports-fitness/gym-bag.webp", alt: "Fitness gym bag", subcategoryId: "mens-bags", filter: "Fitness Gym Bag" },
         { name: "Travel Bags", image: "/images/products/local-handmade-products/jute-bags.webp", alt: "Locally made travel and carry bags", subcategoryId: "mens-bags", filter: "Travel Bag" },
       ],
@@ -79,9 +79,9 @@ const menFashionConfig = {
       title: "Men's Grooming Essentials",
       items: [
         { name: "Beard Grooming Kits", image: "/images/products/beauty-personal-care/beard-grooming-kit.webp", alt: "Beard grooming kit", subcategoryId: "mens-grooming", filter: "Beard Grooming Kit" },
-        { name: "Face Wash", image: "/images/products/beauty-personal-care/aloe-vera-face-wash.webp", alt: "Aloe vera face wash", subcategoryId: "mens-grooming", filter: "Gentle Face Wash" },
-        { name: "Hair Care", image: "/images/products/beauty-personal-care/herbal-shampoo.webp", alt: "Herbal shampoo and hair care", subcategoryId: "mens-grooming", filter: ["Herbal Shampoo", "Anti-Dandruff Shampoo"] },
-        { name: "Bath & Body", image: "/images/products/beauty-personal-care/herbal-bath-soap.webp", alt: "Herbal bath soap and handmade natural soap", subcategoryId: "mens-grooming", filter: ["Herbal Bath Soap", "Handmade Natural Soap"] },
+        { name: "Face Wash", image: "/images/products/beauty-personal-care/aloe-vera-face-wash.webp", alt: "Aloe vera face wash", groupId: "beauty-personal-care", subcategoryId: "skin-care", filter: ["Gentle Face Wash", "Aloe Vera Face Wash"] },
+        { name: "Hair Care", image: "/images/products/beauty-personal-care/herbal-shampoo.webp", alt: "Herbal shampoo and hair care", groupId: "beauty-personal-care", subcategoryId: "hair-care", filter: ["Herbal Shampoo", "Anti-Dandruff Shampoo"] },
+        { name: "Bath & Body", image: "/images/products/beauty-personal-care/herbal-bath-soap.webp", alt: "Herbal bath soap and handmade natural soap", groupId: "beauty-personal-care", subcategoryId: "bath-body", filter: ["Herbal Bath Soap", "Handmade Natural Soap"] },
       ],
     },
   ],

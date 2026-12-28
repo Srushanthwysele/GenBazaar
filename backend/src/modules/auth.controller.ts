@@ -18,6 +18,7 @@ import { EmailVerificationRequestDto, VerifyEmailDto } from './dto/email-verific
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SellerSignatureDto } from './dto/seller-signature.dto';
 
 @ApiTags('authentication')
@@ -56,6 +57,13 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   register(@Body() body: RegisterDto) {
     return this.authService.register(body);
+  }
+
+  @Post('password-reset')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  resetPassword(@Body() body: ResetPasswordDto) {
+    return this.authService.resetPassword(body);
   }
 
   @Post('login')

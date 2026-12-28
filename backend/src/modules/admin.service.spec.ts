@@ -4,7 +4,13 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { ProductStatus, UserStatus, VerificationStatus } from '@prisma/client';
+import {
+  BusinessActivationStatus,
+  BusinessStatus,
+  ProductStatus,
+  UserStatus,
+  VerificationStatus,
+} from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { AdminController } from './admin.module';
 import { VerificationService } from './verification.service';
@@ -33,8 +39,12 @@ describe('AdminService', () => {
       findFirst: jest.fn(),
       update: jest.fn(),
     },
-    business: { updateMany: jest.fn() },
+    business: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
     businessDocument: { updateMany: jest.fn() },
+    $queryRaw: jest.fn(),
     refreshToken: {
       updateMany: jest.fn(),
     },
@@ -46,6 +56,7 @@ describe('AdminService', () => {
     user: { findMany: jest.fn() },
     sellerProfile: { findMany: jest.fn() },
     product: { findMany: jest.fn() },
+    business: { findMany: jest.fn() },
     auditLog: { findMany: jest.fn() },
     $transaction: jest.fn(
       async (callback: (tx: typeof transaction) => Promise<unknown>) =>
@@ -351,6 +362,12 @@ describe('AdminService', () => {
             id: '00000000-0000-4000-8000-000000000003',
             name: 'Sample Store',
             description: null,
+            status: BusinessStatus.DRAFT,
+            activationStatus: BusinessActivationStatus.DRAFT,
+            activationReviewReason: null,
+            activationRequestedAt: null,
+            activationReviewedAt: null,
+            activationReviewer: null,
             createdAt: new Date('2026-12-02T00:00:00.000Z'),
             _count: { products: 0 },
           },
@@ -366,6 +383,9 @@ describe('AdminService', () => {
         name: 'Seller One',
         businessName: 'Sample Store',
         status: 'pending',
+        sellerAccountStatus: 'active',
+        sellerVerificationStatus: 'pending',
+        businessStatus: 'draft',
         selectedProductTypes: ['general'],
         documents: [],
       },
@@ -381,7 +401,13 @@ describe('AdminService', () => {
       gstStatus: 'gst_enrolment',
       healthBusinessType: null,
       signatureStatus: 'VERIFIED',
-      businesses: [{ id: 'business-1', documents: [] }],
+      verificationStatus: VerificationStatus.PENDING,
+      user: { status: UserStatus.ACTIVE },
+      businesses: [{
+        id: 'business-1',
+        status: BusinessStatus.DRAFT,
+        documents: [],
+      }],
     });
     await expect(
       service.updateSellerStatus(
@@ -389,7 +415,8 @@ describe('AdminService', () => {
         { action: 'approve' },
         actor,
       ),
-    ).rejects.toThrow('Cannot approve this seller until required verification documents');
+    ).rejects.toThrow('Approve every required verification document first');
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
   });
 
   it('persists seller approval and an audit record', async () => {
@@ -401,7 +428,18 @@ describe('AdminService', () => {
       gstStatus: 'gst_enrolment',
       healthBusinessType: null,
       signatureStatus: 'VERIFIED',
-      businesses: [{ id: 'business-1', documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({ type })) }],
+      verificationStatus: VerificationStatus.PENDING,
+      user: { status: UserStatus.ACTIVE },
+      businesses: [{
+        id: 'business-1',
+        status: BusinessStatus.DRAFT,
+        documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({
+          type,
+          status: VerificationStatus.APPROVED,
+          version: 1,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        })),
+      }],
     });
 
     await service.updateSellerStatus(
@@ -417,6 +455,8 @@ describe('AdminService', () => {
         statusReason: null,
       },
     });
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
+    expect(transaction.businessDocument.updateMany).not.toHaveBeenCalled();
     expect(transaction.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ action: 'Seller approved' }),
@@ -429,6 +469,20 @@ describe('AdminService', () => {
     transaction.sellerProfile.findFirst.mockResolvedValue({
       userId: '00000000-0000-4000-8000-000000000002',
       signatureStatus: 'NOT_STARTED',
+      gstStatus: 'gst_enrolment',
+      conditionalIds: [],
+      verificationStatus: VerificationStatus.PENDING,
+      user: { status: UserStatus.ACTIVE },
+      businesses: [{
+        id: 'business-1',
+        status: BusinessStatus.DRAFT,
+        documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({
+          type,
+          status: VerificationStatus.APPROVED,
+          version: 1,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        })),
+      }],
     });
 
     await expect(service.updateSellerStatus(
@@ -436,6 +490,236 @@ describe('AdminService', () => {
       { action: 'approve' },
       actor,
     )).rejects.toThrow('eSign must be verified');
+    expect(transaction.business.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('lists pending business activation requests with business and compliance details', async () => {
+    prismaMock.business.findMany.mockResolvedValue([{
+      id: 'business-1',
+      sellerId: 'seller-profile-1',
+      name: 'Synthetic shop',
+      description: 'Synthetic business description',
+      businessType: 'individual',
+      ownerName: 'Synthetic seller',
+      subcategory: null,
+      yearEstablished: null,
+      addressLine: '1 Test Street',
+      area: null,
+      district: null,
+      city: 'Test City',
+      state: 'Test State',
+      postalCode: '500001',
+      pickupAddress: null,
+      landmark: null,
+      ownerPhone: '+919876543210',
+      businessPhone: null,
+      businessEmail: 'seller@example.test',
+      whatsapp: null,
+      openingHours: null,
+      status: BusinessStatus.DRAFT,
+      activationStatus: BusinessActivationStatus.PENDING,
+      activationRequestedAt: new Date('2026-12-02T00:00:00.000Z'),
+      activationReviewReason: null,
+      activationReviewedAt: null,
+      activationReviewer: null,
+      categories: [{ id: 'category-1', name: 'General', active: true, parent: null }],
+      documents: [{
+        id: 'document-1',
+        name: 'PAN',
+        type: 'pan',
+        status: VerificationStatus.APPROVED,
+        version: 1,
+        reason: null,
+        reviewerName: 'Verification Admin',
+        reviewedAt: new Date('2026-12-02T00:00:00.000Z'),
+        submittedAt: new Date('2026-12-01T00:00:00.000Z'),
+      }],
+      seller: {
+        verificationStatus: VerificationStatus.APPROVED,
+        gstStatus: 'gst_enrolment',
+        conditionalIds: [],
+        user: {
+          id: 'seller-user-1',
+          name: 'Synthetic seller',
+          email: 'seller@example.test',
+          phone: '+919876543210',
+          status: UserStatus.ACTIVE,
+        },
+      },
+    }]);
+
+    await expect(service.listBusinessActivationRequests()).resolves.toMatchObject([
+      {
+        id: 'business-1',
+        name: 'Synthetic shop',
+        activationStatus: 'pending',
+        seller: {
+          id: 'seller-user-1',
+          verificationStatus: 'approved',
+          accountStatus: 'active',
+        },
+        documents: [
+          { type: 'pan', required: true, current: true, status: 'approved' },
+        ],
+      },
+    ]);
+  });
+
+  it('approves a pending business only with approved seller and required documents, then audits the decision', async () => {
+    transaction.business.findUnique.mockResolvedValue({
+      id: 'business-1',
+      sellerId: 'seller-profile-1',
+      status: BusinessStatus.DRAFT,
+      activationStatus: BusinessActivationStatus.PENDING,
+      seller: {
+        verificationStatus: VerificationStatus.APPROVED,
+        gstStatus: 'gst_enrolment',
+        conditionalIds: [],
+        user: { status: UserStatus.ACTIVE },
+      },
+      documents: ['pan', 'photo_id', 'address_proof', 'bank_proof', 'gst_enrolment'].map((type) => ({
+        type,
+        status: VerificationStatus.APPROVED,
+        version: 1,
+        createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      })),
+    });
+    transaction.business.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.reviewBusinessActivation(
+      'business-1',
+      { decision: 'approve' },
+      actor,
+    )).resolves.toEqual({
+      businessId: 'business-1',
+      decision: 'approve',
+      reason: null,
+    });
+
+    expect(transaction.business.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: 'business-1',
+        status: BusinessStatus.DRAFT,
+        activationStatus: BusinessActivationStatus.PENDING,
+      },
+      data: expect.objectContaining({
+        status: BusinessStatus.ACTIVE,
+        activationStatus: BusinessActivationStatus.APPROVED,
+        activationReviewedBy: actor.id,
+      }),
+    }));
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'Business activation approved',
+        record: 'business-1',
+        actorId: actor.id,
+      }),
+    }));
+  });
+
+  it('does not require GST documents when the seller has no GST status selected', async () => {
+    transaction.business.findUnique.mockResolvedValue({
+      id: 'business-1',
+      sellerId: 'seller-profile-1',
+      status: BusinessStatus.DRAFT,
+      activationStatus: BusinessActivationStatus.PENDING,
+      seller: {
+        verificationStatus: VerificationStatus.APPROVED,
+        gstStatus: null,
+        conditionalIds: [],
+        user: { status: UserStatus.ACTIVE },
+      },
+      documents: ['pan', 'photo_id', 'address_proof', 'bank_proof'].map(
+        (type) => ({
+          type,
+          status: VerificationStatus.APPROVED,
+          version: 1,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        }),
+      ),
+    });
+    transaction.business.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.reviewBusinessActivation(
+        'business-1',
+        { decision: 'approve' },
+        actor,
+      ),
+    ).resolves.toEqual({
+      businessId: 'business-1',
+      decision: 'approve',
+      reason: null,
+    });
+  });
+
+  it('requires a rejection reason and lets the Admin reject a pending activation request', async () => {
+    await expect(service.reviewBusinessActivation(
+      'business-1',
+      { decision: 'reject' },
+      actor,
+    )).rejects.toThrow('Provide a reason');
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+
+    transaction.business.findUnique.mockResolvedValue({
+      id: 'business-1',
+      sellerId: 'seller-profile-1',
+      status: BusinessStatus.DRAFT,
+      activationStatus: BusinessActivationStatus.PENDING,
+      seller: {
+        verificationStatus: VerificationStatus.PENDING,
+        gstStatus: null,
+        conditionalIds: [],
+        user: { status: UserStatus.ACTIVE },
+      },
+      documents: [],
+    });
+    transaction.business.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.reviewBusinessActivation(
+      'business-1',
+      { decision: 'reject', reason: 'Correct the submitted business address.' },
+      actor,
+    );
+
+    expect(transaction.business.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        activationStatus: BusinessActivationStatus.REJECTED,
+        activationReviewReason: 'Correct the submitted business address.',
+      }),
+    }));
+    expect(transaction.business.updateMany.mock.calls[0][0].data).not.toHaveProperty('status');
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'Business activation rejected',
+        details: JSON.stringify({
+          sellerId: 'seller-profile-1',
+          reason: 'Correct the submitted business address.',
+        }),
+      }),
+    }));
+  });
+
+  it('blocks business approval while seller verification is pending or required documents are not approved', async () => {
+    transaction.business.findUnique.mockResolvedValue({
+      id: 'business-1',
+      sellerId: 'seller-profile-1',
+      status: BusinessStatus.DRAFT,
+      activationStatus: BusinessActivationStatus.PENDING,
+      seller: {
+        verificationStatus: VerificationStatus.PENDING,
+        gstStatus: null,
+        conditionalIds: [],
+        user: { status: UserStatus.ACTIVE },
+      },
+      documents: [],
+    });
+
+    await expect(service.reviewBusinessActivation(
+      'business-1',
+      { decision: 'approve' },
+      actor,
+    )).rejects.toThrow('Seller verification status is pending');
     expect(transaction.business.updateMany).not.toHaveBeenCalled();
   });
 
@@ -471,5 +755,41 @@ describe('AdminService', () => {
     };
 
     expect(() => controller.customers(customer)).toThrow(ForbiddenException);
+    expect(() => controller.auditLogs(customer)).toThrow(ForbiddenException);
+    expect(() => controller.reviewBusinessActivation(
+      customer,
+      '00000000-0000-4000-8000-000000000002',
+      { decision: 'approve' },
+    )).toThrow(ForbiddenException);
+  });
+
+  it('does not allow Operations Admins to approve seller or business eligibility', () => {
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
+    const operationsAdmin: AuthUser = {
+      ...actor,
+      adminRole: 'operations_admin',
+    };
+
+    expect(() => controller.reviewBusinessActivation(
+      operationsAdmin,
+      '00000000-0000-4000-8000-000000000002',
+      { decision: 'approve' },
+    )).toThrow(ForbiddenException);
+  });
+
+  it('restricts persistent audit log access to Super Admins', () => {
+    const controller = new AdminController(
+      {} as AdminService,
+      {} as VerificationService,
+    );
+    const operationsAdmin: AuthUser = {
+      ...actor,
+      adminRole: 'operations_admin',
+    };
+
+    expect(() => controller.auditLogs(operationsAdmin)).toThrow(ForbiddenException);
   });
 });

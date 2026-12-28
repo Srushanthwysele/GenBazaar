@@ -1,6 +1,7 @@
 import { isEmailVerified } from "../../services/authService";
 import { SELLER_TYPES, normalizeSellerType, FSSAI_DOCUMENT_ID } from "../seller/verificationConfig";
 import { sellerService } from "../../services/sellerService";
+import { formatCurrency } from "../../utils/formatCurrency.js";
 
 const INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 const ADMIN_ROLES = new Set(["super_admin", "verification_admin", "operations_admin"]);
@@ -84,19 +85,23 @@ export const ADMIN_ROLE_LABELS = {
 };
 
 export const ADMIN_NAVIGATION = [
-  { id: "overview", label: "Overview", path: "/admin", roles: ["super_admin", "verification_admin", "operations_admin"] },
+  { id: "overview", label: "Dashboard", path: "/admin", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "customers", label: "Customers", path: "/admin/customers", roles: ["super_admin", "operations_admin"] },
   { id: "sellers", label: "Sellers", path: "/admin/sellers", roles: ["super_admin", "verification_admin", "operations_admin"] },
-  { id: "verification", label: "Verification", path: "/admin/verification", roles: ["super_admin", "verification_admin"] },
+  { id: "verification", label: "Seller Verification", path: "/admin/verification", roles: ["super_admin", "verification_admin"] },
   { id: "products", label: "Products", path: "/admin/products", roles: ["super_admin", "verification_admin", "operations_admin"] },
   { id: "categories", label: "Categories", path: "/admin/categories", roles: ["super_admin", "operations_admin"] },
   { id: "virtual-try-on", label: "AI Virtual Try-On", path: "/admin/virtual-try-on", roles: ["super_admin", "operations_admin"] },
   { id: "orders", label: "Orders", path: "/admin/orders", roles: ["super_admin", "operations_admin"] },
   { id: "subscriptions", label: "Subscriptions", path: "/admin/subscriptions", roles: ["super_admin", "operations_admin"] },
-  { id: "complaints", label: "Complaints", path: "/admin/complaints", roles: ["super_admin", "operations_admin"] },
+  { id: "complaints", label: "Customer Support", path: "/admin/complaints", roles: ["super_admin", "operations_admin"] },
   { id: "reviews", label: "Reviews", path: "/admin/reviews", roles: ["super_admin", "operations_admin"] },
-  { id: "reports", label: "Reports", path: "/admin/reports", roles: ["super_admin", "verification_admin", "operations_admin"] },
-  { id: "admins", label: "Admin accounts", path: "/admin/admins", roles: ["super_admin"] },
+  { id: "payments", label: "Payments & Settlements", path: "/admin/payments", roles: ["super_admin", "operations_admin"] },
+  { id: "returns", label: "Returns & Refunds", path: "/admin/returns", roles: ["super_admin", "operations_admin"] },
+  { id: "marketing", label: "Marketing", path: "/admin/marketing", roles: ["super_admin", "operations_admin"] },
+  { id: "rewards", label: "Rewards & Coupons", path: "/admin/rewards", roles: ["super_admin", "operations_admin"] },
+  { id: "reports", label: "Reports & Analytics", path: "/admin/reports", roles: ["super_admin", "verification_admin", "operations_admin"] },
+  { id: "admins", label: "Roles & Permissions", path: "/admin/admins", roles: ["super_admin"] },
   { id: "audit", label: "Audit logs", path: "/admin/audit", roles: ["super_admin"] },
   { id: "settings", label: "Settings", path: "/admin/settings", roles: ["super_admin", "verification_admin", "operations_admin"] },
 ];
@@ -115,14 +120,34 @@ export const adminService = {
       ...seller,
       status: seller.adminStatus || (seller.status === "changes_requested" ? "pending" : seller.status),
     }));
+    const paidOrders = data.orders.filter((order) => order.paymentStatus === "Paid");
+    const orderStatuses = [...data.orders.reduce((counts, order) => {
+      counts.set(order.status, (counts.get(order.status) || 0) + 1);
+      return counts;
+    }, new Map())].map(([status, count]) => ({ status, count }));
+    const categoryPerformance = data.categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      products: data.products.filter((product) => product.category === category.name).length,
+      sales: data.orders.filter((order) => data.products.some((product) => product.category === category.name && product.seller === order.seller))
+        .reduce((sum, order) => sum + (order.paymentStatus === "Paid" ? order.total : 0), 0),
+    }));
+    const customersByDay = [...data.customers.reduce((counts, customer) => {
+      const day = String(customer.registeredAt || "").slice(0, 10);
+      if (day) counts.set(day, (counts.get(day) || 0) + 1);
+      return counts;
+    }, new Map())].map(([period, value]) => ({ period: new Date(`${period}T00:00:00.000Z`).toISOString(), value }));
     return {
       stats: [
-        ["Total Customers", data.customers.length], ["Total Sellers", sellers.length],
-        ["Approved Sellers", sellers.filter((seller) => seller.status === "approved").length],
-        ["Pending Seller Verifications", sellers.filter((seller) => ["pending", "changes_requested"].includes(seller.status)).length],
-        ["Total Products", data.products.length], ["Pending Products", data.products.filter((p) => p.status === "pending").length],
+        ["Total Customers", data.customers.length],
+        ["Registered Sellers", sellers.length],
+        ["Verified Sellers", sellers.filter((seller) => seller.status === "approved").length],
+        ["Pending Seller Applications", sellers.filter((seller) => ["pending", "changes_requested"].includes(seller.status)).length],
+        ["Total Products", data.products.length],
         ["Total Orders", data.orders.length],
-        ["Total Revenue", `₹${data.orders.filter((o) => o.paymentStatus === "Paid").reduce((sum, o) => sum + o.total, 0).toLocaleString("en-IN")}`],
+        ["Total Marketplace Revenue", paidOrders.reduce((sum, order) => sum + order.total, 0)],
+        ["Pending Support Tickets", data.complaints.filter((complaint) => complaint.status !== "Resolved").length],
+        ["Pending Products", data.products.filter((product) => product.status === "pending").length],
       ],
       recentOrders: data.orders.slice(0, 3), recentSellers: sellers.slice(0, 3),
       pendingSellers: sellers.filter((seller) => ["pending", "changes_requested"].includes(seller.status)).map((seller) => ({
@@ -131,7 +156,12 @@ export const adminService = {
         status: seller.status,
         joinedAt: seller.submittedAt,
       })),
-      recentComplaints: data.complaints.slice(0, 3), monthlySales: data.monthlySales,
+      recentComplaints: data.complaints.slice(0, 3),
+      monthlySales: data.monthlySales,
+      customerGrowth: customersByDay,
+      orderStatistics: orderStatuses,
+      categoryPerformance,
+      revenueNote: "Sample transaction records only.",
     };
   },
   getCustomers(actor) {

@@ -46,3 +46,31 @@ test("sibling cards have matching photographs and respect budget constraints", (
   assert.equal(shirts.labels.includes("Printed"), false);
   assert.equal(load(new URLSearchParams("q=shirts&maxPrice=500")).labels.includes("Polo"), false);
 });
+
+test("catalogue attributes drive non-fashion filters, image navigation and URL queries", () => {
+  const catalogue = [
+    { id: "audio-a", name: "Wireless Headphones", productType: "Wireless Headphones", category: "Electronics",
+      categoryId: "electronics", brand: "SoundCo", price: 90, image: "headphones.jpg",
+      specifications: { Connectivity: "Bluetooth", "Water Resistance": "IPX4" } },
+    { id: "audio-b", name: "Bluetooth Speaker", productType: "Bluetooth Speaker", category: "Electronics",
+      categoryId: "electronics", brand: "SoundCo", price: 60, image: "speaker.jpg",
+      specifications: { Connectivity: "Bluetooth", "Water Resistance": "IPX5" } },
+    { id: "saree-a", name: "Kanchipuram Silk Saree", productType: "Sarees", category: "Fashion - Women",
+      categoryId: "fashion-women", brand: "Handloom Co", price: 250, image: "saree.jpg",
+      specifications: { Fabric: "Silk", Weave: "Kanchipuram" } },
+  ];
+  const params = new URLSearchParams();
+  const model = fashionFilters(catalogue, params, { productQuery: "" }, true, true);
+  const { cards } = discovery(model, catalogue, true);
+  assert.deepEqual(cards.map(({label}) => label), ["Electronics", "Sarees"]);
+  assert.equal(cards[0].photo, "headphones.jpg");
+  assert.ok(model.groups.some(group => group.key === "connectivity"));
+  assert.ok(model.groups.some(group => group.key === "weave"));
+
+  const selected = model.parameters({ ...model.selected, connectivity: ["Bluetooth"] });
+  const refined = fashionFilters(catalogue, selected, { productQuery: "" }, true, true);
+  assert.deepEqual(refined.results, catalogue.slice(0, 2));
+  assert.equal(mobileQuery(selected, "electronics"), "electronics Bluetooth");
+  assert.ok(discovery(refined, catalogue, true).cards.some(card =>
+    card.label === "IPX4" && card.photo === "headphones.jpg"));
+});

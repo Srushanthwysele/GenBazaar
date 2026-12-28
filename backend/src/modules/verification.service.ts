@@ -179,11 +179,13 @@ export class VerificationService {
         name: seller.user.name,
         email: seller.user.email,
         phone: seller.user.phone,
+        accountStatus: seller.user.status?.toLowerCase() ?? 'not_submitted',
         sellerType: seller.sellerType,
       },
       business: {
         id: business.id,
         name: business.name,
+        status: business.status?.toLowerCase() ?? 'not_submitted',
       },
       requirements,
       documents: business.documents.map((document) =>
@@ -949,7 +951,15 @@ export class VerificationService {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            status: true,
+          },
+        },
         businesses: {
           orderBy: { createdAt: 'asc' },
           take: 1,

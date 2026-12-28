@@ -12,6 +12,19 @@ export function getProducts(params = {}) {
   return apiRequest(`/products${query ? `?${query}` : ""}`);
 }
 
+export async function getCatalogue(load = getProducts) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const result = await load({ page, limit: 100 });
+    if (!Array.isArray(result?.items) || !Number.isInteger(result.totalPages)
+        || result.page !== page || result.totalPages < 0) {
+      throw new Error("Products could not be loaded. Please try again.");
+    }
+    items.push(...result.items);
+    if (page >= result.totalPages) return items.map(mapDatabaseProduct);
+  }
+}
+
 export function getProductCategories() {
   return apiRequest("/products/categories");
 }

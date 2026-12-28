@@ -17,6 +17,9 @@ import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { AuthModule } from './auth.module';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
+  BusinessActivationReviewDto,
+} from './dto/business-activation-review.dto';
+import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerDocumentDto,
   UpdateAdminSellerStatusDto,
@@ -77,7 +80,7 @@ export class AdminController {
   }
 
   @Get('audit')
-  audit(@CurrentUser() user: AuthUser) {
+  auditLogs(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user, ['super_admin']);
     return this.adminService.listAuditLogs();
   }
@@ -101,16 +104,34 @@ export class AdminController {
   @Get('sellers')
   sellers(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
-    return this.adminService.listSellers();
+    return this.adminService.listSellers(
+      ['super_admin', 'verification_admin'].includes(user.adminRole ?? ''),
+    );
+  }
+
+  @Get('business-activation-requests')
+  businessActivationRequests(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.listBusinessActivationRequests();
+  }
+
+  @Patch('businesses/:id/activation')
+  reviewBusinessActivation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) businessId: string,
+    @Body() input: BusinessActivationReviewDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.reviewBusinessActivation(
+      businessId,
+      input,
+      user,
+    );
   }
 
   @Get('sellers/:id/documents/:documentId')
   @Header('Cache-Control', 'private, no-store')
-  sellerDocument(
-    @CurrentUser() user: AuthUser,
-    @Param('id', new ParseUUIDPipe()) sellerId: string,
-    @Param('documentId', new ParseUUIDPipe()) documentId: string,
-  ) {
+  sellerDocument(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) sellerId: string, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
     this.assertAdmin(user, ['super_admin', 'verification_admin']);
     return this.verificationService
       .getAdminDocumentStream(documentId, sellerId)
@@ -135,7 +156,12 @@ export class AdminController {
     @Param('id', new ParseUUIDPipe()) sellerId: string,
     @Body() input: UpdateAdminSellerStatusDto,
   ) {
-    this.assertAdmin(user);
+    this.assertAdmin(
+      user,
+      ['approve', 'reject'].includes(input.action)
+        ? ['super_admin', 'verification_admin']
+        : undefined,
+    );
     return this.adminService.updateSellerStatus(sellerId, input, user);
   }
 

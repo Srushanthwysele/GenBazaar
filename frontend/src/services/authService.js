@@ -52,6 +52,15 @@ export async function getEmailVerificationStatus(email) {
   return status;
 }
 
+export async function resetPassword({ email, password, confirmPassword }) {
+  const normalizedEmail = normalizeEmail(email);
+  validateEmail(normalizedEmail);
+  return apiRequest("/auth/password-reset", {
+    method: "POST",
+    body: { email: normalizedEmail, password, confirmPassword },
+  });
+}
+
 export function isEmailVerified(email) {
   return verifiedEmails.has(normalizeEmail(email));
 }
@@ -60,5 +69,6 @@ export const authService = {
   requestEmailOtp,
   verifyEmailOtp,
   getEmailVerificationStatus,
+  resetPassword,
   isEmailVerified,
 };

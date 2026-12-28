@@ -10,6 +10,8 @@ test("supports wearable garments in men's and women's fashion categories", () =>
     { categoryId: "fashion-women", name: "Silk Saree", image: "/saree.webp" },
     { categoryId: "fashion-women", name: "Embroidered Salwar Suit", image: "/suit.webp" },
     { categoryId: "fashion-women", name: "Maxi Dress", image: "/dress.webp" },
+    { categoryId: "fashion-women", name: "Women's Ethnic Kurti", image: "/kurti.webp" },
+    { categoryId: "sports-fitness", name: "Sports T-Shirt", image: "/sports-tee.webp" },
   ]) {
     assert.equal(isVirtualTryOnEligible(product), true, product.name);
   }
@@ -23,6 +25,9 @@ test("does not offer try-on for unrelated products or unsupported garments", () 
     { categoryId: "footwear", name: "Leather Derby Shoes", image: "/shoes.webp" },
     { categoryId: "fashion-men", name: "Cotton Shirt", image: null },
     { categoryId: "fashion-women", name: "Cotton Kurti", image: "/kurti.webp", isHealthcareDemo: true },
+    { categoryId: "kids-baby", name: "Kids Cotton Shirt", image: "/kids-shirt.webp" },
+    { categoryId: "sports-fitness", name: "Kids Sports T-Shirt", image: "/kids-sports-tee.webp" },
+    { categoryId: "fashion-women", name: "Girls' Party Frock", image: "/girls-frock.webp" },
   ]) {
     assert.equal(isVirtualTryOnEligible(product), false, product.name);
   }

@@ -1,3 +1,5 @@
+import { DeliveryService } from '../src/modules/delivery.service';
+import { VerificationDocumentStorageService } from '../src/modules/verification-document-storage.service';
 import { ConfigService } from '@nestjs/config';
 import {
   BusinessStatus,
@@ -14,12 +16,13 @@ import { CheckoutService } from '../src/modules/checkout.service';
 import { InventoryReservationService } from '../src/modules/inventory-reservation.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { SellersService } from '../src/modules/sellers.service';
+import { updateParentOrderStatus } from '../src/modules/parent-order-status';
 
 const databaseUrl = process.env.INVENTORY_TEST_DATABASE_URL;
 const describeWithDisposablePostgres = databaseUrl ? describe : describe.skip;
 
 describeWithDisposablePostgres(
-  'inventory reservation deletion integrity',
+  'inventory reservation and parent order status integrity',
   () => {
     let prisma: PrismaClient;
     let reservations: InventoryReservationService;
@@ -42,13 +45,16 @@ describeWithDisposablePostgres(
       reservations = new InventoryReservationService(
         prisma as unknown as PrismaService,
       );
-      sellers = new SellersService(prisma as unknown as PrismaService);
+      const config = new ConfigService();
+      sellers = new SellersService(
+        prisma as unknown as PrismaService,
+        new VerificationDocumentStorageService(),
+      );
       checkout = new CheckoutService(
         prisma as unknown as PrismaService,
+        config,
+        new DeliveryService(config),
         reservations,
-        {
-          get: (_key: string, defaultValue: number) => defaultValue,
-        } as unknown as ConfigService,
       );
     });
 
@@ -198,6 +204,175 @@ describeWithDisposablePostgres(
         ),
       ).toBe(true);
       await expectReservedStock(fixture.products, 2);
+    });
+
+    it('sets unpaid reservations to expire after fifteen minutes', async () => {
+      const fixture = await createCheckout();
+      const reservationsForOrder = await prisma.inventoryReservation.findMany({
+        where: { orderId: fixture.orderId },
+        select: { expiresAt: true },
+      });
+      const remainingMilliseconds = reservationsForOrder.map(
+        ({ expiresAt }) => expiresAt.getTime() - Date.now(),
+      );
+
+      expect(reservationsForOrder).toHaveLength(2);
+      expect(
+        remainingMilliseconds.every(
+          (remaining) =>
+            remaining > 14 * 60 * 1000 && remaining <= 15 * 60 * 1000,
+        ),
+      ).toBe(true);
+    });
+
+    it('rejects checkout when the remaining stock is insufficient', async () => {
+      const fixture = await createCheckout(7);
+      const customer = await prisma.customerProfile.findUniqueOrThrow({
+        where: { userId: fixture.userId },
+        select: { id: true },
+      });
+      const orderCount = await prisma.order.count({
+        where: { customerId: customer.id },
+      });
+
+      await expect(
+        checkout.createCheckout(fixture.userId, {
+          addressId: fixture.addressId,
+          items: [{ productId: fixture.products[0].id, quantity: 4 }],
+        }),
+      ).rejects.toThrow('Insufficient stock');
+
+      expect(
+        await prisma.order.count({ where: { customerId: customer.id } }),
+      ).toBe(orderCount);
+      await expectInventory(fixture.products[0].id, 10, 7);
+    });
+
+    it('prevents concurrent checkouts from overselling available stock', async () => {
+      const fixture = await createCheckout();
+      const attempts = await Promise.allSettled([
+        checkout.createCheckout(fixture.userId, {
+          addressId: fixture.addressId,
+          items: [{ productId: fixture.products[0].id, quantity: 5 }],
+        }),
+        checkout.createCheckout(fixture.userId, {
+          addressId: fixture.addressId,
+          items: [{ productId: fixture.products[0].id, quantity: 5 }],
+        }),
+      ]);
+
+      expect(
+        attempts.filter((attempt) => attempt.status === 'fulfilled'),
+      ).toHaveLength(1);
+      await expectInventory(fixture.products[0].id, 10, 7);
+      const activeReservations = await prisma.inventoryReservation.aggregate({
+        where: {
+          productId: fixture.products[0].id,
+          status: InventoryReservationStatus.RESERVED,
+        },
+        _sum: { quantity: true },
+      });
+      expect(activeReservations._sum.quantity).toBe(7);
+    });
+
+    it('aggregates seller statuses and serializes concurrent seller updates', async () => {
+      const fixture = await createCheckout();
+      const sellerOrders = await prisma.sellerOrder.findMany({
+        where: { orderId: fixture.orderId },
+        orderBy: { sellerId: 'asc' },
+        select: { id: true },
+      });
+      expect(sellerOrders).toHaveLength(2);
+
+      const cases: Array<[OrderStatus, OrderStatus, OrderStatus]> = [
+        [OrderStatus.PLACED, OrderStatus.PLACED, OrderStatus.PLACED],
+        [
+          OrderStatus.PROCESSING,
+          OrderStatus.PROCESSING,
+          OrderStatus.PROCESSING,
+        ],
+        [OrderStatus.SHIPPED, OrderStatus.PROCESSING, OrderStatus.PROCESSING],
+        [OrderStatus.DELIVERED, OrderStatus.SHIPPED, OrderStatus.SHIPPED],
+        [OrderStatus.DELIVERED, OrderStatus.DELIVERED, OrderStatus.DELIVERED],
+        [OrderStatus.CANCELLED, OrderStatus.PROCESSING, OrderStatus.PROCESSING],
+        [OrderStatus.CANCELLED, OrderStatus.SHIPPED, OrderStatus.SHIPPED],
+        [OrderStatus.CANCELLED, OrderStatus.CANCELLED, OrderStatus.CANCELLED],
+      ];
+
+      for (const [firstStatus, secondStatus, expectedParentStatus] of cases) {
+        const status = await prisma.$transaction(async (tx) => {
+          await tx.sellerOrder.update({
+            where: { id: sellerOrders[0].id },
+            data: { status: firstStatus },
+          });
+          await tx.sellerOrder.update({
+            where: { id: sellerOrders[1].id },
+            data: { status: secondStatus },
+          });
+          return updateParentOrderStatus(tx, fixture.orderId);
+        });
+        expect(status).toBe(expectedParentStatus);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.sellerOrder.updateMany({
+          where: { orderId: fixture.orderId },
+          data: { status: OrderStatus.PLACED },
+        });
+        await updateParentOrderStatus(tx, fixture.orderId);
+      });
+      await Promise.all([
+        prisma.$transaction(async (tx) => {
+          await tx.$queryRaw(Prisma.sql`
+            SELECT "id" FROM "Order"
+            WHERE "id" = ${fixture.orderId}::uuid
+            FOR UPDATE
+          `);
+          await tx.sellerOrder.update({
+            where: { id: sellerOrders[0].id },
+            data: { status: OrderStatus.PROCESSING },
+          });
+          return updateParentOrderStatus(tx, fixture.orderId);
+        }),
+        prisma.$transaction(async (tx) => {
+          await tx.$queryRaw(Prisma.sql`
+            SELECT "id" FROM "Order"
+            WHERE "id" = ${fixture.orderId}::uuid
+            FOR UPDATE
+          `);
+          await tx.sellerOrder.update({
+            where: { id: sellerOrders[1].id },
+            data: { status: OrderStatus.SHIPPED },
+          });
+          return updateParentOrderStatus(tx, fixture.orderId);
+        }),
+      ]);
+      const parent = await prisma.order.findUniqueOrThrow({
+        where: { id: fixture.orderId },
+        select: { status: true },
+      });
+      expect(parent.status).toBe(OrderStatus.PROCESSING);
+    });
+
+    it('aggregates expired reservations to a cancelled parent order', async () => {
+      const fixture = await createCheckout();
+      await prisma.inventoryReservation.updateMany({
+        where: { orderId: fixture.orderId },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      });
+
+      await reservations.expireReservations();
+
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: fixture.orderId },
+        include: { sellerOrders: true },
+      });
+      expect(order.status).toBe(OrderStatus.CANCELLED);
+      expect(
+        order.sellerOrders.every(
+          (sellerOrder) => sellerOrder.status === OrderStatus.CANCELLED,
+        ),
+      ).toBe(true);
     });
 
     it('rejects deleting an order with active reservations', async () => {

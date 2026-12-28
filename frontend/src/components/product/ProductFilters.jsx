@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { formatCurrency } from "../../utils/formatCurrency.js";
 import {
   FORMAL_SHIRT_CATEGORY_PATHS,
   FORMAL_SHIRT_FILTER_SECTIONS,
@@ -211,7 +212,7 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
               }}
             >
               <option value="">Any</option>
-              {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
+              {prices.map((price) => <option value={price} key={price}>{formatCurrency(price)}</option>)}
             </select>
           </label>
           <span aria-hidden="true">–</span>
@@ -230,7 +231,7 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
               }}
             >
               <option value="">Any</option>
-              {prices.map((price) => <option value={price} key={price}>₹{price.toLocaleString("en-IN")}</option>)}
+              {prices.map((price) => <option value={price} key={price}>{formatCurrency(price)}</option>)}
             </select>
           </label>
         </div>
@@ -245,7 +246,7 @@ function PriceFilter({ products, minPrice, maxPrice, onChange, presets, onPreset
             <span className="visually-hidden">Maximum price slider</span>
             <input type="range" min={floor} max={ceiling} step="1" value={maximum} onChange={(event) => setMaximum(event.target.value)} />
           </label>
-          <div className="price-range-labels"><span>₹{floor.toLocaleString("en-IN")}</span><span>₹{ceiling.toLocaleString("en-IN")}</span></div>
+          <div className="price-range-labels"><span>{formatCurrency(floor)}</span><span>{formatCurrency(ceiling)}</span></div>
         </div>
       ) : !prices.length ? <p className="filter-data-note">No product prices are available.</p> : null}
       <div className="price-presets" aria-label="Preset price ranges">

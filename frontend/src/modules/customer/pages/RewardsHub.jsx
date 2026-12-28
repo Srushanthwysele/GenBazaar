@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CART_COUPONS } from "../../../config/cartConfig.js";
+import AccountLayout from "../../../layouts/AccountLayout.jsx";
 import {
   addDemoReferral,
   claimDemoVoucher,
@@ -109,7 +110,7 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function RewardsHubPage({ user }) {
+export function RewardsHubPage({ user, onSignOut, AccountIcon }) {
   const [summary, setSummary] = useState(null);
   const [feedback, setFeedback] = useState("");
 
@@ -129,6 +130,7 @@ export function RewardsHubPage({ user }) {
   ];
 
   return (
+    <AccountLayout user={user} onSignOut={onSignOut} IconComponent={AccountIcon}>
     <main className="rewards-hub-page">
       <header className="rewards-hub-heading">
         <span className="rewards-eyebrow">DailyMrt · Little perks, big smiles</span>
@@ -159,6 +161,7 @@ export function RewardsHubPage({ user }) {
       </section>
       <section className="rewards-hub-note"><span>✦</span><p>All rewards shown here are frontend demos saved in this browser. They have no cash value and are not verified or issued by a production rewards service.</p></section>
     </main>
+    </AccountLayout>
   );
 }
 
@@ -506,7 +509,7 @@ function VoucherCard({ voucher, onClaim, onCopy, onShop }) {
   );
 }
 
-export function VouchersPage({ user, setCouponCode }) {
+export function VouchersPage({ user, setCouponCode, onSignOut, AccountIcon }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState("available");
   const [vouchers, setVouchers] = useState([]);
@@ -581,6 +584,7 @@ export function VouchersPage({ user, setCouponCode }) {
 
   const tabLabels = [["available", "Available"], ["used", "Used"], ["expired", "Expired"]];
   return (
+    <AccountLayout user={user} onSignOut={onSignOut} IconComponent={AccountIcon}>
     <main className="rewards-content-page">
       <PageHeading eyebrow="Offers picked for you" title="My Vouchers & Coupons" description="Browse your earned rewards, claimed offers and existing catalogue coupons in one place." />
       <section className="voucher-intro"><div><span className="rewards-eyebrow">A better basket</span><h2>Little savings for every kind of shop.</h2><p>Fashion, groceries, beauty, home, electronics and everyday offers — all clearly marked as demos.</p></div><RewardArt kind="vouchers" /></section>
@@ -593,6 +597,7 @@ export function VouchersPage({ user, setCouponCode }) {
       </section> : <div className="rewards-empty-state"><RewardArt kind="vouchers" /><h2>No {tab} vouchers yet</h2><p>{tab === "available" ? "New demo vouchers will appear here when available." : "Claim a voucher or earn a Scratch & Win coupon to see it here."}</p>{tab !== "available" && <button type="button" className="rewards-button rewards-button--outline" onClick={() => setTab("available")}>Browse available vouchers</button>}</div>}
       <p className="rewards-demo-disclaimer">Demo only: claim and usage state is stored in this browser. Production eligibility and redemption require secure backend validation.</p>
     </main>
+    </AccountLayout>
   );
 }
 
@@ -643,7 +648,7 @@ export function GiftCardsPage({ user, onAdd }) {
     }
     try {
       const preview = recordDemoGiftCardPreview(user.id, category, amount);
-      const image = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#4a5a3a"/><stop offset="1" stop-color="#263520"/></linearGradient></defs><rect width="360" height="240" rx="24" fill="url(#g)"/><circle cx="300" cy="36" r="90" fill="none" stroke="#fff1c9" stroke-opacity=".22"/><rect x="28" y="28" width="304" height="184" rx="18" fill="none" stroke="#fff1c9" stroke-opacity=".65"/><text x="50" y="78" fill="#fff1c9" font-family="Georgia,serif" font-size="24">DAILYMRT</text><text x="50" y="126" fill="#fff" font-family="Georgia,serif" font-size="21">${category}</text><text x="50" y="177" fill="#fff1c9" font-family="Georgia,serif" font-size="36">₹${amount}</text><text x="276" y="190" fill="#fff1c9" font-family="Arial,sans-serif" font-size="11">DEMO</text></svg>`)}`;
+      const image = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#4a5a3a"/><stop offset="1" stop-color="#263520"/></linearGradient></defs><rect width="360" height="240" rx="24" fill="url(#g)"/><circle cx="300" cy="36" r="90" fill="none" stroke="#fff1c9" stroke-opacity=".22"/><rect x="28" y="28" width="304" height="184" rx="18" fill="none" stroke="#fff1c9" stroke-opacity=".65"/><text x="50" y="78" fill="#fff1c9" font-family="Georgia,serif" font-size="24">DAILYMRT</text><text x="50" y="126" fill="#fff" font-family="Georgia,serif" font-size="21">${category}</text><text x="50" y="177" fill="#fff1c9" font-family="Georgia,serif" font-size="36">${formatCurrency(amount)}</text><text x="276" y="190" fill="#fff1c9" font-family="Arial,sans-serif" font-size="11">DEMO</text></svg>`)}`;
       onAdd({
         id: `dailymrt-gift-preview-${preview.id}`,
         name: `DailyMrt ${category} Gift Card · Demo Preview`,

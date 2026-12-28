@@ -16,9 +16,10 @@ const BUSINESS_PROFILE_INCLUDE = {
       gstStatus: true,
       gstNumber: true,
       verificationStatus: true,
-      user: { select: { name: true, email: true, phone: true } },
+      user: { select: { name: true, email: true, phone: true, status: true } },
     },
   },
+  activationReviewer: { select: { name: true } },
   categories: {
     select: {
       id: true,
@@ -203,15 +204,29 @@ export class BusinessesService {
   async updateProfile(userId: string, input: BusinessProfileDto) {
     try {
       const business = await this.prisma.$transaction(async (tx) => {
-        const current = await tx.business.findFirst({
+        const found = await tx.business.findFirst({
           where: { seller: { userId } },
           orderBy: { createdAt: 'asc' },
-          include: BUSINESS_PROFILE_INCLUDE,
+          select: { id: true },
         });
-        if (!current) {
+        if (!found) {
           throw new NotFoundException('Business profile was not found.');
         }
 
+        await tx.$queryRaw`
+          SELECT "id" FROM "Business"
+          WHERE "id" = ${found.id}::uuid
+          FOR UPDATE
+        `;
+        const current = await tx.business.findUniqueOrThrow({
+          where: { id: found.id },
+          include: BUSINESS_PROFILE_INCLUDE,
+        });
+        if (current.activationStatus === 'PENDING') {
+          throw new ConflictException(
+            'Business profile changes are locked while activation is pending. Wait for the Admin decision.',
+          );
+        }
         const data = this.updateData(userId, current, input);
         if (input.categoryIds !== undefined) {
           await this.validateCategoryIds(tx, input.categoryIds);
@@ -229,6 +244,84 @@ export class BusinessesService {
     } catch (error) {
       this.throwForUniqueConstraint(error);
     }
+  }
+
+  async requestActivation(userId: string) {
+    const businessId = await this.prisma.$transaction(async (tx) => {
+      const business = await tx.business.findFirst({
+        where: { seller: { userId } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (!business) {
+        throw new NotFoundException('Business profile was not found.');
+      }
+
+      await tx.$queryRaw`
+        SELECT "id" FROM "Business"
+        WHERE "id" = ${business.id}::uuid
+        FOR UPDATE
+      `;
+      const current = await tx.business.findUniqueOrThrow({
+        where: { id: business.id },
+        include: BUSINESS_PROFILE_INCLUDE,
+      });
+      if (current.status === BusinessStatus.ACTIVE) {
+        throw new ConflictException('This business is already active.');
+      }
+      if (current.status === BusinessStatus.SUSPENDED) {
+        throw new ConflictException(
+          'This business is suspended. Contact an authorized Admin before requesting activation.',
+        );
+      }
+      if (current.activationStatus === 'PENDING') {
+        throw new ConflictException(
+          'Business activation is already pending Admin review.',
+        );
+      }
+      if (current.seller.verificationStatus !== 'APPROVED') {
+        throw new BadRequestException(
+          `Seller verification status is ${current.seller.verificationStatus.toLowerCase()}. Complete Seller Verification and wait for Admin approval before requesting business activation.`,
+        );
+      }
+
+      const profile = this.toResponse(current);
+      if (!profile.completion.isComplete) {
+        throw new BadRequestException(
+          `Complete the business profile before requesting activation: ${profile.completion.missingRequiredFields.join(', ')}.`,
+        );
+      }
+
+      const updated = await tx.business.updateMany({
+        where: {
+          id: current.id,
+          status: { not: BusinessStatus.ACTIVE },
+          activationStatus: { not: 'PENDING' },
+        },
+        data: {
+          activationStatus: 'PENDING',
+          activationRequestedAt: new Date(),
+          activationReviewedAt: null,
+          activationReviewedBy: null,
+          activationReviewReason: null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'Business activation status changed. Refresh and try again.',
+        );
+      }
+      return current.id;
+    });
+
+    return this.getProfile(userId).then((profile) => {
+      if (!profile || profile.id !== businessId) {
+        throw new ConflictException(
+          'Business activation was submitted, but the profile could not be refreshed.',
+        );
+      }
+      return profile;
+    });
   }
 
   private createData(
@@ -395,6 +488,17 @@ export class BusinessesService {
     return {
       id: business.id,
       businessStatus: business.status.toLowerCase(),
+      sellerAccountStatus: seller.user.status.toLowerCase(),
+      activationStatus:
+        business.status === BusinessStatus.ACTIVE
+          ? 'active'
+          : business.activationStatus.toLowerCase(),
+      activationReviewReason: business.activationReviewReason,
+      activationRequestedAt:
+        business.activationRequestedAt?.toISOString() ?? null,
+      activationReviewedAt:
+        business.activationReviewedAt?.toISOString() ?? null,
+      activationReviewer: business.activationReviewer?.name ?? null,
       verificationStatus: seller.verificationStatus.toLowerCase(),
       shopName: business.name,
       ownerName: business.ownerName || seller.user.name || '',

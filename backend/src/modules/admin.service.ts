@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BusinessActivationStatus,
   BusinessStatus,
   OrderStatus,
   PaymentStatus,
@@ -14,6 +15,9 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from './auth/auth-user.interface';
 import { createReadStream } from 'node:fs';
+import {
+  BusinessActivationReviewDto,
+} from './dto/business-activation-review.dto';
 import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerStatusDto,
@@ -65,9 +69,343 @@ function formatStatus(status: string): string {
   return status === 'DRAFT' ? 'not_submitted' : status.toLowerCase();
 }
 
+function requiredSellerDocumentTypes(
+  gstStatus: string | null,
+  conditionalIds: string[],
+): Set<string> {
+  const requiredTypes = new Set([
+    'pan',
+    'photo_id',
+    'address_proof',
+    'bank_proof',
+  ]);
+  if (gstStatus === 'gst_registered') requiredTypes.add('gst_registration');
+  if (gstStatus === 'gst_enrolment') requiredTypes.add('gst_enrolment');
+  const conditionalDocumentTypes: Record<string, string> = {
+    food_fssai: 'fssai',
+    food_manufacturing: 'food_manufacturing_licence',
+    food_supplier_invoices: 'food_supplier_invoices',
+    food_premises_permission: 'food_premises_permission',
+    electronics_import: 'electronics_import_compliance',
+    beauty_supplier_evidence: 'beauty_supplier_evidence',
+    beauty_brand_authorisation: 'brand_authorisation',
+    general_supplier_invoices: 'general_supplier_invoices',
+    general_brand_authorisation: 'brand_authorisation',
+    general_safety_certification: 'product_safety_certification',
+    health_medical_device: 'medical_device_sale_registration',
+    health_cosmetics: 'health_cosmetics_compliance',
+    health_food: 'fssai',
+    health_other_regulated: 'health_product_compliance',
+    shop_permission: 'shop_permission',
+    registrant_authorisation: 'letter_of_authority',
+    manufacturing_licence: 'manufacturing_licence',
+    import_export: 'importer_exporter_code',
+    electronics_bis: 'bis_certificate',
+    electronics_brand_authorisation: 'brand_authorisation',
+    beauty_manufacturing: 'cosmetics_manufacturing_licence',
+    beauty_import: 'cosmetics_import_registration',
+  };
+  for (const conditionId of conditionalIds) {
+    const documentType = conditionalDocumentTypes[conditionId];
+    if (documentType) requiredTypes.add(documentType);
+  }
+  return requiredTypes;
+}
+
 @Injectable()
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getDashboard() {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 29);
+    const sixMonthsAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+
+    const [
+      totalCustomers,
+      registeredSellers,
+      verifiedSellers,
+      pendingSellerApplications,
+      totalProducts,
+      pendingProducts,
+      totalOrders,
+      pendingSupportTickets,
+      revenueRows,
+      salesTrendRows,
+      monthlySalesRows,
+      customerGrowthRows,
+      monthlyCustomerGrowthRows,
+      orderStatusRows,
+      categoryRows,
+      recentOrders,
+      pendingSellers,
+      recentComplaints,
+      activeProducts, pendingOrders, pendingPayments, recentAuditLogs,
+    ] = await Promise.all([
+      this.prisma.user.count({
+        where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
+      }),
+      this.prisma.sellerProfile.count(),
+      this.prisma.sellerProfile.count({
+        where: { verificationStatus: VerificationStatus.APPROVED },
+      }),
+      this.prisma.sellerProfile.count({
+        where: {
+          verificationStatus: {
+            in: [VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+          },
+        },
+      }),
+      this.prisma.product.count(),
+      this.prisma.product.count({ where: { status: 'PENDING' } }),
+      this.prisma.order.count(),
+      this.prisma.complaint.count({
+        where: { status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      }),
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+        SELECT COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS total
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; amount: number }>>`
+        SELECT date_trunc('day', payment."createdAt") AS period,
+          COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS amount
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+          AND payment."createdAt" >= ${thirtyDaysAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; amount: number }>>`
+        SELECT date_trunc('month', payment."createdAt") AS period,
+          COALESCE(SUM(GREATEST(payment."amount" - COALESCE(refund.total, 0), 0)), 0)::float8 AS amount
+        FROM "Payment" payment
+        LEFT JOIN (
+          SELECT "paymentId", SUM("amount") AS total
+          FROM "Refund"
+          GROUP BY "paymentId"
+        ) refund ON refund."paymentId" = payment.id
+        WHERE payment."status"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+          AND payment."createdAt" >= ${sixMonthsAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; count: number }>>`
+        SELECT date_trunc('day', customer."createdAt") AS period,
+          COUNT(DISTINCT customer.id)::int AS count
+        FROM "User" customer
+        INNER JOIN "UserRole" user_role ON user_role."userId" = customer.id
+        INNER JOIN "Role" role ON role.id = user_role."roleId"
+        WHERE role.name = 'CUSTOMER' AND customer."createdAt" >= ${thirtyDaysAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.$queryRaw<Array<{ period: Date; count: number }>>`
+        SELECT date_trunc('month', customer."createdAt") AS period,
+          COUNT(DISTINCT customer.id)::int AS count
+        FROM "User" customer
+        INNER JOIN "UserRole" user_role ON user_role."userId" = customer.id
+        INNER JOIN "Role" role ON role.id = user_role."roleId"
+        WHERE role.name = 'CUSTOMER' AND customer."createdAt" >= ${sixMonthsAgo}
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      this.prisma.order.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.$queryRaw<Array<{ id: string; name: string; products: number; sales: number }>>`
+        SELECT category.id, category.name,
+          COUNT(DISTINCT product.id)::int AS products,
+          COALESCE(SUM(CASE WHEN paid_order.id IS NOT NULL THEN item."lineTotal" ELSE 0 END), 0)::float8 AS sales
+        FROM "Category" category
+        LEFT JOIN "Product" product ON product."categoryId" = category.id
+        LEFT JOIN "OrderItem" item ON item."productId" = product.id
+        LEFT JOIN "Order" paid_order ON paid_order.id = item."orderId"
+          AND paid_order."paymentStatus"::text IN ('PAID', 'PARTIALLY_REFUNDED')
+        WHERE category.active = true
+        GROUP BY category.id, category.name
+        ORDER BY sales DESC, products DESC, category.name ASC
+        LIMIT 8
+      `,
+      this.prisma.order.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          paymentStatus: true,
+          total: true,
+          createdAt: true,
+          customer: { select: { user: { select: { name: true } } } },
+          sellerOrders: {
+            take: 1,
+            select: { seller: { select: { user: { select: { name: true } } } } },
+          },
+        },
+      }),
+      this.prisma.sellerProfile.findMany({
+        where: {
+          verificationStatus: {
+            in: [VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+          },
+        },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          userId: true,
+          verificationStatus: true,
+          createdAt: true,
+          user: { select: { name: true } },
+          businesses: { take: 1, select: { name: true } },
+        },
+      }),
+      this.prisma.complaint.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, subject: true, status: true, createdAt: true },
+      }),
+      this.prisma.product.count({
+        where: { status: ProductStatus.APPROVED },
+      }),
+      this.prisma.order.count({
+        where: {
+          status: {
+            in: [OrderStatus.PLACED, OrderStatus.CONFIRMED, OrderStatus.PROCESSING],
+          },
+        },
+      }),
+      this.prisma.payment.count({
+        where: { status: PaymentStatus.PENDING },
+      }),
+      this.prisma.auditLog.findMany({
+        take: 8,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          action: true,
+          record: true,
+          details: true,
+          createdAt: true,
+          actor: { select: { name: true } },
+        },
+      }),
+    ]);
+
+    const revenue = revenueRows[0]?.total ?? 0;
+    const formatTrendRows = <T extends { period: Date; [key: string]: Date | number }>(
+      rows: T[],
+      valueKey: keyof T,
+    ) => rows.map((row) => ({
+      period: row.period.toISOString(),
+      value: row[valueKey],
+    }));
+
+    const mappedRecentOrders = recentOrders.map((order) => ({
+      id: order.orderNumber,
+      customer: order.customer.user.name,
+      seller: order.sellerOrders[0]?.seller.user.name ?? 'Not assigned',
+      status: order.status.toLowerCase().replaceAll('_', ' '),
+      paymentStatus: order.paymentStatus.toLowerCase().replaceAll('_', ' '),
+      date: order.createdAt.toISOString(),
+      total: Number(order.total),
+    }));
+    const mappedPendingSellers = pendingSellers.map((seller) => ({
+      id: seller.userId,
+      businessName: seller.businesses[0]?.name || seller.user.name,
+      status: formatStatus(seller.verificationStatus),
+      joinedAt: seller.createdAt.toISOString(),
+    }));
+
+    return {
+      totalCustomers, totalSellers: registeredSellers, activeProducts, totalOrders,
+      pendingOrders, pendingPayments, revenue, pendingSellerCount: pendingSellerApplications,
+      recentActivities: recentAuditLogs.map((log) => ({
+        id: log.id,
+        admin: log.actor.name,
+        action: log.action,
+        record: log.record,
+        details: log.details,
+        date: log.createdAt.toISOString(),
+      })),
+      stats: [
+        ['Total Customers', totalCustomers],
+        ['Registered Sellers', registeredSellers],
+        ['Verified Sellers', verifiedSellers],
+        ['Pending Seller Applications', pendingSellerApplications],
+        ['Total Products', totalProducts],
+        ['Total Orders', totalOrders],
+        ['Total Marketplace Revenue', revenue],
+        ['Pending Support Tickets', pendingSupportTickets],
+        ['Pending Products', pendingProducts],
+      ],
+      salesTrend: formatTrendRows(salesTrendRows, 'amount'),
+      monthlySales: formatTrendRows(monthlySalesRows, 'amount').map((item) => ({
+        month: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(item.period)),
+        amount: item.value,
+      })),
+      customerGrowth: formatTrendRows(customerGrowthRows, 'count'),
+      monthlyCustomerGrowth: formatTrendRows(monthlyCustomerGrowthRows, 'count').map((item) => ({
+        month: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(item.period)),
+        count: item.value,
+      })),
+      orderStatistics: orderStatusRows.map((row) => ({
+        status: row.status.toLowerCase().replaceAll('_', ' '),
+        count: row._count._all,
+      })),
+      categoryPerformance: categoryRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        products: row.products,
+        sales: row.sales,
+      })),
+      recentOrders: mappedRecentOrders,
+      recentSellers: mappedPendingSellers,
+      pendingSellers: mappedPendingSellers,
+      recentComplaints: recentComplaints.map((complaint) => ({
+        id: complaint.id,
+        subject: complaint.subject,
+        status: complaint.status.toLowerCase().replaceAll('_', ' '),
+        date: complaint.createdAt.toISOString(),
+      })),
+      revenueNote: 'Net recorded successful payments after recorded refunds; platform commissions are not modeled.',
+    };
+  }
+
+  async listAuditLogs() {
+    const logs = await this.prisma.auditLog.findMany({
+      take: 200,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        action: true,
+        record: true,
+        details: true,
+        createdAt: true,
+        actor: { select: { name: true } },
+      },
+    });
+    return logs.map((log) => ({
+      id: log.id,
+      admin: log.actor.name,
+      action: log.action,
+      record: log.record,
+      details: log.details ?? '',
+      date: log.createdAt.toISOString(),
+    }));
+  }
 
   async listCustomers() {
     const customers = await this.prisma.user.findMany({
@@ -185,7 +523,7 @@ export class AdminService {
     return { customerId, status: input.status };
   }
 
-  async listSellers() {
+  async listSellers(includeVerificationDetails = false) {
     const sellers = await this.prisma.sellerProfile.findMany({
       include: {
         user: {
@@ -203,6 +541,17 @@ export class AdminService {
             id: true,
             name: true,
             description: true,
+            status: true,
+            activationStatus: true,
+            activationReviewReason: true,
+            activationRequestedAt: true,
+            activationReviewedAt: true,
+            activationReviewer: { select: { name: true } },
+            addressLine: true,
+            area: true,
+            city: true,
+            state: true,
+            postalCode: true,
             createdAt: true,
             documents: {
               select: {
@@ -298,7 +647,17 @@ export class AdminService {
         sellerType: seller.sellerType ?? '',
         type: seller.sellerType ?? '',
         businessName: business?.name ?? seller.user.name,
-        businessAddress: '',
+        businessAddress: business
+          ? [
+              business.addressLine,
+              business.area,
+              business.city,
+              business.state,
+              business.postalCode,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : '',
         description: business?.description ?? '',
         selectedProductTypes: seller.selectedProductTypes,
         selectedSubcategories: seller.selectedSubcategories,
@@ -306,15 +665,15 @@ export class AdminService {
         agreementVersion: seller.agreementVersion,
         agreementAcceptedAt: seller.agreementAcceptedAt?.toISOString() ?? null,
         signatureReference: seller.signatureReference,
-        signatureData: seller.signatureData,
+        ...(includeVerificationDetails ? { signatureData: seller.signatureData } : {}),
         signatureCapturedAt: seller.signatureCapturedAt?.toISOString() ?? null,
         selectedHealthTypes: seller.selectedHealthTypes,
         conditionalIds: seller.conditionalIds,
         gstStatus: seller.gstStatus,
-        gstNumber: seller.gstNumber,
+        ...(includeVerificationDetails ? { gstNumber: seller.gstNumber } : {}),
         gstEligibilityConfirmed: seller.gstEligibilityConfirmed,
         healthBusinessType: seller.healthBusinessType,
-        documents: business?.documents?.map((document) => ({
+        documents: includeVerificationDetails ? business?.documents?.map((document) => ({
           id: document.id,
           documentName: document.name,
           label: document.name,
@@ -333,8 +692,22 @@ export class AdminService {
           uploadedAt: document.createdAt.toISOString(),
           required: true,
           files: [{ name: document.name }],
-        })) ?? [],
+        })) ?? [] : [],
         status,
+        sellerAccountStatus: seller.user.status.toLowerCase(),
+        sellerVerificationStatus: seller.verificationStatus.toLowerCase(),
+        businessStatus: business?.status.toLowerCase() ?? 'not_submitted',
+        businessActivationStatus:
+          business?.status === BusinessStatus.ACTIVE
+            ? 'active'
+            : business?.activationStatus.toLowerCase() ?? 'draft',
+        businessActivationReason: business?.activationReviewReason ?? null,
+        businessActivationRequestedAt:
+          business?.activationRequestedAt?.toISOString() ?? null,
+        businessActivationReviewedAt:
+          business?.activationReviewedAt?.toISOString() ?? null,
+        businessActivationReviewer:
+          business?.activationReviewer?.name ?? null,
         statusReason: currentStatusReason
           ? {
               reason: currentStatusReason.reason,
@@ -428,55 +801,73 @@ export class AdminService {
           gstStatus: true,
           healthBusinessType: true,
           signatureStatus: true,
-          businesses: { select: { id: true, documents: { select: { type: true } } } },
+          verificationStatus: true,
+          user: { select: { status: true } },
+          businesses: {
+            select: {
+              id: true,
+              status: true,
+              documents: {
+                select: {
+                  type: true,
+                  status: true,
+                  version: true,
+                  createdAt: true,
+                },
+                orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+          },
         },
       });
       if (!seller) throw new NotFoundException('Seller account not found.');
 
       if (input.action === 'approve') {
+        if (seller.user.status !== UserStatus.ACTIVE) {
+          throw new BadRequestException(
+            `Seller account status is ${seller.user.status.toLowerCase()}. Restore the account before approving seller eligibility.`,
+          );
+        }
+        if (!seller.businesses.length) {
+          throw new BadRequestException(
+            'A business profile is required before approving seller eligibility.',
+          );
+        }
+        const requiredTypes = requiredSellerDocumentTypes(
+          seller.gstStatus,
+          seller.conditionalIds,
+        );
+        const latestByType = new Map<string, VerificationStatus>();
+        for (const document of seller.businesses[0].documents) {
+          if (!latestByType.has(document.type)) {
+            latestByType.set(document.type, document.status);
+          }
+        }
+        const approvedTypes = new Set(
+          [...latestByType]
+            .filter(([, status]) => status === VerificationStatus.APPROVED)
+            .map(([type]) => type),
+        );
+        const missing = [...requiredTypes].filter(
+          (documentType) => !approvedTypes.has(documentType),
+        );
+        if (missing.length) {
+          throw new BadRequestException(
+            `Approve every required verification document first: ${missing.join(', ')}.`,
+          );
+        }
         if (seller.signatureStatus !== 'VERIFIED') {
-          throw new BadRequestException('Seller agreement eSign must be verified by the configured provider before account approval.');
+          throw new BadRequestException(
+            'Seller agreement eSign must be verified by the configured provider before account approval.',
+          );
         }
-        const requiredTypes = new Set(['pan', 'photo_id', 'address_proof', 'bank_proof']);
-        requiredTypes.add(seller.gstStatus === 'gst_registered' ? 'gst_registration' : 'gst_enrolment');
-        const conditionalDocumentTypes: Record<string, string> = {
-          food_fssai: 'fssai',
-          food_manufacturing: 'food_manufacturing_licence',
-          food_supplier_invoices: 'food_supplier_invoices',
-          food_premises_permission: 'food_premises_permission',
-          electronics_import: 'electronics_import_compliance',
-          beauty_supplier_evidence: 'beauty_supplier_evidence',
-          beauty_brand_authorisation: 'brand_authorisation',
-          general_supplier_invoices: 'general_supplier_invoices',
-          general_brand_authorisation: 'brand_authorisation',
-          general_safety_certification: 'product_safety_certification',
-          health_medical_device: 'medical_device_sale_registration',
-          health_cosmetics: 'health_cosmetics_compliance',
-          health_food: 'fssai',
-          health_other_regulated: 'health_product_compliance',
-        };
-        for (const [conditionId, documentType] of Object.entries(conditionalDocumentTypes)) {
-          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        if (seller.conditionalIds.includes('electronics_bis')) requiredTypes.add('bis_certificate');
-        if (seller.conditionalIds.includes('electronics_brand_authorisation')) requiredTypes.add('brand_authorisation');
-        if (seller.conditionalIds.includes('beauty_manufacturing')) requiredTypes.add('cosmetics_manufacturing_licence');
-        if (seller.conditionalIds.includes('beauty_import')) requiredTypes.add('cosmetics_import_registration');
-        const sellerConditions: Record<string, string> = {
-          shop_permission: 'shop_permission',
-          registrant_authorisation: 'letter_of_authority',
-          manufacturing_licence: 'manufacturing_licence',
-          import_export: 'importer_exporter_code',
-        };
-        for (const [conditionId, documentType] of Object.entries(sellerConditions)) {
-          if (seller.conditionalIds.includes(conditionId)) requiredTypes.add(documentType);
-        }
-        const providedTypes = new Set(seller.businesses.flatMap((business) => business.documents.map((document) => document.type)));
-        const missing = [...requiredTypes].filter((documentType) => !providedTypes.has(documentType));
-        if (missing.length) throw new BadRequestException(`Cannot approve this seller until required verification documents are received: ${missing.join(', ')}.`);
       }
 
-      if (input.action === 'suspend' || input.action === 'reactivate') {
+      if (
+        input.action === 'suspend' ||
+        input.action === 'reactivate'
+      ) {
         await tx.user.update({
           where: { id: seller.userId },
           data: {
@@ -504,17 +895,24 @@ export class AdminService {
               input.action === 'reject' ? (input.reason?.trim() ?? '') : null,
           },
         });
-        await tx.business.updateMany({
-          where: { seller: { userId: seller.userId } },
-          data: { status: input.action === 'approve' ? 'ACTIVE' : 'INACTIVE' },
-        });
-        await tx.businessDocument.updateMany({
-          where: { business: { seller: { userId: seller.userId } } },
-          data: {
-            status: input.action === 'approve' ? VerificationStatus.APPROVED : VerificationStatus.REJECTED,
-            reason: input.action === 'reject' ? (input.reason?.trim() ?? null) : null,
-          },
-        });
+        if (input.action === 'reject') {
+          await tx.business.updateMany({
+            where: { seller: { userId: seller.userId } },
+            data: { status: BusinessStatus.INACTIVE },
+          });
+        }
+        if (input.action === 'reject') {
+          await tx.businessDocument.updateMany({
+            where: {
+              business: { seller: { userId: seller.userId } },
+              status: { not: VerificationStatus.APPROVED },
+            },
+            data: {
+              status: VerificationStatus.REJECTED,
+              reason: input.reason?.trim() ?? null,
+            },
+          });
+        }
       }
 
       await tx.auditLog.create({
@@ -532,97 +930,292 @@ export class AdminService {
     return { sellerId, action: input.action };
   }
 
-  async getDashboard() {
-    const [
-      totalCustomers,
-      totalSellers,
-      pendingSellers,
-      activeProducts,
-      totalOrders,
-      pendingOrders,
-      paidPayments,
-      pendingPayments,
-      recentOrders,
-      recentAuditLogs,
-    ] = await Promise.all([
-      this.prisma.user.count({
-        where: { roles: { some: { role: { name: 'CUSTOMER' } } } },
-      }),
-      this.prisma.sellerProfile.count(),
-      this.prisma.sellerProfile.count({
-        where: {
-          verificationStatus: {
-            in: [VerificationStatus.DRAFT, VerificationStatus.PENDING, VerificationStatus.CHANGES_REQUESTED],
+  async listBusinessActivationRequests() {
+    const businesses = await this.prisma.business.findMany({
+      where: { activationStatus: BusinessActivationStatus.PENDING },
+      orderBy: [{ activationRequestedAt: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        sellerId: true,
+        name: true,
+        description: true,
+        businessType: true,
+        ownerName: true,
+        subcategory: true,
+        yearEstablished: true,
+        addressLine: true,
+        area: true,
+        district: true,
+        city: true,
+        state: true,
+        postalCode: true,
+        pickupAddress: true,
+        landmark: true,
+        ownerPhone: true,
+        businessPhone: true,
+        businessEmail: true,
+        whatsapp: true,
+        openingHours: true,
+        status: true,
+        activationStatus: true,
+        activationRequestedAt: true,
+        activationReviewReason: true,
+        activationReviewedAt: true,
+        activationReviewer: { select: { name: true } },
+        categories: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+            parent: { select: { name: true, active: true } },
+          },
+          orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+        },
+        documents: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            status: true,
+            version: true,
+            reason: true,
+            reviewerName: true,
+            reviewedAt: true,
+            submittedAt: true,
+          },
+          orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+        },
+        seller: {
+          select: {
+            verificationStatus: true,
+            gstStatus: true,
+            conditionalIds: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                status: true,
+              },
+            },
           },
         },
-      }),
-      this.prisma.product.count({
-        where: { status: ProductStatus.APPROVED },
-      }),
-      this.prisma.order.count(),
-      this.prisma.order.count({
-        where: {
-          status: {
-            in: [OrderStatus.PLACED, OrderStatus.CONFIRMED, OrderStatus.PROCESSING],
-          },
+      },
+    });
+
+    return businesses.map((business) => {
+      const requiredTypes = requiredSellerDocumentTypes(
+        business.seller.gstStatus,
+        business.seller.conditionalIds,
+      );
+      const latestByType = new Set<string>();
+      const documents = business.documents.map((document) => {
+        const required = requiredTypes.has(document.type);
+        const current = !latestByType.has(document.type);
+        latestByType.add(document.type);
+        return {
+          id: document.id,
+          name: document.name,
+          type: document.type,
+          status: document.status.toLowerCase(),
+          version: document.version,
+          reason: document.reason,
+          reviewerName: document.reviewerName,
+          reviewedAt: document.reviewedAt?.toISOString() ?? null,
+          submittedAt: document.submittedAt?.toISOString() ?? null,
+          required,
+          current,
+        };
+      });
+
+      return {
+        id: business.id,
+        sellerId: business.seller.user.id,
+        name: business.name,
+        description: business.description,
+        businessType: business.businessType,
+        ownerName: business.ownerName,
+        subcategory: business.subcategory,
+        yearEstablished: business.yearEstablished,
+        addressLine: business.addressLine,
+        area: business.area,
+        district: business.district,
+        city: business.city,
+        state: business.state,
+        postalCode: business.postalCode,
+        pickupAddress: business.pickupAddress,
+        landmark: business.landmark,
+        ownerPhone: business.ownerPhone,
+        businessPhone: business.businessPhone,
+        email: business.businessEmail,
+        whatsapp: business.whatsapp,
+        openingHours: business.openingHours,
+        status: business.status.toLowerCase(),
+        activationStatus: business.activationStatus.toLowerCase(),
+        activationRequestedAt:
+          business.activationRequestedAt?.toISOString() ?? null,
+        activationReviewReason: business.activationReviewReason,
+        activationReviewedAt:
+          business.activationReviewedAt?.toISOString() ?? null,
+        activationReviewer: business.activationReviewer?.name ?? null,
+        categories: business.categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          active:
+            category.active &&
+            (category.parent === null || category.parent.active),
+          parentName: category.parent?.name ?? null,
+        })),
+        documents,
+        seller: {
+          id: business.seller.user.id,
+          name: business.seller.user.name,
+          email: business.seller.user.email,
+          phone: business.seller.user.phone,
+          accountStatus: business.seller.user.status.toLowerCase(),
+          verificationStatus:
+            business.seller.verificationStatus.toLowerCase(),
         },
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: PaymentStatus.PAID },
-        _sum: { amount: true },
-      }),
-      this.prisma.payment.count({
-        where: { status: PaymentStatus.PENDING },
-      }),
-      this.prisma.order.findMany({
-        take: 5,
-        orderBy: { createdAt: 'desc' },
+      };
+    });
+  }
+
+  async reviewBusinessActivation(
+    businessId: string,
+    input: BusinessActivationReviewDto,
+    actor: AuthUser,
+  ) {
+    const reason = input.reason?.trim() ?? '';
+    if (input.decision === 'reject' && !reason) {
+      throw new BadRequestException(
+        'Provide a reason when rejecting business activation.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Business"
+        WHERE "id" = ${businessId}::uuid
+        FOR UPDATE
+      `;
+      const business = await tx.business.findUnique({
+        where: { id: businessId },
         select: {
           id: true,
-          orderNumber: true,
+          sellerId: true,
           status: true,
-          total: true,
-          createdAt: true,
-          customer: { select: { user: { select: { name: true } } } },
+          activationStatus: true,
+          seller: {
+            select: {
+              verificationStatus: true,
+              gstStatus: true,
+              conditionalIds: true,
+              user: { select: { status: true } },
+            },
+          },
+          documents: {
+            select: {
+              type: true,
+              status: true,
+              version: true,
+              createdAt: true,
+            },
+            orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+          },
         },
-      }),
-      this.prisma.auditLog.findMany({
-        take: 8,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          action: true,
-          record: true,
-          details: true,
-          createdAt: true,
-          actor: { select: { name: true } },
+      });
+      if (!business) throw new NotFoundException('Business was not found.');
+      if (business.activationStatus !== BusinessActivationStatus.PENDING) {
+        throw new ConflictException(
+          'This business activation request is no longer pending review.',
+        );
+      }
+
+      if (input.decision === 'approve') {
+        if (business.status === BusinessStatus.SUSPENDED) {
+          throw new BadRequestException(
+            'This business is suspended. Review the suspension before activation.',
+          );
+        }
+        if (business.seller.user.status !== UserStatus.ACTIVE) {
+          throw new BadRequestException(
+            `Seller account status is ${business.seller.user.status.toLowerCase()}. Restore the account before business activation.`,
+          );
+        }
+        if (
+          business.seller.verificationStatus !== VerificationStatus.APPROVED
+        ) {
+          throw new BadRequestException(
+            `Seller verification status is ${business.seller.verificationStatus.toLowerCase()}. Approve seller verification before business activation.`,
+          );
+        }
+
+        const latestByType = new Map<string, VerificationStatus>();
+        for (const document of business.documents) {
+          if (!latestByType.has(document.type)) {
+            latestByType.set(document.type, document.status);
+          }
+        }
+        const missing = [
+          ...requiredSellerDocumentTypes(
+            business.seller.gstStatus,
+            business.seller.conditionalIds,
+          ),
+        ].filter(
+          (documentType) =>
+            latestByType.get(documentType) !== VerificationStatus.APPROVED,
+        );
+        if (missing.length) {
+          throw new BadRequestException(
+            `Approve every required seller document before business activation: ${missing.join(', ')}.`,
+          );
+        }
+      }
+
+      const reviewedAt = new Date();
+      const approved = input.decision === 'approve';
+      const updated = await tx.business.updateMany({
+        where: {
+          id: business.id,
+          status: business.status,
+          activationStatus: BusinessActivationStatus.PENDING,
         },
-      }),
-    ]);
+        data: {
+          ...(approved ? { status: BusinessStatus.ACTIVE } : {}),
+          activationStatus: approved
+            ? BusinessActivationStatus.APPROVED
+            : BusinessActivationStatus.REJECTED,
+          activationReviewReason: approved ? null : reason,
+          activationReviewedAt: reviewedAt,
+          activationReviewedBy: actor.id,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'Business activation request changed during review. Refresh and try again.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: approved
+            ? 'Business activation approved'
+            : 'Business activation rejected',
+          record: business.id,
+          details: JSON.stringify({
+            sellerId: business.sellerId,
+            reason: approved ? '' : reason,
+          }),
+        },
+      });
+    });
+
     return {
-      totalCustomers,
-      totalSellers,
-      pendingSellers,
-      activeProducts,
-      totalOrders,
-      pendingOrders,
-      revenue: Number(paidPayments._sum.amount ?? 0),
-      pendingPayments,
-      recentOrders: recentOrders.map((order) => ({
-        id: order.orderNumber,
-        customer: order.customer.user.name,
-        status: order.status.toLowerCase(),
-        total: Number(order.total),
-        date: order.createdAt.toISOString(),
-      })),
-      recentActivities: recentAuditLogs.map((log) => ({
-        id: log.id,
-        admin: log.actor.name,
-        action: log.action,
-        record: log.record,
-        details: log.details,
-        date: log.createdAt.toISOString(),
-      })),
+      businessId,
+      decision: input.decision,
+      reason: input.decision === 'reject' ? reason : null,
     };
   }
 
@@ -647,7 +1240,7 @@ export class AdminService {
           select: {
             name: true,
             active: true,
-            parent: { select: { active: true } },
+            parent: { select: { name: true, active: true } },
           },
         },
       },
@@ -679,7 +1272,11 @@ export class AdminService {
         !product.category.active ||
         (product.category.parent && !product.category.parent.active)
       ) {
-        publicationBlockers.push('Product category is inactive.');
+        publicationBlockers.push(
+          product.category.parent && !product.category.parent.active
+            ? `Parent category ${product.category.parent.name} is inactive.`
+            : `Product category ${product.category.name} is inactive.`,
+        );
       }
 
       return {
@@ -689,6 +1286,17 @@ export class AdminService {
         seller: product.business.name,
         sellerId: product.business.seller.userId,
         category: product.category.name,
+        categoryStatus:
+          product.category.active &&
+          (!product.category.parent || product.category.parent.active)
+            ? 'active'
+            : 'inactive',
+        parentCategory: product.category.parent?.name ?? null,
+        parentCategoryStatus: product.category.parent
+          ? product.category.parent.active
+            ? 'active'
+            : 'inactive'
+          : null,
         price: Number(product.price),
         status: product.status.toLowerCase(),
         businessStatus: product.business.status.toLowerCase(),
@@ -865,21 +1473,6 @@ export class AdminService {
     };
   }
 
-  async listAuditLogs() {
-    const logs = await this.prisma.auditLog.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: { actor: { select: { name: true } } },
-    });
-    return logs.map((log) => ({
-      id: log.id,
-      date: log.createdAt.toISOString(),
-      admin: log.actor.name,
-      action: log.action,
-      record: log.record,
-      details: log.details,
-    }));
-  }
 
   private assertReason(
     reason: string | undefined,

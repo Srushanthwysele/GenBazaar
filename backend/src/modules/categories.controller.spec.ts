@@ -27,11 +27,13 @@ describe('CategoriesController', () => {
     const categories = [{ id: 'category-id' }];
     categoriesService.list.mockReturnValue(categories);
     const user = {
+      name: 'Admin',
+      email: 'admin@example.com',
       id: '00000000-0000-4000-8000-000000000001',
       role: 'admin',
       status: 'active',
       adminRole: 'super_admin',
-    };
+    } as const;
     expect(controller.list(user)).toBe(categories);
     expect(categoriesService.list).toHaveBeenCalledTimes(1);
     expect(() =>

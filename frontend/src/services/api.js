@@ -1,11 +1,35 @@
 import { repairMojibakeData } from "../utils/textEncoding.js";
 
-const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL || "http://localhost:3000/api/v1"
-).replace(/\/+$/, "");
+export function resolveApiBaseUrl(value, production) {
+  const base = value?.trim().replace(/\/+$/, "") || "";
+  if (!production) return base;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:" || /(^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::1\]$/i.test(url.hostname)
+      || url.username || url.password || url.search || url.hash) return "";
+    return base.endsWith("/api/v1") ? base : base + "/api/v1";
+  } catch {
+    return "";
+  }
+}
+
+const API_BASE_URL = resolveApiBaseUrl(
+  import.meta.env?.VITE_API_BASE_URL || (import.meta.env?.PROD ? "" : "http://localhost:3000/api/v1"),
+  import.meta.env?.PROD,
+);
+
+function unavailable(cause) {
+  if (import.meta.env?.DEV) console.error("DailyMrt API unavailable", API_BASE_URL, cause);
+  return Object.assign(new Error("Service temporarily unavailable. Please try again later."), { code: "API_UNAVAILABLE" });
+}
+
 const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
 const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
+
+export function getApiUrl(path) {
+  return `${API_BASE_URL}${path}`;
+}
 
 export function resolveApiAssetUrl(url) {
   if (typeof url !== "string" || !url.startsWith("/media/")) return url;
@@ -39,12 +63,13 @@ function removeApiTokens() {
   sessionStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
-async function send(path, { method = "GET", body, accessToken, responseType } = {}) {
+async function send(path, { method = "GET", body, accessToken, responseType, signal } = {}) {
   const headers = { Accept: "application/json" };
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const requestUrl = `${API_BASE_URL}${path}`;
+  if (!API_BASE_URL) throw unavailable("Missing or invalid API configuration");
+  const requestUrl = getApiUrl(path);
   const requestBody =
     body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 
@@ -54,12 +79,11 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
       method,
       headers,
       body: requestBody,
+      signal,
     });
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(
-        `Cannot reach the GenBazaar API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
-      );
+      throw unavailable(error);
     }
     throw error;
   }
@@ -67,6 +91,9 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
 }
 
 async function readResponse(response, responseType) {
+  if (response.status >= 500) {
+    throw Object.assign(unavailable(response.status), { status: response.status });
+  }
   if (response.status === 204) return null;
   if (response.ok && responseType === "blob") return response.blob();
 
@@ -129,6 +156,7 @@ export async function apiRequest(path, {
   retry = true,
   responseType,
   onUploadProgress,
+  signal,
 } = {}) {
   const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
   try {
@@ -144,7 +172,7 @@ export async function apiRequest(path, {
         onUploadProgress,
       });
     }
-    return await send(path, { method, body, accessToken, responseType });
+    return await send(path, { method, body, accessToken, responseType, signal });
   } catch (error) {
     if (
       !(error instanceof Error)
@@ -162,9 +190,11 @@ export async function apiRequest(path, {
       const refreshed = await send("/auth/refresh", {
         method: "POST",
         body: { refreshToken: sessionStorage.getItem(REFRESH_TOKEN_KEY) },
+        signal,
       });
       writeTokens(refreshed);
     } catch (refreshError) {
+      if (signal?.aborted) throw refreshError;
       removeApiTokens();
       throw refreshError;
     }
@@ -175,6 +205,7 @@ export async function apiRequest(path, {
       retry: false,
       responseType,
       onUploadProgress,
+      signal,
     });
   }
 }

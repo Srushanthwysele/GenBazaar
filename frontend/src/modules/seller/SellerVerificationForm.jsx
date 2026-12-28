@@ -3,6 +3,7 @@ import { Badge, Button, Input, Modal, Select } from "../../components/Ui";
 import { Upload, FileText, X, ChevronLeft, ChevronRight, ShoppingBasket, Monitor, Sparkles, Layers, Heart } from "lucide-react";
 import { sellerService } from "../../services/sellerService";
 import { getEmailVerificationStatus } from "../../services/authService";
+import { getAuthErrorMessage } from "../../services/authFeedback";
 import { getPasswordStrengthError, isStrongPassword } from "../../services/passwordValidation";
 import { GST_CONDITION_IDS, HEALTH_TYPES, PRODUCT_TYPES, requiredDocs, sellerDocumentRequirements, SELLER_AGREEMENT_VERSION, SELLER_TYPES } from "./verificationConfig";
 import { getGstinError, normalizeGstin, TEST_GSTIN } from "./gstin";
@@ -59,6 +60,8 @@ function DocumentUpload({ document, files, error, existing, approved, required, 
     changes_requested: "Changes requested",
     rejected: "Rejected",
   };
+  setAccountErrors(messages);
+  onAccountErrors?.(messages);
   return (
     <div className={`seller-upload-item seller-upload-card${files.length ? " has-files" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onChange({ currentTarget: { files: event.dataTransfer.files, value: "" } }); }}>
       <div className="seller-upload-heading">
@@ -105,6 +108,7 @@ export default function SellerVerificationForm({
   children,
   initialSubmission,
   initialDraft,
+  onAccountErrors,
   submitLabel = "Submit for verification",
   onSubmit,
 }) {
@@ -130,13 +134,14 @@ export default function SellerVerificationForm({
   );
   const [otpCode, setOtpCode] = useState("");
   const [otpSentTo, setOtpSentTo] = useState("");
-  const [demoOtpCode, setDemoOtpCode] = useState("");
+  const [devOtpCode, setDevOtpCode] = useState("");
   const [otpExpiresAt, setOtpExpiresAt] = useState(0);
   const [otpResendAt, setOtpResendAt] = useState(0);
   const [otpNow, setOtpNow] = useState(Date.now());
   const [otpError, setOtpError] = useState("");
   const [otpStatus, setOtpStatus] = useState("");
   const [requestingOtp, setRequestingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [checkingEmailStatus, setCheckingEmailStatus] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState({});
   const [fileErrors, setFileErrors] = useState({});
@@ -147,6 +152,7 @@ export default function SellerVerificationForm({
   );
   const [submitting, setSubmitting] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const existingAgreementAcceptance = initialSubmission?.agreementAcceptance || initialDraft?.agreementAcceptance;
   const validAgreementAcceptance = isValidSellerAgreementAcceptance(existingAgreementAcceptance, SELLER_AGREEMENT_VERSION)
     ? existingAgreementAcceptance
@@ -249,7 +255,7 @@ export default function SellerVerificationForm({
     healthcareSelected,
     healthLegalDeclaration,
     restrictedDrugDeclaration,
-  });
+  }) && (!children || policyAccepted);
   const signatureComplete = isValidSellerSignatureCapture({ signatureData, signatureReference: signatureId, signatureCapturedAt });
   const progressIndex = currentStep;
   const progressSteps = ["Account", "Business", "Documents", "Agreement", "Signature", "Review"];
@@ -334,13 +340,14 @@ export default function SellerVerificationForm({
     const password = String(values.get("password") || "");
     const confirmPassword = String(values.get("confirmPassword") || "");
     const messages = {
-      name: String(values.get("name") || "").trim() ? "" : "Enter your full name.",
+      name: String(values.get("name") || "").trim().length >= 2 ? "" : "Enter your full name.",
       email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ? "" : "Enter a valid email address.",
       businessName: String(values.get("businessName") || "").trim() ? "" : "Enter your business or shop name.",
       phoneNumber: /^[6-9]\d{9}$/.test(mobile) ? "" : "Enter a valid 10-digit Indian mobile number.",
       password: password ? getPasswordStrengthError(password) : "Enter a password.",
       confirmPassword: !confirmPassword ? "Confirm your password." : password === confirmPassword ? "" : "Passwords do not match.",
     };
+    onAccountErrors?.(messages);
     for (const [name, field] of Object.entries(fields)) field?.setCustomValidity(messages[name]);
     const complete = Object.values(messages).every((message) => !message);
     setAccountDetailsComplete(complete);
@@ -370,7 +377,7 @@ export default function SellerVerificationForm({
       setVerifiedEmail("");
       setOtpCode("");
       setOtpSentTo("");
-      setDemoOtpCode("");
+      setDevOtpCode("");
       setOtpExpiresAt(0);
       setOtpResendAt(0);
       setOtpStatus("");
@@ -379,9 +386,18 @@ export default function SellerVerificationForm({
     const password = String(formData.get("password") || "");
     const confirmPassword = String(formData.get("confirmPassword") || "");
     const phoneDigits = String(formData.get("phoneNumber") || "").replace(/\D/g, "").slice(-10);
+    const messages = {
+      name: String(formData.get("name") || "").trim().length >= 2 ? "" : "Enter your full name.",
+      email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextNormalizedEmail) ? "" : "Enter a valid email address.",
+      businessName: String(formData.get("businessName") || "").trim() ? "" : "Enter your business or shop name.",
+      phoneNumber: /^[6-9]\d{9}$/.test(phoneDigits) ? "" : "Enter a valid 10-digit Indian mobile number.",
+      password: password ? getPasswordStrengthError(password) : "Enter a password.",
+      confirmPassword: !confirmPassword ? "Confirm your password." : password === confirmPassword ? "" : "Passwords do not match.",
+    };
+    onAccountErrors?.(messages);
     setAccountDetailsComplete(Boolean(
-      String(formData.get("name") || "").trim()
-      && nextEmail.trim()
+      String(formData.get("name") || "").trim().length >= 2
+      && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextNormalizedEmail)
       && password.length >= 8
       && isStrongPassword(password)
       && password === confirmPassword
@@ -401,7 +417,7 @@ export default function SellerVerificationForm({
     try {
       const challenge = await sellerService.requestDemoEmailOtp(normalizedEmail);
       setOtpSentTo(challenge.email);
-      setDemoOtpCode(challenge.code);
+      setDevOtpCode(challenge.code);
       setOtpExpiresAt(challenge.expiresAt);
       setOtpResendAt(challenge.resendAt);
       setOtpNow(Date.now());
@@ -409,21 +425,26 @@ export default function SellerVerificationForm({
       setVerifiedEmail("");
       setOtpStatus("");
     } catch (error) {
-      setOtpError(error instanceof Error ? error.message : "Could not request an email OTP.");
+      setOtpError(getAuthErrorMessage(error, "We could not send a verification code. Please try again."));
     } finally {
       setRequestingOtp(false);
     }
   }
 
   async function verifyEmailOtp() {
+    if (verifyingOtp) return;
     setOtpError("");
     setOtpStatus("");
+    setVerifyingOtp(true);
     try {
       const result = await sellerService.verifyDemoEmailOtp(normalizedEmail, otpCode);
+      setDevOtpCode("");
       setVerifiedEmail(result.email);
       setOtpStatus("Email verified successfully");
     } catch (error) {
-      setOtpError(error instanceof Error ? error.message : "Could not verify the email OTP.");
+      setOtpError(getAuthErrorMessage(error, "We could not verify that code. Please try again."));
+    } finally {
+      setVerifyingOtp(false);
     }
   }
 
@@ -646,6 +667,7 @@ export default function SellerVerificationForm({
         uploadedFiles: activeUploads,
         optionalDocuments: optional,
         agreementAcceptance,
+        policyAccepted: !children || policyAccepted,
         email: submittedEmail,
         emailVerified: true,
         sellerChecklistAcknowledged,
@@ -667,7 +689,7 @@ export default function SellerVerificationForm({
       });
       setSuccessMessage(result?.message || "Your demo verification form was submitted.");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not submit the verification form.");
+      setFormError(getAuthErrorMessage(error, "Could not submit the verification form. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -742,8 +764,7 @@ export default function SellerVerificationForm({
           <p className="seller-form-hint">Account email: <strong>{email || "Enter your email above"}</strong></p>
           {emailIsVerified ? <p className="seller-form-success" role="status">Email verified successfully</p> : <>
             <Button type="button" variant="secondary" disabled={!normalizedEmail || requestingOtp || otpResendSeconds > 0} onClick={requestEmailOtp}>{requestingOtp ? "Sending code…" : otpResendSeconds > 0 ? `Resend code in ${formatCountdown(otpResendSeconds)}` : otpSentTo === normalizedEmail ? "Resend code" : "Send email code"}</Button>
-            {otpSentTo === normalizedEmail && import.meta.env.DEV && demoOtpCode && otpExpirySeconds > 0 && <p className="seller-demo-otp" role="status">Local demo OTP: <code>{demoOtpCode}</code></p>}
-            {otpSentTo === normalizedEmail && <><p className="seller-form-hint" role="timer">{otpExpirySeconds > 0 ? `Code expires in ${formatCountdown(otpExpirySeconds)}.` : "Code expired. Request a new code."}</p><div className="seller-email-otp-row"><Input id="seller-email-otp" type="text" label="Email verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} hint="Enter the 6-digit code." /><Button type="button" variant="secondary" disabled={otpCode.length !== 6 || otpExpirySeconds === 0} onClick={verifyEmailOtp}>Verify Email</Button></div></>}
+            {otpSentTo === normalizedEmail && <>{import.meta.env.DEV && devOtpCode && otpExpirySeconds > 0 && <p className="seller-form-hint" role="status">Local testing code: <code>{devOtpCode}</code></p>}<p className="seller-form-hint" role="timer">{otpExpirySeconds > 0 ? `Code expires in ${formatCountdown(otpExpirySeconds)}.` : "Code expired. Request a new code."}</p><div className="seller-email-otp-row"><Input id="seller-email-otp" type="text" label="Email verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} hint="Enter the 6-digit code." /><Button type="button" variant="secondary" disabled={verifyingOtp || otpCode.length !== 6 || otpExpirySeconds === 0} onClick={verifyEmailOtp}>{verifyingOtp ? "Verifying…" : "Verify Email"}</Button></div></>}
             {otpError && <p className="seller-form-error" role="alert">{otpError}</p>}{otpStatus && <p className="seller-form-success" role="status">{otpStatus}</p>}
           </>}
         </section></section>
@@ -993,6 +1014,7 @@ export default function SellerVerificationForm({
           </label>
           <label className="seller-choice"><input type="checkbox" checked={sellerAuthorised} onChange={(event) => { setSellerAuthorised(event.target.checked); clearSignature(); }} required /><span>I confirm that I am authorised to represent this business.</span></label>
           <label className="seller-choice"><input type="checkbox" checked={eSignConsent} onChange={(event) => { setESignConsent(event.target.checked); clearSignature(); }} required /><span>I consent to electronic signing of this agreement when DailyMrt's signing provider is available.</span></label>
+          {children && <label className="seller-choice seller-terms-acceptance"><input type="checkbox" checked={policyAccepted} onChange={(event) => { setPolicyAccepted(event.target.checked); clearSignature(); }} required /><span>I agree to the <a href="/terms-of-use" target="_blank" rel="noreferrer">Terms and Conditions</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>}
           {agreementAcceptance && <p className="seller-form-hint">Accepted {new Date(agreementAcceptance.acceptedAt).toLocaleString()} · version {agreementAcceptance.version}</p>}
         </fieldset>
 

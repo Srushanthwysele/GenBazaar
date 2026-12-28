@@ -197,11 +197,40 @@ describe('SellerProductsService', () => {
 
     expect(prisma.product.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ status: ProductStatus.PAUSED }),
+        where: expect.objectContaining({
+          status: ProductStatus.PAUSED,
+          business: expect.objectContaining({ status: 'ACTIVE' }),
+        }),
         data: { status: ProductStatus.APPROVED },
       }),
     );
   });
+
+  it.each([
+    ['SUSPENDED', 'APPROVED', 'ACTIVE', 'Seller account status is suspended'],
+    ['ACTIVE', 'PENDING', 'ACTIVE', 'Seller verification status is pending'],
+    ['ACTIVE', 'APPROVED', 'DRAFT', 'Business status is draft'],
+  ])(
+    'returns the exact blocking eligibility for account=%s verification=%s business=%s',
+    async (accountStatus, verificationStatus, businessStatus, expectedMessage) => {
+      prisma.product.findFirst.mockResolvedValue({
+        id: productId,
+        status: ProductStatus.PAUSED,
+        business: {
+          status: businessStatus,
+          seller: {
+            verificationStatus,
+            user: { status: accountStatus },
+          },
+        },
+      });
+
+      await expect(
+        service.setStatus(sellerId, productId, 'active'),
+      ).rejects.toThrow(expectedMessage);
+      expect(prisma.product.updateMany).not.toHaveBeenCalled();
+    },
+  );
 
   it('pauses approved products without changing their inventory', async () => {
     prisma.product.findFirst

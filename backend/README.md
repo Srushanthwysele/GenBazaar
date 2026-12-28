@@ -75,6 +75,13 @@ The operation preserves the customer profile tombstone and order, payment, refun
 
 **Address-retention automation is blocked pending policy approval.** No retention duration, settled-refund signal, or return-workflow source is defined, so the application does not automatically redact or delete order-linked addresses. After those rules are approved, configure the validated retention duration in backend retention configuration and run the cleanup through a backend scheduled or host-run worker. Do not infer completion from the presence of a refund record.
 
+### Product reviews
+
+- `GET /api/v1/reviews/products/:productId` returns visible reviews and their aggregate rating.
+- `GET /api/v1/reviews/products/:productId/eligible-order-items` requires a customer Bearer token and returns delivered, paid purchases eligible for review.
+- `POST /api/v1/reviews/products/:productId` requires a customer Bearer token and an eligible purchase. Optional `photos` multipart fields accept up to four JPG, PNG, or WebP images, up to 5 MB each.
+- Apply the `20261216000000_add_review_photo_keys` Prisma migration before deploying the review API. Keep `REVIEW_PHOTO_STORAGE_DIR` on private, durable storage in production; uploaded review photos are not stored in the database.
+
 ## Frontend compatibility
 
 - CORS defaults to `http://localhost:5173`.

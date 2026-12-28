@@ -5,6 +5,7 @@ import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_N
 import {
   matchesSearchQuery,
   parsePriceSearchQuery,
+  getRelatedSearchCategories,
   searchPartnerStores,
   searchCatalogue,
   searchPriceSuggestions,
@@ -140,6 +141,53 @@ test("incomplete budgets derive valid thresholds from every available catalogue 
   assert.equal(futureSuggestions.length, 1);
   assert.equal(searchProducts(futureSuggestions[0].query, { products: [futureProduct] })[0].id, futureProduct.id);
   assert.ok(searchCatalogue("model paint", { products: [futureProduct] }).some((suggestion) => suggestion.label === "Model Paint Set"));
+});
+
+test("short autocomplete prefixes prioritize clean category labels and accurate parent categories", () => {
+  const products = [
+    { id: "shirt", name: "Men's Oxford Shirt", productType: "Men's Oxford Shirt", category: "Fashion - Men", categoryId: "fashion-men", stock: 5 },
+    { id: "shoe", name: "Men's Sports Shoes", productType: "Men's Sports Shoes", category: "Footwear", categoryId: "footwear", stock: 5 },
+    { id: "shorts", name: "Women's Shorts", productType: "Women's Shorts", category: "Fashion - Women", categoryId: "fashion-women", stock: 5 },
+    { id: "saree", name: "Silk Saree", productType: "Saree", category: "Fashion - Women", categoryId: "fashion-women", stock: 5 },
+    { id: "sandals", name: "Women's Sandals", productType: "Women's Sandals", category: "Footwear", categoryId: "footwear", stock: 5 },
+    { id: "mobile", name: "Mobile Phone", productType: "Smartphone", category: "Mobiles", categoryId: "mobiles", stock: 5 },
+    { id: "mobile-case", name: "Mobile Phone Case", productType: "Phone Case", category: "Mobiles", categoryId: "mobiles", stock: 5 },
+    { id: "kids", name: "Kids Winter Jacket", productType: "Kids Jacket", category: "Kids & Baby", categoryId: "kids-baby", stock: 5 },
+    { id: "kitchen", name: "Kitchen Strainer", productType: "Kitchen Strainer", category: "Kitchen", categoryId: "kitchen", stock: 5 },
+    { id: "unrelated-description", name: "Anarkali Kurti", productType: "Anarkali Kurti", description: "Modern festive outfit", category: "Fashion - Women", categoryId: "fashion-women", stock: 5 },
+    { id: "shampoo", name: "Herbal Shampoo", productType: "Shampoo", category: "Beauty & Personal Care", categoryId: "beauty-personal-care", stock: 5 },
+  ];
+  const suggest = (query) => searchCatalogue(query, { products });
+  const shirts = suggest("sh");
+  const sandals = suggest("sa");
+  const mobiles = suggest("mo");
+  const kitchenAndKids = suggest("ki");
+
+  assert.ok(shirts.some((item) => item.label === "Shirts" && item.parentCategory === "Men's Fashion"));
+  assert.ok(shirts.some((item) => item.label === "Shoes" && item.parentCategory === "Men's Fashion"));
+  assert.ok(shirts.some((item) => item.label === "Shorts" && item.parentCategory === "Women's Fashion"));
+  assert.ok(sandals.some((item) => item.label === "Sarees" && item.parentCategory === "Women's Fashion"));
+  assert.ok(sandals.some((item) => item.label === "Sandals" && item.parentCategory === "Women's Fashion"));
+  assert.ok(mobiles.some((item) => item.label === "Mobiles" && item.parentCategory === "Electronics"));
+  assert.ok(mobiles.some((item) => item.label === "Mobile Accessories" && item.parentCategory === "Mobiles"));
+  assert.ok(kitchenAndKids.some((item) => item.label === "Kids Fashion"));
+  assert.ok(kitchenAndKids.some((item) => item.label === "Kitchen Essentials"));
+  assert.ok(!mobiles.some((item) => item.label === "Anarkali Kurti"));
+  assert.equal(new Set(mobiles.map((item) => `${item.label}|${item.parentCategory}`)).size, mobiles.length);
+  assert.ok(!suggest("shampoo").some((item) => ["Men's Fashion", "Women's Fashion"].includes(item.parentCategory)));
+});
+
+test("related category links retain the query budget and exclude categories with no matching items", () => {
+  const products = [
+    { id: "shoe-250", name: "Men's Sports Shoes", productType: "Men's Sports Shoes", category: "Footwear", categoryId: "footwear", price: 250, stock: 5 },
+    { id: "shoe-400", name: "Men's Formal Shoes", productType: "Men's Formal Shoes", category: "Footwear", categoryId: "footwear", price: 400, stock: 5 },
+    { id: "shirt-250", name: "Cotton Shirt", productType: "Shirt", category: "Fashion - Men", categoryId: "fashion-men", price: 250, stock: 5 },
+  ];
+  const related = getRelatedSearchCategories("Shoes under 300", { products });
+  assert.ok(related.length > 0);
+  assert.ok(related.every((item) => new URLSearchParams(item.href.split("?")[1]).get("q") === "Shoes under 300"));
+  assert.ok(related.some((item) => item.parentCategory === "Men's Fashion"));
+  assert.deepEqual(getRelatedSearchCategories("Shoes under 200", { products }), []);
 });
 
 test("budget matching includes supported product attributes without seller-description noise", () => {

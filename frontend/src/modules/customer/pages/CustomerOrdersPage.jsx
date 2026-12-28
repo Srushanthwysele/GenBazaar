@@ -3,6 +3,7 @@ import { ArrowLeft, Package, RefreshCw } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "../../../components/Ui.jsx";
 import { resolveApiAssetUrl } from "../../../services/api.js";
+import { loadOrderList } from "../../../services/orderListState.js";
 import { cancelCustomerOrder, getCustomerOrder, getCustomerOrders } from "../../../services/customerOrderService.js";
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
@@ -58,16 +59,25 @@ export default function CustomerOrdersPage() {
       ? getCustomerOrder(orderId).then((result) => {
         if (active) setOrder(result);
       })
-      : getCustomerOrders({ page: pagination.page, limit: pagination.limit }).then((result) => {
+      : loadOrderList(
+        () => getCustomerOrders({ page: pagination.page, limit: pagination.limit }),
+        pagination,
+        "Could not load your orders.",
+      ).then((result) => {
         if (!active) return;
-        setOrders(Array.isArray(result.items) ? result.items : []);
-        setPagination(result.pagination || { page: 1, limit: 20, total: 0, pages: 0 });
+        setOrders(result.items);
+        setPagination(result.pagination);
+        setError(result.error);
         setOrder(null);
       });
     request.catch((requestError) => {
       if (active) {
         setError(requestError instanceof Error ? requestError.message : "Could not load your orders.");
         setOrder(null);
+        if (!orderId) {
+          setOrders([]);
+          setPagination((current) => ({ ...current, total: 0, pages: 0 }));
+        }
       }
     }).finally(() => {
       if (active) setLoading(false);

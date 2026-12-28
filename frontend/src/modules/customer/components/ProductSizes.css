@@ -25,6 +25,9 @@
 .size-choices button:hover:not(:disabled) {border-color:#495d38}
 .size-choices button[aria-pressed=true] {background:#495d38; color:white; border-color:#495d38}
 .size-choices button:disabled {text-decoration:line-through; color:#848982; background:#f3f4f2; cursor:not-allowed}
+.color-choice {display:inline-flex; align-items:center; gap:8px}
+.color-swatch {width:18px; height:18px; flex:0 0 18px; border:1px solid rgba(38,51,34,.22); border-radius:50%}
+.color-choice[aria-pressed=true] {outline:2px solid #495d38; outline-offset:2px}
 .size-picker[aria-invalid=true] {border-color:#b42318; box-shadow:0 0 0 1px #b42318}
 .size-picker p {margin:10px 0 0; color:#b42318; font-size:14px}
 .size-dialog {overflow-wrap:anywhere}

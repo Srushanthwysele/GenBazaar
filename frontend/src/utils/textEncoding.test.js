@@ -15,14 +15,16 @@ test("repairs mojibake, normalizes fashion categories, and preserves other Unico
     sequence(0xe2, 0x20ac, 0x201d),
     sequence(0xe2, 0x20ac, 0x00a2),
     sequence(0xe2, 0x2020, 0x2019),
+    sequence(0xe2, 0x02c6, 0x2019),
     sequence(0xe2, 0x0153, 0x201c),
     sequence(0x00c3, 0x00d7),
+    sequence(0x00c3, 0x2014),
     sequence(0x00c2, 0x00b7),
   ].join("|");
 
   assert.equal(
     repairMojibakeText(corrupted),
-    "Fashion \u2013 Men|Fashion \u2013 Women|\u20b9499|We'll|\"quoted\"|\u2014|\u2014|\u2022|\u2192|\u2713|\u00d7|\u00b7",
+    "Fashion \u2013 Men|Fashion \u2013 Women|\u20b9499|We'll|\"quoted\"|\u2014|\u2014|\u2022|\u2192|\u2212|\u2713|\u00d7|\u00d7|\u00b7",
   );
   assert.equal(repairMojibakeText("Fashion - Women"), "Fashion - Women");
   assert.equal(

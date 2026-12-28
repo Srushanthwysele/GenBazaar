@@ -139,6 +139,7 @@ export async function registerDemoUser({
   dateOfBirth,
   businessName,
   emailVerified = false,
+  policyAccepted = false,
   sellerType,
   selectedProductTypes = [],
   selectedSubcategories = {},
@@ -163,6 +164,9 @@ export async function registerDemoUser({
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanName || !cleanEmail || !password) throw new Error("Complete all required fields.");
   if (!ROLES.has(role)) throw new Error("Choose a valid account type.");
+  if (role !== "admin" && policyAccepted !== true) {
+    throw new Error("Agree to the Terms and Conditions and Privacy Policy before creating an account.");
+  }
   if (role !== "admin") {
     const passwordError = getPasswordStrengthError(password);
     if (passwordError) throw new Error(passwordError);
@@ -207,6 +211,7 @@ export async function registerDemoUser({
         password,
         confirmPassword,
         role,
+        policyAccepted,
         phoneNumber,
         ...(role === "customer" && dateOfBirth ? { dateOfBirth } : {}),
         ...(role === "seller" ? {

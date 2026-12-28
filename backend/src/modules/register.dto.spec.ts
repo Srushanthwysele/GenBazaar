@@ -18,4 +18,11 @@ describe('RegisterDto', () => {
     expect(errors.some((error) => error.property === 'signatureReference')).toBe(true);
     expect(errors.some((error) => error.property === 'signatureData')).toBe(true);
   });
+
+  it('requires terms and privacy acceptance for registration', async () => {
+    const customer = Object.assign(new RegisterDto(), {
+      role: 'customer',
+    });
+    expect((await validate(customer)).some((error) => error.property === 'policyAccepted')).toBe(true);
+  });
 });

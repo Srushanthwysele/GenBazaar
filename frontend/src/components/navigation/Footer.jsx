@@ -62,7 +62,7 @@ const services = [
   {
     icon: "payment",
     title: "Cash on delivery",
-    description: "Demo payment option · checkout is not connected.",
+    description: "Available only where configured during checkout.",
   },
   {
     icon: "verified",
@@ -139,7 +139,7 @@ export function PaymentMethods() {
     <section className="footer-payments" aria-labelledby="footer-payment-heading">
       <div>
         <h2 id="footer-payment-heading">Payment options</h2>
-        <p>Demo options only · no payment methods are currently connected.</p>
+        <p>Payment methods shown here are informational; checkout displays only configured options.</p>
       </div>
       <ul>{demoPaymentMethods.map((method) => <li key={method}>{method}</li>)}</ul>
     </section>

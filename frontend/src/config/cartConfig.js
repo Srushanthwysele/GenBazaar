@@ -3,9 +3,9 @@ export const SAVED_CART_STORAGE_KEY = "genbazaar:saved-cart-items";
 export const ORDER_HISTORY_STORAGE_KEY = "genbazaar:customer-orders";
 
 export const CART_FEES = {
-  platform: 7,
-  handling: 5,
-  convenience: 6,
+  platform: 0,
+  handling: 0,
+  convenience: 0,
 };
 
 export const CART_DELIVERY = {

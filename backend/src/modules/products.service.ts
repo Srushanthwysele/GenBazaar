@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ReviewStatus, Prisma } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentStatus,
+  ReviewStatus,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
@@ -15,7 +20,19 @@ const PRODUCT_INCLUDE = {
     },
   },
   reviews: {
-    where: { status: ReviewStatus.VISIBLE },
+    where: {
+      status: ReviewStatus.VISIBLE,
+      orderItem: {
+        is: {
+          order: {
+            is: {
+              status: OrderStatus.DELIVERED,
+              paymentStatus: PaymentStatus.PAID,
+            },
+          },
+        },
+      },
+    },
     select: { rating: true },
   },
 } satisfies Prisma.ProductInclude;
@@ -65,9 +82,14 @@ function toPublicProduct(product: ProductWithDetails) {
     fashionAttributes: metadata.fashionAttributes ?? {},
     seller: product.business.name,
     sellerSlug: product.business.slug,
+    sellerVerified: true,
     category: product.category.parent?.name ?? product.category.name,
     categoryId: product.category.parent?.slug ?? product.category.slug,
     subcategory: product.category.parent ? product.category.name : null,
+    leafCategory: product.category.name,
+    leafCategoryId: product.category.slug,
+    parentCategory: product.category.parent?.name ?? null,
+    parentCategoryId: product.category.parent?.slug ?? null,
     image: product.images[0]?.url ?? null,
     images: product.images.map((image) => ({
       id: image.id,
@@ -82,7 +104,8 @@ function toPublicProduct(product: ProductWithDetails) {
       price: variant.price === null ? null : Number(variant.price),
       stock: Math.max(
         0,
-        (variant.inventory?.quantity ?? 0) - (variant.inventory?.reserved ?? 0),
+        (variant.inventory?.quantity ?? 0) -
+          (variant.inventory?.reserved ?? 0),
       ),
     })),
     stock: availableQuantity(product),
@@ -195,8 +218,12 @@ export class ProductsService {
       ...(query.minPrice !== undefined || query.maxPrice !== undefined
         ? {
             price: {
-              ...(query.minPrice !== undefined ? { gte: query.minPrice } : {}),
-              ...(query.maxPrice !== undefined ? { lte: query.maxPrice } : {}),
+              ...(query.minPrice !== undefined
+                ? { gte: query.minPrice }
+                : {}),
+              ...(query.maxPrice !== undefined
+                ? { lte: query.maxPrice }
+                : {}),
             },
           }
         : {}),

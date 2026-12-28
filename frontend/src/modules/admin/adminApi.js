@@ -24,6 +24,20 @@ export function updateAdminSellerStatus(sellerId, action, details = {}) {
   });
 }
 
+export function listAdminBusinessActivationRequests() {
+  return apiRequest("/admin/business-activation-requests", {
+    authenticated: true,
+  });
+}
+
+export function reviewAdminBusinessActivation(businessId, decision, reason) {
+  return apiRequest(`/admin/businesses/${encodeURIComponent(businessId)}/activation`, {
+    method: "PATCH",
+    body: { decision, ...(reason ? { reason } : {}) },
+    authenticated: true,
+  });
+}
+
 export function getAdminDashboard() {
   return apiRequest("/admin/dashboard", { authenticated: true });
 }

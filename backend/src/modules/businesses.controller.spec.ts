@@ -7,6 +7,7 @@ describe('BusinessesController', () => {
     getProfile: jest.fn(),
     createProfile: jest.fn(),
     updateProfile: jest.fn(),
+    requestActivation: jest.fn(),
   };
   const controller = new BusinessesController(
     businesses as unknown as BusinessesService,
@@ -59,5 +60,30 @@ describe('BusinessesController', () => {
       }),
     ).toThrow(ForbiddenException);
     expect(businesses.getProfile).not.toHaveBeenCalled();
+  });
+
+  it('submits activation for the authenticated seller only', async () => {
+    businesses.requestActivation.mockResolvedValue({
+      id: 'business-id',
+      activationStatus: 'pending',
+    });
+
+    await expect(
+      controller.requestActivation({
+        id: 'seller-user-id',
+        name: 'Seller',
+        email: 'seller@example.test',
+        role: 'seller',
+      }),
+    ).resolves.toMatchObject({ activationStatus: 'pending' });
+    expect(businesses.requestActivation).toHaveBeenCalledWith(
+      'seller-user-id',
+    );
+    expect(() => controller.requestActivation({
+      id: 'admin-user-id',
+      name: 'Admin',
+      email: 'admin@example.test',
+      role: 'admin',
+    })).toThrow(ForbiddenException);
   });
 });

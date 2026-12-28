@@ -35,7 +35,8 @@ afterEach(() => {
   else globalThis.localStorage = originalStorage;
 });
 
-test("applies the earned 5% demo coupon to the eligible cart subtotal", () => {
+test("applies the earned 5% demo coupon to the eligible cart subtotal", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "scratch-customer";
   const coupon = createEarnedCoupon(customerId);
@@ -50,7 +51,8 @@ test("applies the earned 5% demo coupon to the eligible cart subtotal", () => {
   assert.equal(summary.subtotal, 2000);
 });
 
-test("rejects another customer's coupon and prevents a used coupon from applying again", () => {
+test("rejects another customer's coupon and prevents a used coupon from applying again", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "coupon-owner";
   const coupon = createEarnedCoupon(customerId);
@@ -75,6 +77,19 @@ test("keeps existing catalogue coupons available with their configured minimum",
   assert.equal(belowMinimum.couponDiscount, 0);
   assert.equal(eligible.couponEligible, true);
   assert.equal(eligible.couponDiscount, 100);
+});
+
+test("does not add platform, handling, or convenience charges to the cart total", () => {
+  const summary = calculateCartSummary(
+    [{ price: 500, quantity: 1 }],
+    "",
+    { pinCode: "560001" },
+  );
+
+  assert.equal(summary.platformFee, 0);
+  assert.equal(summary.handlingFee, 0);
+  assert.equal(summary.convenienceFee, 0);
+  assert.equal(summary.total, summary.subtotal + summary.deliveryFee);
 });
 
 test("applies claimed category vouchers only to matching products", () => {

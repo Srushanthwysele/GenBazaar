@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { formatCurrency } from "../../utils/formatCurrency.js";
 import {
   Archive,
   BarChart3,
@@ -49,6 +50,7 @@ import {
   createAdminCategory,
   listAdminCategories,
   listAdminAuditLogs,
+  listAdminBusinessActivationRequests,
   listAdminCustomers,
   listAdminOrders,
   listAdminProducts,
@@ -59,6 +61,7 @@ import {
   updateAdminCategory,
   updateAdminCategoryStatus,
   updateAdminCustomerStatus,
+  reviewAdminBusinessActivation,
   updateAdminProductStatus,
   updateAdminSellerStatus,
 } from "./adminApi";
@@ -76,7 +79,7 @@ import {
 } from "../seller/verificationApi.js";
 
 const TITLES = {
-  overview: "Marketplace overview",
+  overview: "Admin Dashboard",
   customers: "Customer management",
   sellers: "Seller management",
   verification: "Seller Verification & Agreements",
@@ -85,10 +88,14 @@ const TITLES = {
   "virtual-try-on": "AI Virtual Try-On",
   orders: "Order management",
   subscriptions: "Subscription management",
-  complaints: "Complaint management",
+  complaints: "Customer Support",
   reviews: "Review moderation",
-  reports: "Marketplace reports",
-  admins: "Admin accounts",
+  payments: "Payments & Settlements",
+  returns: "Returns & Refunds",
+  marketing: "Marketing",
+  rewards: "Rewards & Coupons",
+  reports: "Reports & Analytics",
+  admins: "Roles & Permissions",
   audit: "Audit logs",
   settings: "Admin settings",
 };
@@ -212,6 +219,17 @@ function Status({ value }) {
   return <span className={`admin-status status-${String(value).toLowerCase().replaceAll(" ", "-")}`}>{value}</span>;
 }
 
+function AdminBarChart({ items, emptyMessage, formatter = (value) => value }) {
+  if (!items.length) return <div className="admin-chart-empty">{emptyMessage}</div>;
+  const maximum = Math.max(1, ...items.map((item) => Number(item.value) || 0));
+  return <div className="admin-bars" role="img" aria-label="Bar chart">
+    {items.map((item) => <div key={item.label} title={`${item.label}: ${formatter(item.value)}`}>
+      <span style={{ height: `${Math.max(3, (Number(item.value || 0) / maximum) * 100)}%` }} />
+      <small>{item.label}</small>
+    </div>)}
+  </div>;
+}
+
 function matchesDirectorySearch(query, textValues, phoneValue = "") {
   const searchText = query.trim().toLowerCase();
   if (!searchText) return true;
@@ -242,6 +260,8 @@ function ReasonActionModal({ open, onClose, title, actionLabel, idPrefix, reason
 
 function Dashboard({ actor, refresh }) {
   const [dashboard, setDashboard] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const [chartPeriod, setChartPeriod] = useState(180);
   const navigate = useNavigate();
   useEffect(() => {
     let active = true;
@@ -251,51 +271,82 @@ function Dashboard({ actor, refresh }) {
       return () => { active = false; };
     }
 
+    setDashboard(null);
     getAdminDashboard()
       .then((data) => {
         if (!active) return;
+        if (Array.isArray(data?.stats)) {
+          setDashboard(data);
+          return;
+        }
+        const stats = [
+          ["Total Customers", data?.totalCustomers],
+          ["Registered Sellers", data?.totalSellers],
+          ["Pending Seller Applications", data?.pendingSellers],
+          ["Active Products", data?.activeProducts],
+          ["Total Orders", data?.totalOrders],
+          ["Pending Orders", data?.pendingOrders],
+          ["Total Marketplace Revenue", data?.revenue],
+          ["Pending Payments", data?.pendingPayments],
+        ].filter(([, value]) => value !== undefined && value !== null);
         setDashboard({
-          stats: [
-            ["Total Customers", data.totalCustomers],
-            ["Total Sellers", data.totalSellers],
-            ["Active Products", data.activeProducts],
-            ["Pending Seller Verifications", data.pendingSellers],
-            ["Total Orders", data.totalOrders],
-            ["Pending Orders", data.pendingOrders],
-            ["Revenue", `₹${Number(data.revenue).toLocaleString("en-IN")}`],
-            ["Pending Payments", data.pendingPayments],
-          ],
-          recentOrders: data.recentOrders,
-          pendingSellers: [],
-          monthlySales: [],
-          recentComplaints: [],
-          recentActivities: data.recentActivities,
+          ...data,
+          stats,
+          recentOrders: Array.isArray(data?.recentOrders) ? data.recentOrders : [],
+          pendingSellers: Array.isArray(data?.pendingSellersList) ? data.pendingSellersList : [],
+          monthlySales: Array.isArray(data?.monthlySales) ? data.monthlySales : [],
         });
       })
       .catch((error) => {
         if (active) setDashboard({ error: error instanceof Error ? error.message : "Could not load Admin data." });
       });
     return () => { active = false; };
-  }, [actor, refresh]);
-  if (!dashboard) return <p role="status">Loading dashboard…</p>;
-  if (dashboard.error) return <p className="admin-error" role="alert">{dashboard.error}</p>;
+  }, [actor, refresh, retry]);
+  if (!dashboard) return <p role="status" className="admin-loading">Loading marketplace metrics…</p>;
+  if (dashboard.error) return <section className="panel admin-load-error"><p className="admin-error" role="alert">{dashboard.error}</p><Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>Try again</Button></section>;
   const statConfig = [
     ["Total Customers", "/admin/customers", Users, "soft-green"],
-    ["Total Sellers", "/admin/sellers", Store, "soft-blue"],
-    ["Approved Sellers", "/admin/sellers", BadgeCheck, "lavender"],
-    ["Pending Seller Verifications", "/admin/verification", ShieldCheck, "soft-orange"],
+    ["Registered Sellers", "/admin/sellers", Store, "soft-blue"],
+    ["Verified Sellers", "/admin/sellers", BadgeCheck, "lavender"],
+    ["Pending Seller Applications", "/admin/verification", ShieldCheck, "soft-orange"],
     ["Total Products", "/admin/products", Package, "lavender"],
-    ["Pending Products", "/admin/products", PackageCheck, "soft-orange"],
+    ["Active Products", "/admin/products", Package, "lavender"],
     ["Total Orders", "/admin/orders", ShoppingCart, "soft-blue"],
-    ["Total Revenue", "/admin/reports", IndianRupee, "soft-green"],
+    ["Pending Orders", "/admin/orders", ShoppingCart, "soft-blue"],
+    ["Total Marketplace Revenue", "/admin/reports", IndianRupee, "soft-green"],
+    ["Pending Support Tickets", "/admin/complaints", MessageSquareWarning, "soft-orange"],
+    ["Pending Payments", "/admin/orders", CreditCard, "soft-orange"],
   ];
   const statValue = new Map(dashboard.stats);
   const liveStats = isBackendSession();
-  const liveDirectoryStat = (label) => liveStats && ["Total Customers", "Total Sellers", "Approved Sellers", "Pending Seller Verifications"].includes(label);
-  const pendingVerificationCount = statValue.get("Pending Seller Verifications") ?? 0;
+  const pendingVerificationCount = statValue.get("Pending Seller Applications") ?? 0;
   const pendingProductCount = statValue.get("Pending Products") ?? 0;
-  const unresolvedComplaints = dashboard.recentComplaints.filter((item) => item.status !== "Resolved").length;
+  const unresolvedComplaints = statValue.get("Pending Support Tickets") ?? 0;
   const displayDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date());
+  const since = Date.now() - chartPeriod * 24 * 60 * 60 * 1000;
+  const salesItems = liveStats
+    ? chartPeriod === 180
+      ? (dashboard.monthlySales || []).map((item) => ({ label: item.month, value: Number(item.amount) || 0 }))
+      : (dashboard.salesTrend || []).filter((item) => new Date(item.period).getTime() >= since).map((item) => ({
+        label: new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(item.period)),
+        value: Number(item.value) || 0,
+      }))
+    : chartPeriod === 180
+      ? (dashboard.monthlySales || []).map((item) => ({ label: item.month, value: Number(item.amount) || 0 }))
+      : [];
+  const customerGrowthItems = liveStats
+    ? chartPeriod === 180
+      ? (dashboard.monthlyCustomerGrowth || []).map((item) => ({ label: item.month, value: Number(item.count) || 0 }))
+      : (dashboard.customerGrowth || []).filter((item) => new Date(item.period).getTime() >= since).map((item) => ({
+          label: new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(item.period)),
+          value: Number(item.value) || 0,
+        }))
+    : (dashboard.customerGrowth || []).map((item) => ({
+        label: new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(item.period)),
+        value: Number(item.value) || 0,
+      }));
+  const orderStatistics = dashboard.orderStatistics || [];
+  const categoryPerformance = dashboard.categoryPerformance || [];
   const quickActions = [
     ["View Customers", "/admin/customers", Users],
     ["Manage Sellers", "/admin/sellers", Store],
@@ -326,19 +377,20 @@ function Dashboard({ actor, refresh }) {
     <section className="admin-summary-section" aria-labelledby="admin-summary-title">
       <div className="admin-section-heading">
         <div><span className="admin-section-kicker">Marketplace snapshot</span><h2 id="admin-summary-title">Key performance</h2></div>
-        <span className="admin-data-caption">{liveStats ? "Live backend data with clearly identified demo metrics" : "Local demo data"}</span>
+        <span className="admin-data-caption">{liveStats ? "Live authenticated marketplace records" : "Sample Admin data"}</span>
       </div>
       <div className="admin-stat-grid">
         {statConfig.map(([label, route, Icon, tone]) => (
           <button className={`admin-stat-card ${tone}`} type="button" key={label} onClick={() => navigate(route)} aria-label={`Open ${label}`}>
             <span className="admin-stat-icon"><Icon aria-hidden="true" /></span>
             <span className="admin-stat-label">{label}</span>
-            <strong>{statValue.get(label) ?? "—"}</strong>
-            <small><span className={liveDirectoryStat(label) ? "live-dot" : "demo-dot"} />{liveDirectoryStat(label) ? "Live backend data" : "Demo data"}</small>
+            <strong>{label === "Total Marketplace Revenue" && statValue.has(label) ? formatCurrency(Number(statValue.get(label))) : statValue.get(label) ?? "—"}</strong>
+            <small><span className={liveStats ? "live-dot" : "demo-dot"} />{liveStats ? "Live backend data" : "Sample data"}</small>
             <ChevronRight className="admin-stat-arrow" aria-hidden="true" />
           </button>
         ))}
       </div>
+      {dashboard.revenueNote && <p className="admin-chart-note">{dashboard.revenueNote}</p>}
     </section>
 
     <section className="admin-attention-section" aria-labelledby="admin-attention-title">
@@ -355,22 +407,16 @@ function Dashboard({ actor, refresh }) {
       </div>
     </section>
 
-    <section className="admin-analytics-grid" aria-label="Marketplace analytics">
+    <section className="admin-analytics-grid admin-live-analytics" aria-label="Marketplace analytics">
       <article className="admin-analytics-card admin-sales-card">
-        <div className="panel-head"><div><span className="admin-section-kicker">Sales overview</span><h2>Revenue trend</h2></div><span className="admin-demo-label">Demo data</span></div>
-        <div className="admin-chart-filter" role="group" aria-label="Sales chart period"><button type="button">Today</button><button type="button" className="active">7 days</button><button type="button">30 days</button></div>
-        <div className="admin-bars" aria-label="Monthly sample sales chart">{dashboard.monthlySales.map((item) => <div key={item.month} title={`${item.month}: sample ₹${item.amount.toLocaleString("en-IN")}`}><span style={{ height: `${Math.max(14, (item.amount / 166000) * 100)}%` }} /><small>{item.month}</small></div>)}</div>
-        <p className="admin-chart-note">Sample trend only. Live marketplace sales are not yet available.</p>
+        <div className="panel-head"><div><span className="admin-section-kicker">Sales overview</span><h2>Revenue trend</h2></div><span className={`admin-demo-label ${liveStats ? "is-live" : ""}`}>{liveStats ? "Live payments" : "Sample data"}</span></div>
+        <div className="admin-chart-filter" role="group" aria-label="Sales chart period">{[[7, "7 days"], [30, "30 days"], [180, "6 months"]].map(([days, label]) => <button key={days} type="button" className={chartPeriod === days ? "active" : ""} aria-pressed={chartPeriod === days} onClick={() => setChartPeriod(days)}>{label}</button>)}</div>
+        <AdminBarChart items={salesItems} formatter={formatCurrency} emptyMessage={liveStats ? "No successful payment records for this period." : "The sample revenue series is available for the six-month view."} />
+        {!liveStats && <p className="admin-chart-note">Illustrative sample data only; not live marketplace revenue.</p>}
       </article>
-      <article className="admin-analytics-card">
-        <div className="panel-head"><div><span className="admin-section-kicker">Marketplace activity</span><h2>Growth indicators</h2></div></div>
-        <div className="admin-growth-list">
-          <div><span><ShoppingCart />Order trends</span><b>Demo</b><small>Not connected</small></div>
-          <div><span><Users />Customer growth</span><b>{liveStats ? statValue.get("Total Customers") ?? "—" : "Demo"}</b><small>{liveStats ? "Live customer count" : "Sample data"}</small></div>
-          <div><span><Store />Seller growth</span><b>{liveStats ? statValue.get("Total Sellers") ?? "—" : "Demo"}</b><small>{liveStats ? "Live seller count" : "Sample data"}</small></div>
-          <div><span><Tags />Category performance</span><b>Demo</b><small>Not connected</small></div>
-        </div>
-      </article>
+      <article className="admin-analytics-card"><div className="panel-head"><div><span className="admin-section-kicker">Customer growth</span><h2>New customer registrations</h2></div></div><AdminBarChart items={customerGrowthItems} emptyMessage={liveStats ? "No customer registrations in this period." : "Historical sample growth is unavailable."} /></article>
+      <article className="admin-analytics-card"><div className="panel-head"><div><span className="admin-section-kicker">Order statistics</span><h2>Orders by status</h2></div></div><AdminBarChart items={orderStatistics.map((item) => ({ label: item.status, value: Number(item.count) || 0 }))} emptyMessage="No order records are available." /></article>
+      <article className="admin-analytics-card"><div className="panel-head"><div><span className="admin-section-kicker">Category performance</span><h2>Sales by category</h2></div></div><AdminBarChart items={categoryPerformance.map((item) => ({ label: item.name, value: Number(item.sales) || 0 }))} formatter={formatCurrency} emptyMessage="No paid product sales are available by category." /></article>
     </section>
 
     <section className="admin-activity-grid">
@@ -381,7 +427,7 @@ function Dashboard({ actor, refresh }) {
           { label: "Customer", key: "customer" },
           { label: "Status", render: (row) => <Status value={row.status} /> },
           { label: "Date", render: (row) => row.date ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(row.date)) : "—" },
-          { label: "Total", render: (row) => `₹${Number(row.total || 0).toLocaleString("en-IN")}` },
+          { label: "Total", render: (row) => formatCurrency(Number(row.total || 0)) },
         ]} rows={dashboard.recentOrders} />
       </article>
       <article className="admin-table-card">
@@ -680,6 +726,159 @@ function CustomerManagement({ actor, run, revision }) {
   </section>;
 }
 
+function BusinessActivationQueue({ run, revision }) {
+  const { records, loading, error } = useAdminDirectory(
+    listAdminBusinessActivationRequests,
+    true,
+    revision,
+  );
+  const [selectedId, setSelectedId] = useState("");
+  const [decisionReason, setDecisionReason] = useState("");
+  const [documentError, setDocumentError] = useState("");
+  const [previewUrls, setPreviewUrls] = useState({});
+  const previewUrlRefs = useRef(new Set());
+  const selected = records.find((business) => business.id === selectedId)
+    || records[0]
+    || null;
+
+  useEffect(() => () => {
+    previewUrlRefs.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlRefs.current.clear();
+  }, []);
+
+  async function openDocument(document, sellerId) {
+    setDocumentError("");
+    try {
+      const blob = await getAdminVerificationDocument(sellerId, document.id);
+      const url = URL.createObjectURL(blob);
+      previewUrlRefs.current.add(url);
+      setPreviewUrls((current) => ({ ...current, [document.id]: url }));
+    } catch (previewError) {
+      setDocumentError(
+        previewError instanceof Error
+          ? previewError.message
+          : "Could not open this private document.",
+      );
+    }
+  }
+
+  function decide(decision) {
+    if (!selected) return;
+    run(
+      () => reviewAdminBusinessActivation(
+        selected.id,
+        decision,
+        decision === "reject" ? decisionReason.trim() : undefined,
+      ),
+      () => setDecisionReason(""),
+    );
+  }
+
+  const requiredDocuments = selected?.documents.filter(
+    (document) => document.required && document.current,
+  ) || [];
+  const canApprove = Boolean(
+    selected
+    && selected.seller.accountStatus === "active"
+    && selected.seller.verificationStatus === "approved"
+    && requiredDocuments.length > 0
+    && requiredDocuments.every((document) => document.status === "approved"),
+  );
+  const approvalBlockers = selected
+    ? [
+        selected.seller.accountStatus !== "active"
+          ? `Seller account is ${selected.seller.accountStatus}.`
+          : "",
+        selected.seller.verificationStatus !== "approved"
+          ? `Seller verification is ${selected.seller.verificationStatus}.`
+          : "",
+        ...requiredDocuments
+          .filter((document) => document.status !== "approved")
+          .map((document) => `${document.name} is ${document.status}.`),
+      ].filter(Boolean)
+    : [];
+
+  if (loading) {
+    return <section className="panel"><h2>Business activation requests</h2><p role="status">Loading pending requests…</p></section>;
+  }
+  if (error) {
+    return <section className="panel"><h2>Business activation requests</h2><p className="admin-error" role="alert">{error}</p></section>;
+  }
+
+  return <div className="admin-stack">
+    <section className="panel" id="business-activation">
+      <div className="panel-head"><h2>Business activation requests</h2><span>{records.length} pending</span></div>
+      <p className="admin-help">Business activation is separate from seller verification and product approval. Approving a business does not activate any products.</p>
+      {records.length
+        ? <Table columns={[
+            { label: "Business", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> },
+            { label: "Seller", render: (row) => <>{row.seller.name}<small className="admin-cell-subtitle">{row.seller.email}</small></> },
+            { label: "Seller verification", render: (row) => <Status value={row.seller.verificationStatus} /> },
+            { label: "Requested", render: (row) => row.activationRequestedAt ? new Date(row.activationRequestedAt).toLocaleString() : "—" },
+            { label: "Review", render: (row) => <Button type="button" variant="secondary" onClick={() => setSelectedId(row.id)}>{selected?.id === row.id ? "Selected" : "Review"}</Button> },
+          ]} rows={records} />
+        : <p className="admin-help">No business activation requests are awaiting review.</p>}
+    </section>
+
+    {selected && <section className="panel">
+      <div className="panel-head"><h2>{selected.name}</h2><Status value="Pending review" /></div>
+      <dl className="seller-detail-grid">
+        <div><dt>Business type</dt><dd>{selected.businessType || "Not provided"}</dd></div>
+        <div><dt>Owner</dt><dd>{selected.ownerName || selected.seller.name}</dd></div>
+        <div><dt>Seller account</dt><dd>{selected.seller.accountStatus}</dd></div>
+        <div><dt>Seller verification</dt><dd>{selected.seller.verificationStatus}</dd></div>
+        <div><dt>Business description</dt><dd>{selected.description || "Not provided"}</dd></div>
+        <div><dt>Categories</dt><dd>{selected.categories.map((category) => `${category.parentName ? `${category.parentName} / ` : ""}${category.name}${category.active ? "" : " (inactive)"}`).join(", ") || "Not provided"}</dd></div>
+        <div><dt>Address</dt><dd>{[selected.addressLine, selected.area, selected.city, selected.district, selected.state, selected.postalCode].filter(Boolean).join(", ") || "Not provided"}</dd></div>
+        <div><dt>Pickup address</dt><dd>{selected.pickupAddress || "Not provided"}</dd></div>
+        <div><dt>Business phone</dt><dd>{selected.businessPhone || selected.ownerPhone || selected.seller.phone || "Not provided"}</dd></div>
+        <div><dt>Business email</dt><dd>{selected.email || selected.seller.email || "Not provided"}</dd></div>
+        <div><dt>WhatsApp</dt><dd>{selected.whatsapp || "Not provided"}</dd></div>
+        <div><dt>Year established</dt><dd>{selected.yearEstablished || "Not provided"}</dd></div>
+        <div className="seller-detail-wide"><dt>Opening hours</dt><dd>{selected.openingHours ? JSON.stringify(selected.openingHours) : "Not provided"}</dd></div>
+        <div><dt>Requested</dt><dd>{selected.activationRequestedAt ? new Date(selected.activationRequestedAt).toLocaleString() : "—"}</dd></div>
+      </dl>
+
+      <h3>Seller compliance documents</h3>
+      {selected.documents.length
+        ? <div className="admin-document-list">{selected.documents.map((document) => {
+            const previewUrl = previewUrls[document.id];
+            return <article className="admin-document" key={document.id}>
+              <div className="admin-document-heading">
+                <div><h3>{document.name}{document.required ? " · Required" : ""} · v{document.version}</h3>
+                  <span>{document.current ? "Current version" : "Superseded version"}{document.reviewerName ? ` · Reviewed by ${document.reviewerName}` : ""}{document.reviewedAt ? ` · ${new Date(document.reviewedAt).toLocaleString()}` : ""}</span></div>
+                <Status value={document.status.replaceAll("_", " ")} />
+              </div>
+              {document.reason && <p className="admin-reason">{document.reason}</p>}
+              <div className="admin-actions">
+                {previewUrl
+                  ? <a className="button secondary" href={previewUrl} target="_blank" rel="noopener noreferrer">Open private document</a>
+                  : <Button type="button" variant="secondary" onClick={() => openDocument(document, selected.seller.id)}>View private document</Button>}
+                {document.required && document.current && document.status !== "approved" && <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!previewUrl}
+                  onClick={() => run(() => reviewAdminSellerDocument(selected.seller.id, document.id, "approved"))}
+                >
+                  Approve document
+                </Button>}
+              </div>
+            </article>;
+          })}</div>
+        : <p className="admin-help">No seller documents are attached to this business.</p>}
+      {documentError && <p className="admin-error" role="alert">{documentError}</p>}
+      <p className="admin-help"><Link to={`/admin/verification?seller=${encodeURIComponent(selected.seller.id)}`}>Open seller verification and document review</Link></p>
+
+      {approvalBlockers.length > 0 && <p className="admin-error" role="alert">Approval blocked: {approvalBlockers.join(" ")}</p>}
+      <label className="admin-field">Reason (required to reject)<textarea maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} /></label>
+      <div className="admin-actions">
+        <Button type="button" disabled={!canApprove} onClick={() => decide("approve")}>Approve business activation</Button>
+        <Button type="button" variant="danger" disabled={!decisionReason.trim()} onClick={() => decide("reject")}>Reject request</Button>
+      </div>
+    </section>}
+  </div>;
+}
+
 function SellerManagement({ actor, run, revision }) {
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
   const live = isBackendSession();
@@ -740,10 +939,11 @@ function SellerManagement({ actor, run, revision }) {
   }
 
   return <>
+    {live && <BusinessActivationQueue run={run} revision={revision} />}
     <section className="panel">
       <div className="panel-head"><h2>Seller directory</h2><span>{live ? "Live backend accounts" : "Sample seller records"}</span></div>
       {error && <p className="admin-error" role="alert">{error}</p>}
-      {live && loading && <p role="status">Loading seller accounts…</p>}
+      { live && loading && <p role="status">Loading seller accounts…</p>}
       <div className="customer-management-controls">
         <input type="search" aria-label="Search sellers" placeholder="Search by business, owner, mobile or email" value={search} onChange={(event) => setSearch(event.target.value)} />
         <select aria-label="Filter sellers by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -785,6 +985,9 @@ function SellerManagement({ actor, run, revision }) {
             <div><dt>Mobile</dt><dd>{selectedSeller.phoneNumber}</dd></div>
             <div><dt>Business address</dt><dd>{selectedSeller.businessAddress || "Not provided"}</dd></div>
             <div><dt>Seller type</dt><dd>{selectedSeller.type}</dd></div>
+            <div><dt>Seller account</dt><dd>{statusLabels[selectedSeller.sellerAccountStatus] || selectedSeller.sellerAccountStatus || "Unknown"}</dd></div>
+            <div><dt>Seller verification</dt><dd>{statusLabels[selectedSeller.sellerVerificationStatus] || selectedSeller.sellerVerificationStatus || "Unknown"}</dd></div>
+            <div><dt>Business status</dt><dd>{statusLabels[selectedSeller.businessStatus] || selectedSeller.businessStatus || "Unknown"}</dd></div>
             <div><dt>Registered</dt><dd>{selectedSeller.joinedAt ? new Date(selectedSeller.joinedAt).toLocaleString() : "—"}</dd></div>
             <div className="seller-detail-wide"><dt>Description</dt><dd>{selectedSeller.description || "Not provided"}</dd></div>
           </dl>
@@ -1006,6 +1209,7 @@ function Verification({ actor, run, revision }) {
 }
 
 function DemoVerification({ actor, run, revision }) {
+  const live = isBackendSession();
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
   const { records, loading, error } = useAdminDirectory(listAdminSellers, false, revision);
   const location = useLocation();
@@ -1127,12 +1331,20 @@ function DemoVerification({ actor, run, revision }) {
 }
 
 function ProductModeration({ actor, run, revision }) {
-  const [products, setProducts] = useState([]);
+  const live = isBackendSession();
+  const [products, setProducts] = useState(() => live ? [] : adminService.getProducts(actor));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reasons, setReasons] = useState({});
   useEffect(() => {
+    if (!live) {
+      setProducts(adminService.getProducts(actor));
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
+    setLoading(true);
+    setError("");
     listAdminProducts()
       .then((rows) => {
         if (active) setProducts(Array.isArray(rows) ? rows : []);
@@ -1144,21 +1356,46 @@ function ProductModeration({ actor, run, revision }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [revision]);
+  }, [actor, live, revision]);
   if (loading) return <p role="status">Loading products…</p>;
   if (error) return <p className="admin-error" role="alert">{error}</p>;
-  return <section className="panel"><h2>Product review</h2><p className="admin-help">Product approval does not publish a listing by itself. The customer catalogue also requires an active business, approved seller verification, an active seller account and an active category. Category assignment does not verify seller compliance documents.</p>
+  function moderate(row, status) {
+    return live
+      ? updateAdminProductStatus(row.id, status, status === "rejected" ? reasons[row.id] || "" : "", row.updatedAt)
+      : adminService.moderateProduct(row.id, status, reasons[row.id] || "", actor);
+  }
+  return <section className="panel"><h2>Product review</h2>{live
+    ? <p className="admin-help">Product approval does not publish a listing by itself. The customer catalogue also requires an active business, approved seller verification, an active seller account and an active category. Category assignment does not verify seller compliance documents.</p>
+    : <><p className="admin-mock-banner" role="note">These are local sample listings. Product moderation is not connected to the production product API.</p><p className="admin-help">Products in categories requiring food-safety approval cannot be published until the seller's FSSAI document is approved.</p></>}
     <Table columns={[
       { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
-      { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` },
-      { label: "Status", render: (row) => <Status value={row.status} /> },
-      { label: "Catalogue eligibility", render: (row) => row.catalogueEligible
-        ? <span>Eligible for catalogue</span>
-        : <div><b>Not visible to customers</b><small className="admin-cell-subtitle">{row.publicationBlockers.join(" ")}</small>{row.sellerId && (row.businessStatus !== "active" || row.sellerVerificationStatus !== "approved" || row.sellerAccountStatus !== "active") && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller eligibility</Link>}</div> },
+      { label: "Category", key: "category" }, { label: "Price", render: (row) => formatCurrency(row.price) },
+      { label: live ? "Product approval" : "Status", render: (row) => <Status value={row.status} /> },
+      ...(live ? [
+        { label: "Seller verification", render: (row) => <Status value={row.sellerVerificationStatus} /> },
+        { label: "Seller account", render: (row) => <Status value={row.sellerAccountStatus} /> },
+        { label: "Business", render: (row) => <Status value={row.businessStatus} /> },
+        { label: "Category", render: (row) => <Status value={row.categoryStatus} /> },
+        { label: "Catalogue eligibility", render: (row) => row.catalogueEligible
+          ? <span>Visible to customers</span>
+          : <div><b>Not visible to customers</b><ul className="admin-publication-blockers">{(row.publicationBlockers || []).map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+            {row.sellerId && row.businessStatus !== "active" && <Link to="/admin/sellers#business-activation">Review business activation requests</Link>}
+            {row.sellerId && row.sellerVerificationStatus !== "approved" && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller verification</Link>}
+            {row.sellerId && row.sellerAccountStatus !== "active" && <Link to="/admin/sellers">Review seller account</Link>}
+            {row.categoryStatus !== "active" && <Link to="/admin/categories">Review category status</Link>}
+          </div> },
+      ] : []),
       { label: "Review action", render: (row) => {
         const pending = row.status === "pending";
         const rejectionReason = reasons[row.id] || "";
-        return <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder="Required reason for rejection" maxLength={1000} disabled={!pending} value={rejectionReason} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" disabled={!pending} onClick={() => run(() => updateAdminProductStatus(row.id, "approved", undefined, row.updatedAt))}>Approve</Button><Button variant="danger" disabled={!pending || !rejectionReason.trim()} onClick={() => run(() => updateAdminProductStatus(row.id, "rejected", rejectionReason, row.updatedAt))}>Reject</Button><Button variant="secondary" disabled={row.status !== "approved"} onClick={() => run(() => updateAdminProductStatus(row.id, "inactive", undefined, row.updatedAt))}>Deactivate</Button></div>;
+        return <div className="admin-product-actions">
+          <input aria-label={`Reason for ${row.name}`} placeholder={live ? "Required reason for rejection" : "Reason if rejecting or restricting"} maxLength={1000} disabled={live && !pending} value={rejectionReason} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} />
+          <Button variant="secondary" disabled={!pending} onClick={() => run(() => moderate(row, "approved"))}>Approve</Button>
+          <Button variant="danger" disabled={!pending || !rejectionReason.trim()} onClick={() => run(() => moderate(row, "rejected"))}>Reject</Button>
+          {live
+            ? <Button variant="secondary" disabled={row.status !== "approved"} onClick={() => run(() => moderate(row, "inactive"))}>Deactivate</Button>
+            : <Button variant="secondary" title="Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification.", actor))}>Mark Restricted</Button>}
+        </div>;
       } },
     ]} rows={products} />
   </section>;
@@ -1193,7 +1430,7 @@ function DemoCategoryManagement({ actor, run }) {
     <div className="admin-actions"><Button type="submit">{editing ? "Save category" : "Create category"}</Button>{editing && <Button type="button" variant="secondary" onClick={() => { setEditing(""); setForm(blank); }}>Cancel</Button>}</div>
     {error && <p className="admin-error" role="alert">{error}</p>}
   </form></section>
-  <section className="panel"><h2>Marketplace categories</h2><Table columns={[
+  <section className="panel"><h2>Marketplace categories</h2><p className="admin-mock-banner" role="note">Category changes in this interface are local sample data and do not update the customer-facing catalogue.</p><Table columns={[
     { label: "Category", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.description}</small></> },
     { label: "Food safety", render: (row) => row.requiresFssai ? "Approved FSSAI required" : "Not required" }, { label: "Status", render: (row) => <Status value={row.status} /> },
     { label: "Actions", render: (row) => <div className="admin-actions"><Button variant="secondary" onClick={() => { setEditing(row.id); setForm({ ...row }); }}>Edit</Button><Button variant="secondary" onClick={() => run(() => adminService.updateCategoryStatus(row.id, row.status === "active" ? "inactive" : "active", actor))}>{row.status === "active" ? "Deactivate" : "Activate"}</Button><Button variant="danger" onClick={() => run(() => adminService.deleteCategory(row.id, actor))}>Delete</Button></div> },
@@ -1381,9 +1618,14 @@ function PersistentCategoryManagement() {
 }
 
 function Orders({ actor }) {
+  const live = isBackendSession();
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!live) {
+      setOrders(adminService.getOrders(actor));
+      return undefined;
+    }
     let active = true;
     listAdminOrders()
       .then((rows) => {
@@ -1393,12 +1635,12 @@ function Orders({ actor }) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Could not load orders.");
       });
     return () => { active = false; };
-  }, []);
+  }, [actor, live]);
   if (error) return <p className="admin-error" role="alert">{error}</p>;
-  return <section className="panel"><h2>Orders</h2><Table columns={[
+  return <section className="panel"><h2>Orders</h2>{!live && <p className="admin-mock-banner" role="note">These are local sample orders. Live order records and status history are not connected to Admin.</p>}<Table columns={[
     { label: "Order", key: "id" }, { label: "Customer", key: "customer" }, { label: "Seller", key: "seller" },
     { label: "Fulfilment", key: "fulfillment" }, { label: "Order status", render: (row) => <Status value={row.status} /> },
-    { label: "Payment", key: "paymentStatus" }, { label: "Date", key: "date" }, { label: "Total", render: (row) => `₹${row.total.toLocaleString("en-IN")}` },
+    { label: "Payment", key: "paymentStatus" }, { label: "Date", key: "date" }, { label: "Total", render: (row) => formatCurrency(row.total) },
   ]} rows={orders} /></section>;
 }
 
@@ -1406,7 +1648,7 @@ function Subscriptions({ actor }) {
   const subscriptions = adminService.getSubscriptions(actor);
   return <section className="panel"><h2>Seller subscriptions · sample records</h2><Table columns={[
     { label: "Subscription", key: "id" }, { label: "Seller", key: "seller" }, { label: "Plan", key: "plan" },
-    { label: "Billing", key: "billing" }, { label: "Amount", render: (row) => `₹${row.amount.toLocaleString("en-IN")}` },
+    { label: "Billing", key: "billing" }, { label: "Amount", render: (row) => formatCurrency(row.amount) },
     { label: "Status", render: (row) => <Status value={row.status} /> }, { label: "Renews", key: "renewsAt" },
   ]} rows={subscriptions} /></section>;
 }
@@ -1443,7 +1685,7 @@ function Complaints({ actor, run }) {
     run(() => supportTicketService.updateTicket(id, updates), () => setSupportTickets(supportTicketService.getTickets()));
   }
 
-  return <section className="panel"><h2>Customer complaints</h2><Table columns={[
+  return <section className="panel"><h2>Customer support</h2><p className="admin-mock-banner" role="note">Complaint records and Help Center tickets below are browser-local samples. Ticket assignment and response history are not persisted.</p><Table columns={[
     { label: "Case", key: "id" }, { label: "Issue", render: (row) => <><b>{row.subject}</b><small className="admin-cell-subtitle">{row.customer} · {row.seller}</small></> },
     { label: "Opened", key: "openedAt" }, { label: "Assignee", key: "assignee" }, { label: "Status", render: (row) => <Status value={row.status} /> },
     { label: "Case actions", render: (row) => <div className="admin-case-actions">
@@ -1492,9 +1734,9 @@ function Reports({ actor }) {
   const categoryRows = reports.categories.map((item) => ({ ...item, id: item.id || item.name }));
 
   return <div className="admin-stack">
-    <section className="panel"><h2>Monthly sales</h2><p className="admin-help">Sample figures by month.</p><div className="admin-bars" aria-label="Monthly sales sample chart">{reports.monthlySales.map((item) => <div key={item.month}><span title={`₹${item.amount.toLocaleString("en-IN")}`} style={{ height: `${Math.max(14, (item.amount / maxSales) * 100)}%` }} /><small>{item.month}</small></div>)}</div></section>
+    <section className="panel"><h2>Monthly sales</h2><p className="admin-mock-banner" role="note">Sample figures only. The Admin Dashboard chart uses authenticated payment records when a backend session is active.</p><div className="admin-bars" aria-label="Monthly sales sample chart">{reports.monthlySales.map((item) => <div key={item.month}><span title={formatCurrency(item.amount)} style={{ height: `${Math.max(14, (item.amount / maxSales) * 100)}%` }} /><small>{item.month}</small></div>)}</div></section>
     <div className="workspace-grid">
-      <section className="panel"><h2>Top products by price</h2><Table columns={[{ label: "Product", key: "name" }, { label: "Seller", key: "seller" }, { label: "Category", key: "category" }, { label: "Price", render: (row) => `₹${row.price.toLocaleString("en-IN")}` }]} rows={reports.topProducts} /></section>
+      <section className="panel"><h2>Top products by price</h2><Table columns={[{ label: "Product", key: "name" }, { label: "Seller", key: "seller" }, { label: "Category", key: "category" }, { label: "Price", render: (row) => formatCurrency(row.price) }]} rows={reports.topProducts} /></section>
       <section className="panel"><h2>Category coverage</h2><Table columns={[{ label: "Category", key: "name" }, { label: "Products", key: "products" }, { label: "Status", render: (row) => <Status value={row.status} /> }]} rows={categoryRows} /></section>
     </div>
     <section className="panel"><h2>Orders by status</h2><Table columns={[{ label: "Status", key: "status" }, { label: "Orders", key: "count" }]} rows={orderStatusRows} /></section>
@@ -1535,23 +1777,12 @@ function AdminManagement({ actor, run, refresh }) {
 }
 
 function AuditLogs({ actor }) {
-  const [logs, setLogs] = useState([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    listAdminAuditLogs()
-      .then((rows) => {
-        if (active) setLogs(Array.isArray(rows) ? rows : []);
-      })
-      .catch((loadError) => {
-        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load audit logs.");
-      });
-    return () => { active = false; };
-  }, []);
-  if (error) return <p className="admin-error" role="alert">{error}</p>;
-  return <section className="panel"><h2>Persistent audit trail</h2><p className="admin-help">Audit events are loaded from the backend database.</p><Table columns={[
+  const live = isBackendSession();
+  const { records, loading, error } = useAdminDirectory(listAdminAuditLogs, live, 0);
+  const logs = live ? records : adminService.getAuditLogs(actor);
+  return <section className="panel"><h2>Audit logs</h2><p className="admin-help">{live ? "Persistent audit events from the backend; the latest 200 are shown." : "Sample in-memory audit events are lost when this page session ends."}</p>{loading && <p role="status">Loading audit logs…</p>}{error && <p className="admin-error" role="alert">{error}</p>}<Table columns={[
     { label: "Time", render: (row) => new Date(row.date).toLocaleString() }, { label: "Admin", key: "admin" }, { label: "Action", key: "action" }, { label: "Record", key: "record" }, { label: "Details", key: "details" },
-  ]} rows={logs} /></section>;
+  ]} rows={logs} empty={loading ? "Loading audit records…" : "No audit events are available."} /></section>;
 }
 
 export function AdminInviteAcceptance({ onAuthenticated }) {
@@ -1606,6 +1837,15 @@ export function AdminInviteAcceptance({ onAuthenticated }) {
     </>}
     {error && <p className="admin-error" role="alert">{error}</p>}
   </section></main>;
+}
+
+function AdminFeatureUnavailable({ title, explanation }) {
+  return <section className="panel admin-feature-unavailable">
+    <span className="admin-section-kicker">Integration status</span>
+    <h2>{title}</h2>
+    <p>{explanation}</p>
+    <p className="admin-help">No sample transactions or successful actions are presented as live marketplace data.</p>
+  </section>;
 }
 
 export default function AdminPortal({ user, onSignOut, prescriptionRequests = [], onPrescriptionStatusChange }) {
@@ -1664,18 +1904,117 @@ export default function AdminPortal({ user, onSignOut, prescriptionRequests = []
     complaints: <Complaints actor={user} run={run} />,
     reviews: <Reviews actor={user} run={run} />,
     reports: <Reports actor={user} />,
+    payments: <AdminFeatureUnavailable title="Payments & Settlements" explanation="A verified transaction and settlement administration API is not connected. Read-only financial records and settlement changes are therefore unavailable here." />,
+    returns: <AdminFeatureUnavailable title="Returns & Refunds" explanation="Return requests and refund authorization are not connected to an Admin workflow. Refund amounts and completion statuses are not fabricated." />,
+    marketing: <AdminFeatureUnavailable title="Marketing" explanation="Homepage banners, campaigns, featured listings, partner links and category imagery do not yet have a persistent Admin content API." />,
+    rewards: <AdminFeatureUnavailable title="Rewards & Coupons" explanation="Reward campaigns, vouchers and coupon administration are not connected to a persistent backend service." />,
     admins: <AdminManagement actor={user} run={run} refresh={refresh} />,
     audit: <AuditLogs actor={user} />,
     settings: <section className="panel"><h2>Admin settings</h2><p>Notification preferences, account security and marketplace policies are managed by the backend in production.</p><p className="admin-help">Demo account · {ADMIN_ROLE_LABELS[user.adminRole] || "Unassigned role"}. Frontend role checks are UX only, not a security boundary.</p></section>,
   }[section] || <section className="panel"><p>This Admin page is not available.</p></section>;
-  return <main className="workspace admin">
-    <aside className="workspace-sidebar"><Logo className="workspace-brand" /><h2>Admin portal</h2><nav aria-label="Admin navigation">{allowedNavigation.map((item) => <NavLink key={item.id} end={item.id === "overview"} to={item.path}>{item.label}</NavLink>)}</nav></aside>
-    <section className="workspace-main"><header><div><span className="eyebrow">{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"} workspace</span><h1>{title}</h1><p>{isBackendSession() ? "Live customer and seller records · remaining modules are demo-only" : "Marketplace operations · mock adapter"}</p></div><div className="workspace-session"><span>Signed in as <b>{user.name}</b></span><Button variant="secondary" onClick={onSignOut}>Sign out</Button></div></header>
-      <div className="admin-mock-banner" role="note">{isBackendSession() ? "Dashboard, customer/seller directories, product moderation, category management, orders, reports and audit logs use live backend data. Subscriptions, complaints, reviews and Admin settings still require dedicated backend workflows." : "This local Admin session uses sample data. Sign in with a provisioned backend Admin account for live records."} Frontend checks do not replace backend authorization.</div>
-      {feedback && <p className="admin-error" role="alert">{feedback}</p>}
-      {content}
+  const navGroups = [
+    ["OVERVIEW", ["overview"]],
+    ["CUSTOMERS & SELLERS", ["customers", "sellers", "verification"]],
+    ["MARKETPLACE", ["products", "categories", "orders"]],
+    ["PAYMENTS", ["payments", "returns", "subscriptions"]],
+    ["CUSTOMER EXPERIENCE", ["complaints", "reviews"]],
+    ["GROWTH & REPORTING", ["marketing", "rewards", "reports", "virtual-try-on"]],
+    ["ADMINISTRATION", ["admins", "audit", "settings"]],
+  ];
+  const navIcons = {
+    overview: LayoutDashboard,
+    customers: Users,
+    sellers: Store,
+    verification: BadgeCheck,
+    products: Package,
+    categories: Tags,
+    "virtual-try-on": ScanLine,
+    orders: ShoppingBag,
+    payments: CreditCard,
+    returns: RefreshCw,
+    marketing: Store,
+    rewards: Tags,
+    subscriptions: ReceiptText,
+    complaints: MessageSquareWarning,
+    reviews: Star,
+    reports: BarChart3,
+    admins: ShieldCheck,
+    audit: ScrollText,
+    settings: Settings,
+  };
+  const submitGlobalSearch = (event) => {
+    event.preventDefault();
+    const query = globalSearch.trim().toLowerCase();
+    if (!query) return;
+    const match = allowedNavigation.find((item) => item.label.toLowerCase().includes(query) || item.id.includes(query));
+    if (match) {
+      navigate(match.path);
+      setMobileNavOpen(false);
+      setGlobalSearch("");
+    }
+  };
+  const closeMobileNav = () => {
+    setMobileNavOpen(false);
+    window.requestAnimationFrame(() => mobileNavTriggerRef.current?.focus());
+  };
+
+  return <div className={`admin-app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+    {mobileNavOpen && <button className="admin-mobile-backdrop" type="button" aria-label="Close navigation" onClick={closeMobileNav} />}
+    <aside className={`admin-sidebar ${mobileNavOpen ? "mobile-open" : ""}`} aria-label="Admin portal navigation" role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen ? "true" : undefined}>
+      <div className="admin-sidebar-brand">
+        <Logo className="workspace-brand" to="/admin" ariaLabel="DailyMrt Admin Dashboard" />
+        <button ref={mobileNavCloseRef} className="admin-sidebar-mobile-close" type="button" onClick={closeMobileNav} aria-label="Close navigation"><X /></button>
+      </div>
+      <div className="admin-sidebar-hub"><span>Admin Hub</span></div>
+      <nav className="admin-nav" aria-label="Admin navigation">
+        {navGroups.map(([groupName, ids]) => {
+          const items = allowedNavigation.filter((item) => ids.includes(item.id));
+          if (!items.length) return null;
+          return <div className="admin-nav-group" key={groupName}>
+            <span className="admin-nav-group-label">{groupName}</span>
+            {items.map((item) => {
+              const Icon = navIcons[item.id] || LayoutDashboard;
+              return <NavLink key={item.id} end={item.id === "overview"} to={item.path} onClick={closeMobileNav} aria-label={item.label} title={sidebarCollapsed ? item.label : undefined}><Icon aria-hidden="true" /><span>{item.label}</span></NavLink>;
+            })}
+          </div>;
+        })}
+      </nav>
+    </aside>
+    <section className="admin-workspace">
+      <header className="admin-topbar">
+        <div className="admin-page-heading">
+          <button ref={mobileNavTriggerRef} className="admin-mobile-menu" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu /></button>
+          <button className="admin-header-collapse" type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <ChevronRight /> : <ChevronLeft />}</button>
+          <div className="admin-header-hub"><strong>Admin Hub</strong><span>{title}</span></div>
+        </div>
+        <div className="admin-header-actions">
+          <form className="admin-global-search" role="search" onSubmit={submitGlobalSearch}>
+            <Search aria-hidden="true" />
+            <label className="sr-only" htmlFor="admin-global-search">Search Admin navigation</label>
+            <input id="admin-global-search" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search pages" />
+            <kbd>⌘ K</kbd>
+          </form>
+          <div className="admin-header-popover-wrap">
+            <button className="admin-icon-button" type="button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}><Bell /><span className="admin-notification-dot" /></button>
+            {notificationsOpen && <div className="admin-popover admin-notifications" role="dialog" aria-label="Notifications"><b>Notifications</b><p>Seller and complaint updates will appear here.</p><Link to="/admin/verification" onClick={() => setNotificationsOpen(false)}>Review seller verification</Link></div>}
+          </div>
+          <div className="admin-header-popover-wrap">
+            <button className="admin-profile-button" type="button" aria-expanded={profileOpen} onClick={() => { setProfileOpen((value) => !value); setNotificationsOpen(false); }}>
+              <span className="admin-profile-avatar"><UserRound /></span><span className="admin-profile-copy"><b>{user.name}</b><small>{ADMIN_ROLE_LABELS[user.adminRole] || "Admin"}</small></span><ChevronDown />
+            </button>
+            {profileOpen && <div className="admin-popover admin-profile-menu" role="menu"><Link role="menuitem" to="/admin/settings" onClick={() => setProfileOpen(false)}><Settings />Settings</Link><button role="menuitem" type="button" onClick={onSignOut}><LogOut />Logout</button></div>}
+          </div>
+        </div>
+      </header>
+      <main className="admin-main-scroll">
+        <div className="admin-content-heading"><h1>{title}</h1></div>
+        {isBackendSession() && section === "overview" && <div className="admin-mock-banner" role="note">Dashboard metrics and charts, customer and seller directories, product and category management, orders, reports and audit records use authenticated backend data. Support and settlement workflows remain sample or unavailable. Frontend checks do not replace backend authorization.</div>}
+        {!isBackendSession() && section === "overview" && <div className="admin-mock-banner" role="note">You are using the local demo Admin adapter. Customer and seller directory records are sample data until you sign in with a provisioned backend Admin account.</div>}
+        {feedback && <p className="admin-error" role="alert">{feedback}</p>}
+        {content}
+      </main>
     </section>
-  </main>;
+  </div>;
 }
 
 function HealthcareDemoManagement({ requests, onStatusChange }) {

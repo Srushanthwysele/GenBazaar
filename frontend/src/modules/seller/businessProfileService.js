@@ -26,6 +26,12 @@ export function mapSellerBusinessProfile(profile, user = {}) {
   return {
     id: profile?.id || "",
     businessStatus: profile?.businessStatus || "",
+    activationStatus: profile?.activationStatus || profile?.businessStatus || "draft",
+    activationReviewReason: profile?.activationReviewReason || "",
+    activationRequestedAt: profile?.activationRequestedAt || null,
+    activationReviewedAt: profile?.activationReviewedAt || null,
+    activationReviewer: profile?.activationReviewer || "",
+    verificationStatus: profile?.verificationStatus || user?.verificationStatus || "not_submitted",
     shopName: profile?.shopName || user?.businessName || "",
     ownerName: profile?.ownerName || user?.name || "",
     businessType: normalizeSellerType(profile?.businessType || user?.sellerType || ""),
@@ -59,6 +65,13 @@ export function mapSellerBusinessProfile(profile, user = {}) {
       missingRequiredFields: [],
     },
   };
+}
+
+export function requestSellerBusinessActivation() {
+  return apiRequest("/businesses/me/activation-request", {
+    method: "POST",
+    authenticated: true,
+  });
 }
 
 function optionalValue(value) {

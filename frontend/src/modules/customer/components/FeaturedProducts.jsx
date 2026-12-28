@@ -1,9 +1,13 @@
-import { productSizes } from "../productSizes";
+import { productColors, productSizes } from "../productSizes";
 import { fashionRow, swatches } from "../fashionFilters";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import RatingStars from "./RatingStars";
 import { FEATURED_SELLER_DETAILS } from "../businessCatalog";
 import { HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS } from "../healthcareCatalog";
+import { MarketplaceDemoContext } from "../../../marketplaceContext";
+import { getEstimatedDeliveryDate, getMockDeliveryDetails } from "../../../services/cartPricing";
 import VirtualTryOn from "./VirtualTryOn";
 
 const demoCatalog = [
@@ -81,17 +85,26 @@ function ProductPrice({ product }) {
   const discount = product.originalPrice > product.price
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
     : 0;
-  const formatPrice = (price) => price.toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  });
-
   return (
     <div className="featured-product-prices">
-      <strong>{formatPrice(product.price)}</strong>
-      {discount > 0 && <><del>{formatPrice(product.originalPrice)}</del><span>{discount}% OFF</span></>}
+      <strong>{formatCurrency(product.price)}</strong>
+      {discount > 0 && <><del>{formatCurrency(product.originalPrice)}</del><span>{discount}% OFF</span></>}
     </div>
+  );
+}
+
+function ProductRating({ product }) {
+  const count = Number(product.ratingCount);
+  const rating = Number(product.rating);
+  if (product.isDemoListing || !Number.isFinite(count) || count <= 0 || !Number.isFinite(rating) || rating < 0 || rating > 5) {
+    return <span className="featured-product-rating is-empty">No reviews yet</span>;
+  }
+  return (
+    <span className="featured-product-rating" aria-label={`${rating.toFixed(1)} out of 5 from ${count} reviews`}>
+      <RatingStars rating={rating} className="featured-rating-stars" />
+      <strong>{rating.toFixed(1)}</strong>
+      <span>({new Intl.NumberFormat("en-IN").format(count)})</span>
+    </span>
   );
 }
 
@@ -106,27 +119,29 @@ function FeaturedIcon({ name, size = 16 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-function SellerInfo({ product, sellerProfile }) {
+function SellerInfo({ product }) {
   const sellerSlug = product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-");
-  const location = product.district && product.pinCode
+  const location = !product.isDemoListing && product.district && product.pinCode
     ? `${product.district} – ${product.pinCode}`
-    : "Seller location unavailable";
+    : product.isDemoListing ? "Demo listing" : "Seller location unavailable";
 
   return (
     <div className="featured-seller-info">
       <Link to={`/business/${sellerSlug}`} className="featured-seller-name" onClick={(event) => event.stopPropagation()}>
         <FeaturedIcon name="store" />
         <span>{product.seller}</span>
-        {sellerProfile?.verified && <span className="featured-verified" aria-label="Verified seller">✓</span>}
+        {product.sellerVerified === true && !product.isDemoListing && <span className="featured-verified" aria-label="Verified seller">✓</span>}
       </Link>
       <span className="featured-seller-location"><FeaturedIcon name="pin" /><span>{location}</span></span>
     </div>
   );
 }
 
-export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWishlisted, onToggleWishlist }) {
+export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onToggleWishlist }) {
   const cartState = useCartQuantity();
-  const cartItem = !productSizes(product) && cartState?.cart.find((entry) => entry.id === product.id);
+  const marketplace = useContext(MarketplaceDemoContext);
+  const cartItem = !productSizes(product) && productColors(product).length <= 1
+    && cartState?.cart.find((entry) => entry.id === product.id);
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
   const [popCycle, setPopCycle] = useState(0);
@@ -134,8 +149,9 @@ export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWis
   const [alternateImageFailed, setAlternateImageFailed] = useState(false);
   const addTimer = useRef(null);
   const cardRef = useRef(null);
-  const sellerProfile = businesses.find((business) => business.name === product.seller)
-    || { verified: false };
+  const deliveryLabel = marketplace?.deliveryLocation
+    ? `Delivery by ${getEstimatedDeliveryDate(getMockDeliveryDetails(marketplace.deliveryLocation.pinCode).deliveryDays)}`
+    : "Choose a location for delivery estimate";
   const hasAlternateImage = Boolean(product.hoverImage && !alternateImageFailed);
   const isOutOfStock = product.inStock === false || (Number.isFinite(product.stock) && product.stock <= 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
@@ -201,12 +217,13 @@ export function FeaturedProductCard({ fashion, product, businesses, onAdd, isWis
         {product.brand && <span className="featured-product-brand">{product.brand}</span>}
         <h3>{product.name}</h3>
         {fashion && <div className="ff-meta">
-          {product.rating > 0 && product.rating <= 5 && <span>{product.rating} &#9733;</span>}
           {fashionRow(product, true)?.attrs.colour.map(value => <i key={value} title={value} aria-label={value}
             style={{ backgroundColor: swatches[value.toLowerCase()] || value }} />)}
         </div>}
+        <ProductRating product={product} />
         <ProductPrice product={product} />
-        <SellerInfo product={product} sellerProfile={sellerProfile} />
+        <SellerInfo product={product} />
+        <span className="featured-delivery-estimate">{deliveryLabel}</span>
         {isPurchaseRestricted && <span className="featured-stock-status">Unavailable in demo</span>}
         {isOutOfStock && !isPurchaseRestricted && <span className="featured-stock-status">Out of stock</span>}
         {product.isPurchaseRestricted
@@ -249,7 +266,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
   const catalog = useMemo(() => {
     const categoryGroups = categories.map((category) => {
       const categoryProducts = products.filter((product) =>
-        product.category === category.name
+        (product.categoryId === category.id || product.category === category.name)
           && product.image
           && (product.isDatabaseProduct || (product.district && product.pinCode))
       );
@@ -264,7 +281,7 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
       categoryGroups.flatMap((group) => group[productIndex] ? [group[productIndex]] : [])
     ).flat();
   }, [categories, products, demoProducts]);
-  const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.category === activeCategory);
+  const filteredProducts = activeCategory === "all" ? catalog : catalog.filter((product) => product.categoryId === activeCategory);
   const visibleProducts = activeCategory === "all" ? filteredProducts.slice(0, visibleCount) : filteredProducts;
 
   function getCurrentGridColumnCount() {
@@ -296,15 +313,15 @@ export default function FeaturedProducts({ categories, products, demoProducts, b
         <div><span className="eyebrow">Curated finds</span><h2 id="featured-products-heading">Featured products</h2></div>
         <Link to="/shop" className="text-link">Shop all</Link>
       </div>
-      {demoFallback && <p className="featured-demo-note" role="note">Sample demo products are shown as a fallback; they are not live listings.</p>}
+      {(demoFallback || demoProducts.length > 0) && <p className="featured-demo-note" role="note">Showing sample demo products; products, sellers, prices and locations are not live listings.</p>}
       {catalogueStatus === "loading" && <p className="featured-demo-note" role="status">Loading the live product catalogue…</p>}
-      {catalogueStatus === "success" && products.length === 0 && !demoFallback && <p className="featured-demo-note" role="status">No live products are available yet.</p>}
+      {catalogueStatus === "success" && products.length === 0 && demoProducts.length === 0 && !demoFallback && <p className="featured-demo-note" role="status">No live products are available yet.</p>}
       <div className="featured-category-filter">
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories left" onClick={() => scrollCategories(-1)}><FeaturedIcon name="chevronLeft" /></button>
         <div className="featured-filter-track" ref={filterTrack} aria-label="Filter featured products by category">
           <button type="button" className={activeCategory === "all" ? "is-active" : ""} aria-pressed={activeCategory === "all"} onClick={() => selectCategory("all")}>All Products</button>
           {categories.map((category) => (
-            <button type="button" key={category.id} className={activeCategory === category.name ? "is-active" : ""} aria-pressed={activeCategory === category.name} onClick={() => selectCategory(category.name)}>{category.name}</button>
+            <button type="button" key={category.id} className={activeCategory === category.id ? "is-active" : ""} aria-pressed={activeCategory === category.id} onClick={() => selectCategory(category.id)}>{category.name}</button>
           ))}
         </div>
         <button type="button" className="featured-scroll-arrow" aria-label="Scroll categories right" onClick={() => scrollCategories(1)}><FeaturedIcon name="chevronRight" /></button>

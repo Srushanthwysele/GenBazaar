@@ -10,6 +10,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { updateParentOrderStatus } from './parent-order-status';
 
 export type ReservationItem = {
   productId: string;
@@ -259,6 +260,11 @@ export class InventoryReservationService {
       try {
         await this.prisma.$transaction(async (tx) => {
           await tx.$queryRaw(Prisma.sql`
+            SELECT "id" FROM "Order"
+            WHERE "id" = ${reservation.orderId}::uuid
+            FOR UPDATE
+          `);
+          await tx.$queryRaw(Prisma.sql`
             SELECT 1 AS locked
             WHERE pg_advisory_xact_lock(hashtext(${reservation.orderId})) IS NULL
           `);
@@ -280,15 +286,13 @@ export class InventoryReservationService {
           );
           await tx.order.update({
             where: { id: reservation.orderId },
-            data: {
-              status: OrderStatus.CANCELLED,
-              paymentStatus: PaymentStatus.FAILED,
-            },
+            data: { paymentStatus: PaymentStatus.FAILED },
           });
           await tx.sellerOrder.updateMany({
             where: { orderId: reservation.orderId },
             data: { status: OrderStatus.CANCELLED },
           });
+          await updateParentOrderStatus(tx, reservation.orderId);
           await tx.payment.updateMany({
             where: {
               orderId: reservation.orderId,

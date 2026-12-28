@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { InventoryReservationService } from './inventory-reservation.service';
 import { OrdersQueryDto } from './dto/orders-query.dto';
+import { updateParentOrderStatus } from './parent-order-status';
 
 const orderItemInclude = {
   product: {
@@ -238,20 +239,12 @@ export class OrdersService {
         },
       });
 
-      const remaining = await tx.sellerOrder.findMany({
-        where: { orderId: existing.orderId },
-        select: { status: true },
-      });
-      const allCancelled = remaining.every(
-        (sellerOrder) => sellerOrder.status === OrderStatus.CANCELLED,
-      );
+      const parentStatus = await updateParentOrderStatus(tx, existing.orderId);
+      const allCancelled = parentStatus === OrderStatus.CANCELLED;
       if (allCancelled) {
         await tx.order.update({
           where: { id: existing.orderId },
-          data: {
-            status: OrderStatus.CANCELLED,
-            paymentStatus: PaymentStatus.FAILED,
-          },
+          data: { paymentStatus: PaymentStatus.FAILED },
         });
         await tx.payment.updateMany({
           where: {

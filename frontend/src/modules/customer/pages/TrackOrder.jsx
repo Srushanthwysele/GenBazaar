@@ -1,5 +1,6 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Check, CircleHelp, MapPin, PackageCheck, Truck } from "lucide-react";
 import { formatCurrency } from "../../../services/cartPricing.js";
 import { orderTrackingService } from "../../../services/orderTrackingService.js";
 import { SUPPORT_ROUTE, SUPPORT_CATEGORIES, createSupportState } from "../../../config/supportNavigation.js";
@@ -8,9 +9,11 @@ import "../../../styles/TrackOrderLight.css";
 
 const deliveryStages = [
   { key: "placed", label: "Order Placed", description: "We received your order." },
-  { key: "confirmed", label: "Confirmed", description: "The seller confirmed your order." },
-  { key: "packed", label: "Packed", description: "Your items are being prepared for dispatch." },
-  { key: "out", label: "Out for Delivery", description: "Your order is on its way to you." },
+  { key: "confirmed", label: "Order Confirmed", description: "The seller confirmed your order." },
+  { key: "packed", label: "Packed by Seller", description: "Your items are packed and awaiting pickup." },
+  { key: "picked_up", label: "Picked Up", description: "The delivery partner collected your parcel." },
+  { key: "shipped", label: "Shipped", description: "Your parcel is moving through delivery." },
+  { key: "out_for_delivery", label: "Out for Delivery", description: "Your order is on its way to you." },
   { key: "delivered", label: "Delivered", description: "Your order has been delivered." },
 ];
 
@@ -19,15 +22,6 @@ const pickupStages = [
   { key: "ready", label: "Ready for Pickup", description: "Your order is ready at the seller's store." },
   { key: "collected", label: "Collected", description: "Your order has been collected." },
 ];
-
-const sampleDeliveryDetails = {
-  customerName: "Aarav Sharma",
-  address: "Flat 302, Green View Apartments, Road No. 12, Banjara Hills",
-  deliveryCity: "Hyderabad, Telangana",
-  pincode: "500034",
-  paymentMethod: "Cash on delivery",
-  deliveryPartner: "DailyMrt Local Delivery",
-};
 
 function formatDate(value, withTime = false) {
   if (!value) return "";
@@ -39,48 +33,56 @@ function formatDate(value, withTime = false) {
 }
 
 function ProductImage({ product }) {
-  if (product?.image) {
-    return <img src={product.image} alt={product.name || "Ordered product"} loading="lazy" />;
+  const [failed, setFailed] = useState(false);
+  if (product?.image && !failed) {
+    return <img src={product.image} alt={product.name || "Ordered product"} loading="lazy" onError={() => setFailed(true)} />;
   }
   return <span className="track-order-product-placeholder" role="img" aria-label={`${product?.name || "Product"} photo unavailable`}>DM</span>;
 }
 
 function getCurrentStageIndex(order, pickup) {
-  const status = String(order.fulfilmentStatus || order.status || "confirmed").toLowerCase();
+  const status = String(order.fulfilmentStatus || order.status || "placed").toLowerCase().replaceAll("_", " ");
   if (status.includes("cancel")) return -1;
-  if (status.includes("collected") || status.includes("delivered")) return 4;
-  if (status.includes("out")) return 3;
-  if (status.includes("ready")) return pickup ? 3 : 2;
-  if (status.includes("ship")) return 3;
-  if (status.includes("pack") || status.includes("prepar")) return 2;
-  if (status.includes("place")) return 0;
-  return 1;
+  if (status.includes("collected") || status.includes("delivered")) return pickup ? 4 : 6;
+  if (pickup && status.includes("ready")) return 3;
+  if (status.includes("out for delivery") || status === "out") return 5;
+  if (status.includes("ship")) return 4;
+  if (status.includes("picked up")) return 3;
+  if (status.includes("pack")) return pickup ? 2 : 2;
+  if (status.includes("process") || status.includes("confirm")) return 1;
+  return 0;
 }
 
 function stageHistoryItem(stage, history) {
-  const keys = stage.key === "packed"
-    ? ["packed", "preparing"]
-    : stage.key === "out"
-      ? ["out", "shipped"]
-      : [stage.key];
+  const keysByStage = {
+    placed: ["placed", "order_placed"],
+    confirmed: ["confirmed", "order_confirmed"],
+    packed: ["packed"],
+    picked_up: ["picked_up", "picked-up", "collected"],
+    shipped: ["shipped"],
+    out_for_delivery: ["out_for_delivery", "out-for-delivery", "out"],
+    delivered: ["delivered"],
+  };
+  const keys = keysByStage[stage.key] || [stage.key];
   return history.find((item) => keys.includes(item.key));
 }
 
 function TrackingTimeline({ order }) {
   const pickup = order.deliveryOption === "pickup";
   const stages = pickup ? pickupStages : deliveryStages;
-  const history = order.statusHistory || [];
+  const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
   const currentIndex = getCurrentStageIndex(order, pickup);
   const isComplete = currentIndex === stages.length - 1
     && (String(order.fulfilmentStatus || order.status || "").toLowerCase().includes("deliver")
       || String(order.fulfilmentStatus || order.status || "").toLowerCase().includes("collect"));
   const cancelled = currentIndex === -1;
   const cancelledHistory = history.find((item) => item.key === "cancelled");
+  const returnHistory = Array.isArray(order.returnHistory) ? order.returnHistory : [];
 
   if (cancelled) {
     return (
       <section className="track-timeline-panel track-cancelled">
-        <span className="track-cancelled-mark" aria-hidden="true">×</span>
+        <span className="track-cancelled-mark" aria-hidden="true"><CircleHelp size={22} /></span>
         <div>
           <span className="track-eyebrow">ORDER STATUS</span>
           <h2>Order cancelled</h2>
@@ -92,33 +94,41 @@ function TrackingTimeline({ order }) {
   }
 
   return (
-    <section className="track-timeline-panel">
-      <span className="track-eyebrow">{pickup ? "PICKUP PROGRESS" : "DELIVERY PROGRESS"}</span>
-      <h2>{pickup ? "Pickup timeline" : "Order timeline"}</h2>
-      <ol className="track-timeline" aria-label={pickup ? "Order pickup progress" : "Order delivery progress"}>
-        {stages.map((stage, index) => {
-          const completed = isComplete || index < currentIndex;
-          const active = !isComplete && index === currentIndex;
-          const historyItem = stageHistoryItem(stage, history);
-          return (
-            <li
-              className={`${completed ? "is-complete" : ""}${active ? " is-current" : ""}`}
-              key={stage.key}
-              aria-current={active ? "step" : undefined}
-            >
-              <span className="track-timeline-node" aria-hidden="true">
-                {completed ? "✓" : active ? <span className="track-current-dot" /> : null}
-              </span>
-              <div className="track-timeline-copy">
-                <h3>{stage.label}</h3>
-                <p>{stage.description}</p>
-                {historyItem?.at && <time>{formatDate(historyItem.at, true)}</time>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+    <>
+      <section className="track-timeline-panel">
+        <span className="track-eyebrow">{pickup ? "PICKUP PROGRESS" : "DELIVERY PROGRESS"}</span>
+        <h2>{pickup ? "Pickup timeline" : "Order timeline"}</h2>
+        <ol className="track-timeline" aria-label={pickup ? "Order pickup progress" : "Order delivery progress"}>
+          {stages.map((stage, index) => {
+            const completed = isComplete || index < currentIndex;
+            const active = !isComplete && index === currentIndex;
+            const historyItem = stageHistoryItem(stage, history);
+            return (
+              <li
+                className={`${completed ? "is-complete" : ""}${active ? " is-current" : ""}`}
+                key={stage.key}
+                aria-current={active ? "step" : undefined}
+              >
+                <span className="track-timeline-node" aria-hidden="true">
+                  {completed ? <Check size={15} /> : active ? <span className="track-current-dot" /> : null}
+                </span>
+                <div className="track-timeline-copy">
+                  <h3>{stage.label}</h3>
+                  <p>{stage.description}</p>
+                  {historyItem?.at && <time>{formatDate(historyItem.at, true)}</time>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {order.returnStatus && <section className="track-timeline-panel track-return-panel">
+        <span className="track-eyebrow">RETURN STATUS</span>
+        <h2>{order.returnStatus}</h2>
+        {order.returnReason && <p>{order.returnReason}</p>}
+        {returnHistory.map((entry, index) => <p key={`${entry.at || index}-${entry.status || entry.type}`}>{entry.status || entry.type}{entry.at && ` · ${formatDate(entry.at, true)}`}</p>)}
+      </section>}
+    </>
   );
 }
 
@@ -136,14 +146,6 @@ function DetailList({ rows }) {
       ))}
     </dl>
   );
-}
-
-function sampleTrackingReference(order) {
-  const suffix = String(order.orderNumber || order.id || "24018")
-    .replace(/[^a-z0-9]/gi, "")
-    .slice(-8)
-    .toUpperCase();
-  return `DMRT-SAMPLE-${suffix || "24018"}`;
 }
 
 export default function TrackOrder({ user, orders }) {
@@ -226,23 +228,11 @@ export default function TrackOrder({ user, orders }) {
     || normalized.summary?.estimatedDeliveryDate
     || "";
   const estimatedDateLabel = formatDate(estimatedDate);
-  const hasSavedAddress = Boolean(normalized.address && !/demo delivery address/i.test(normalized.address));
-  const hasSavedCustomerName = Boolean(normalized.customerName);
-  const hasSavedCity = Boolean(normalized.deliveryCity);
-  const hasSavedPin = Boolean(normalized.pincode);
-  const hasSavedPaymentMethod = Boolean(normalized.paymentMethod);
-  const hasSavedPartner = Boolean(normalized.deliveryPartner);
   const trackingReference = normalized.trackingReference || normalized.trackingId || normalized.shipmentId || "";
-  const hasTrackingReference = Boolean(trackingReference);
-  const sampleLocation = pickup
-    ? "DailyMrt seller storefront, Banjara Hills"
-    : sampleDeliveryDetails.address;
-  const usesSampleLocation = pickup ? !normalized.pickupLocation : !hasSavedAddress;
   const address = pickup
-    ? normalized.pickupLocation || sampleLocation
-    : hasSavedAddress ? normalized.address : sampleDeliveryDetails.address;
-  const displayCity = usesSampleLocation ? sampleDeliveryDetails.deliveryCity : normalized.deliveryCity || sampleDeliveryDetails.deliveryCity;
-  const displayPin = usesSampleLocation ? sampleDeliveryDetails.pincode : normalized.pincode || sampleDeliveryDetails.pincode;
+    ? normalized.pickupLocation
+    : normalized.address;
+  const cityAndPin = [normalized.deliveryCity, normalized.pincode].filter(Boolean).join(" · ");
   const paymentStatus = normalized.paymentStatus === "Demo payment not collected"
     ? "Not collected"
     : normalized.paymentStatus || "Not recorded";
@@ -251,12 +241,12 @@ export default function TrackOrder({ user, orders }) {
     ?? normalized.totalAmount
     ?? null;
   const deliveryRows = [
-    { label: pickup ? "Customer" : "Recipient", value: normalized.customerName || sampleDeliveryDetails.customerName, sample: !hasSavedCustomerName },
-    { label: pickup ? "Pickup location" : "Address", value: address, sample: usesSampleLocation },
-    { label: "City / PIN", value: `${displayCity} · ${displayPin}`, sample: normalized.demoOrder === true || usesSampleLocation || !hasSavedCity || !hasSavedPin },
-    { label: pickup ? "Collection method" : "Delivery method", value: pickup ? "Store pickup" : normalized.deliveryOption === "seller" ? "Seller delivery" : "Standard delivery", sample: normalized.demoOrder === true || !normalized.deliveryOption },
-    { label: pickup ? "Pickup reference" : "Delivery partner", value: pickup ? sampleTrackingReference(normalized) : normalized.deliveryPartner || sampleDeliveryDetails.deliveryPartner, sample: pickup || !hasSavedPartner },
-    { label: pickup ? "Order reference" : "Tracking reference", value: trackingReference || sampleTrackingReference(normalized), sample: !hasTrackingReference },
+    { label: pickup ? "Customer" : "Recipient", value: normalized.customerName || "Not available", sample: normalized.demoOrder === true },
+    { label: pickup ? "Pickup location" : "Address", value: address || "Not available", sample: normalized.demoOrder === true },
+    { label: "City / PIN", value: cityAndPin || "Not available", sample: normalized.demoOrder === true },
+    { label: pickup ? "Collection method" : "Delivery method", value: pickup ? "Store pickup" : normalized.deliveryOption === "seller" ? "Seller delivery" : normalized.deliveryOption || "Not available", sample: normalized.demoOrder === true },
+    { label: pickup ? "Pickup reference" : "Delivery partner", value: pickup ? normalized.pickupReference || "Not available" : normalized.deliveryPartner || "Not available", sample: normalized.demoOrder === true },
+    { label: pickup ? "Order reference" : "Tracking reference", value: trackingReference || "Not available", sample: normalized.demoOrder === true },
   ];
 
   return (
@@ -270,9 +260,9 @@ export default function TrackOrder({ user, orders }) {
         <Link className="track-secondary" to="/orders">My Orders</Link>
       </header>
       <div className="track-order-shell">
-        <p className="track-sample-notice" role="note">
-          Sample order and fallback delivery details are illustrative; live carrier and GPS tracking are not connected.
-        </p>
+        <p className="track-sample-notice" role="note">{normalized.demoOrder
+          ? "Demo order: details and status changes are stored in this browser only. No live carrier, map or refund service is connected."
+          : "Carrier updates, delivery-partner information and map tracking appear only when supplied by a configured delivery service."}</p>
         {estimatedDateLabel && (
           <section className="track-estimated-delivery" aria-label="Estimated delivery date">
             <span className="track-estimated-icon" aria-hidden="true">✓</span>
@@ -290,8 +280,8 @@ export default function TrackOrder({ user, orders }) {
                   <div className="track-product-info">
                     <span className="track-product-category">{item.category || item.categoryName || "Marketplace product"}</span>
                     <h2>{item.name}</h2>
-                    {item.selectedOption && <p>{item.options?.label || "Size"}: {item.selectedOption}</p>}
-                    <p>{item.seller || "DailyMrt marketplace seller"}</p>
+                    {(item.variantName || item.selectedOption || item.selectedSize || item.selectedColor) && <p>{[item.variantName, item.selectedOption && `${item.options?.label || "Size"}: ${item.selectedOption}`, item.selectedSize && `Size: ${item.selectedSize}`, item.selectedColor && `Colour: ${item.selectedColor}`].filter(Boolean).join(" · ")}</p>}
+                    <p>{item.seller || "Seller unavailable"}</p>
                     <dl>
                       <div><dt>Price</dt><dd>{formatCurrency(unitPrice)}</dd></div>
                       <div><dt>Quantity</dt><dd>{quantity}</dd></div>
@@ -311,8 +301,8 @@ export default function TrackOrder({ user, orders }) {
               <DetailList rows={[
                 { label: "Order ID", value: normalized.orderNumber || normalized.id || "Not available" },
                 { label: "Placed", value: formatDate(normalized.placedAt) || "Not recorded" },
-                { label: "Status", value: normalized.status || normalized.fulfilmentStatus || "Confirmed" },
-                { label: "Payment method", value: normalized.paymentMethod || (normalized.demoOrder ? sampleDeliveryDetails.paymentMethod : "Not provided"), sample: !hasSavedPaymentMethod && normalized.demoOrder === true },
+                { label: "Status", value: normalized.status || normalized.fulfilmentStatus || "Not available" },
+                { label: "Payment method", value: normalized.paymentMethod || "Not available", sample: normalized.demoOrder === true },
                 { label: "Payment status", value: paymentStatus, sample: normalized.demoOrder === true },
                 ...(orderTotal !== null ? [{ label: "Order total", value: formatCurrency(Number(orderTotal) || 0) }] : []),
               ]} />
@@ -340,6 +330,12 @@ export default function TrackOrder({ user, orders }) {
                 Need Help
               </Link>
             </div>
+            <section className="track-service-note">
+              <h2><PackageCheck size={18} />Delivery services</h2>
+              <p>{normalized.trackingReference || normalized.trackingId ? `Tracking ID: ${trackingReference}` : "Shipment tracking ID is not available yet."}</p>
+              <p>{normalized.deliveryPartner ? `Delivery partner: ${normalized.deliveryPartner}` : "Delivery partner details are not available yet."}</p>
+              <p><MapPin size={15} />Live map tracking is not available unless a delivery partner provides it.</p>
+            </section>
           </aside>
         </div>
       </div>

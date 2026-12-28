@@ -218,7 +218,10 @@ describe('OrdersService', () => {
         details: 'Synthetic stock discrepancy',
       },
     });
-    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: orderId },
+      data: { status: OrderStatus.PLACED },
+    });
     expect(result).toMatchObject({
       sellerOrderId,
       status: 'cancelled',
