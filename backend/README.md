@@ -93,6 +93,16 @@ The operation preserves the customer profile tombstone and order, payment, refun
 - The additive seller product migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the new API before it is applied.
 - Other marketplace services remain scaffolded and are not yet integrated.
 
+### DailyMrt Shopping Circles
+
+Shopping Circles are an additive NestJS/Prisma feature using the existing customer, product, inventory, address, order, and payment records.
+
+- Apply the additive `20261228120000_shopping_groups` migration to the intended PostgreSQL database, then run `npm run prisma:generate` before deploying the API. The migration creates the circle, contribution, invitation, poll, tier, group-order, and group-payment tables, seeds the initial ₹1,000/2%, ₹2,000/5%, and ₹3,000/8% tiers, and enables row-level security on the new tables.
+- The RLS read policies use the Supabase JWT subject claim. Writes are performed through the authenticated NestJS API, which independently checks customer identity, active membership, ownership, and poll permissions. Do not expose the backend database credentials to the browser.
+- Customer routes are under `/api/v1/shopping-groups`: create/list circles, `discover`, `join`, circle details, invitations, shared cart, polls, recommendations, checkout, order history, and savings. Discount-tier administration is restricted to Super Admin and Operations Admin roles.
+- Group checkout recalculates catalogue prices, stock, delivery, and the active discount tier on the server, then uses the existing order and inventory-reservation flow. The current payment option remains cash on delivery; new group payments remain pending and are never marked successful by this feature.
+- Recommendations are based on circle members' delivered, paid order items. Public discovery returns an area label and aggregate progress only; it never returns members' addresses or contact details.
+
 ## AI Virtual Try-On
 
 The Virtual Try-On endpoints are protected by the existing JWT authentication:

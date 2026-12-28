@@ -16,6 +16,7 @@ const rewardRoutes = new Set([
 function getActiveItem(pathname) {
   if (pathname === "/") return "home";
   if (pathname === "/categories"
+    || pathname.startsWith("/product/")
     || pathname === "/shop"
     || pathname === "/health-wellness"
     || CATEGORY_LANDING_PAGES.some((page) => page.route === pathname)) return "categories";
@@ -27,17 +28,16 @@ function getActiveItem(pathname) {
   return "";
 }
 
-export default function MobileNavigation({ cartCount = 0, user }) {
+export default function MobileNavigation({ cartCount = 0, wishlistCount = 0, user }) {
   const location = useLocation();
   const activeItem = getActiveItem(location.pathname);
   const accountTo = user?.role === "customer" ? "/account#profile" : "/login/customer";
-  const cartLabel = String(cartCount);
   const items = [
     { id: "home", label: "Home", to: "/", Icon: House },
     { id: "categories", label: "Categories", to: "/categories", Icon: LayoutGrid },
-    { id: "wishlist", label: "Wishlist", to: "/wishlist", Icon: Heart },
-    { id: "cart", label: "Cart", to: "/cart", Icon: ShoppingCart, badge: cartLabel },
-    { id: "account", label: "Account", to: accountTo, Icon: UserRound },
+    { id: "wishlist", label: "Wishlist", to: "/wishlist", Icon: Heart, badge: wishlistCount },
+    { id: "cart", label: "Cart", to: "/cart", Icon: ShoppingCart, badge: cartCount },
+    { id: "account", label: "My Account", to: accountTo, Icon: UserRound },
   ];
 
   return (
@@ -50,11 +50,11 @@ export default function MobileNavigation({ cartCount = 0, user }) {
             to={to}
             key={id}
             aria-current={isActive ? "page" : undefined}
-            aria-label={id === "cart" ? `Cart, ${cartCount} items` : undefined}
+            aria-label={badge != null ? `${label}, ${badge} ${badge === 1 ? "item" : "items"}` : undefined}
           >
             <span className="mobile-bottom-nav-icon-wrap">
               <Icon className="mobile-bottom-nav-icon" size={22} strokeWidth={1.8} aria-hidden="true" />
-              {badge && <span className="mobile-bottom-nav-badge" aria-live="polite">{badge}</span>}
+              {badge > 0 && <span className="mobile-bottom-nav-badge" aria-live="polite">{badge > 99 ? "99+" : badge}</span>}
             </span>
             <span className="mobile-bottom-nav-label">{label}</span>
           </Link>

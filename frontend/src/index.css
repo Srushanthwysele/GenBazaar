@@ -4439,15 +4439,14 @@ body:has(.hc-page), body:has(.track-order-page), body:has(.account-customer-supp
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 900px) {
   body:has(.mobile-bottom-nav) {
     --mobile-bar-height: 62px;
     --mobile-nav-gap: 8px;
     --mobile-bottom-nav-height: var(--mobile-bar-height);
     --mobile-nav-space: calc(var(--mobile-bottom-nav-height) + var(--mobile-nav-gap) + env(safe-area-inset-bottom));
   }
-  .navbar .nav-actions .profile-menu,
-  .navbar .nav-actions > .cart-btn { display: none !important; }
+  .navbar .nav-actions > .cart-btn { display: none; }
   .mobile-bottom-nav-spacer { display: block; min-height: var(--mobile-nav-space); }
   .mobile-bottom-nav {
     position: fixed;

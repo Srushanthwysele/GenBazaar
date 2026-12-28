@@ -18,6 +18,8 @@ import {
   PaymentStatus,
   Prisma,
   ProductStatus,
+  ShoppingGroupMemberStatus,
+  ShoppingGroupStatus,
   UserStatus,
   VerificationStatus,
 } from '@prisma/client';
@@ -65,6 +67,14 @@ type CheckoutLine = {
 type CheckoutOrderRecord = Prisma.OrderGetPayload<{
   include: typeof ORDER_INCLUDE;
 }>;
+type GroupCartCheckoutItem = Prisma.GroupCartItemGetPayload<{
+  include: {
+    contributions: { include: { member: { select: { userId: true } } } };
+  };
+}>;
+type CheckoutOrderInput = Omit<CreateCheckoutOrderDto, 'items'> & {
+  items?: CreateCheckoutOrderDto['items'];
+};
 
 @Injectable()
 export class CheckoutService implements OnModuleInit, OnModuleDestroy {
@@ -153,14 +163,125 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   async quote(userId: string, input: CheckoutQuoteDto) {
-    return this.prisma.$transaction((tx) =>
-      this.buildQuote(tx, userId, input),
-    );
+    return this.prisma.$transaction((tx) => this.buildQuote(tx, userId, input));
+  }
+
+  async quoteGroup(userId: string, groupId: string, addressId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "ShoppingGroup"
+        WHERE "id" = ${groupId}::uuid FOR UPDATE
+      `;
+      const group = await tx.shoppingGroup.findUnique({
+        where: { id: groupId },
+        select: { ownerId: true, status: true },
+      });
+      if (!group || group.status !== ShoppingGroupStatus.ACTIVE) {
+        throw new NotFoundException('Shopping circle is not available.');
+      }
+      if (group.ownerId !== userId) {
+        throw new UnprocessableEntityException(
+          'Only the circle owner can confirm checkout.',
+        );
+      }
+      const membership = await tx.shoppingGroupMember.findFirst({
+        where: {
+          groupId,
+          userId,
+          status: ShoppingGroupMemberStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (!membership) {
+        throw new NotFoundException('Shopping circle is not available.');
+      }
+      const groupCartItems = await tx.groupCartItem.findMany({
+        where: { groupId },
+        include: {
+          contributions: {
+            where: { member: { status: ShoppingGroupMemberStatus.ACTIVE } },
+          },
+        },
+      });
+      const items = groupCartItems
+        .map((item) => ({
+          productId: item.productId,
+          ...(item.variantId ? { variantId: item.variantId } : {}),
+          quantity: item.contributions.reduce(
+            (total, contribution) => total + contribution.quantity,
+            0,
+          ),
+        }))
+        .filter((item) => item.quantity > 0);
+      if (!items.length) {
+        throw new UnprocessableEntityException(
+          'Add products to the circle cart before checkout.',
+        );
+      }
+      const quote = await this.buildQuote(tx, userId, {
+        addressId,
+        items,
+      });
+      const tier = await tx.groupDiscountTier.findFirst({
+        where: {
+          active: true,
+          minimumAmount: { lte: quote.summary.subtotal },
+        },
+        orderBy: { minimumAmount: 'desc' },
+      });
+      const discount = tier
+        ? new Prisma.Decimal(quote.summary.subtotal)
+            .mul(tier.discountPercent)
+            .div(100)
+            .toDecimalPlaces(2)
+        : new Prisma.Decimal(0);
+      const total = new Prisma.Decimal(quote.summary.subtotal)
+        .minus(discount)
+        .plus(quote.summary.deliveryFee);
+      return {
+        subtotal: quote.summary.subtotal,
+        discount: Number(discount),
+        discountPercent: tier ? Number(tier.discountPercent) : 0,
+        deliveryFee: quote.summary.deliveryFee,
+        total: Number(total.toDecimalPlaces(2)),
+        delivery: quote.delivery,
+      };
+    });
   }
 
   async createOrder(userId: string, input: CreateCheckoutOrderDto) {
+    return this.createOrderInternal(userId, input);
+  }
+
+  async createGroupOrder(
+    userId: string,
+    groupId: string,
+    input: CheckoutOrderInput,
+  ) {
+    return this.createOrderInternal(userId, input, groupId);
+  }
+
+  private async createOrderInternal(
+    userId: string,
+    input: CheckoutOrderInput,
+    groupId?: string,
+  ) {
     const existing = await this.findByRequestId(userId, input.requestId);
-    if (existing) return this.toClientOrder(existing);
+    if (existing) {
+      if (groupId) {
+        const groupOrder = await this.prisma.groupOrder.findFirst({
+          where: { orderId: existing.id, groupId, createdById: userId },
+          select: { id: true },
+        });
+        if (!groupOrder) {
+          throw new ConflictException(
+            'This checkout request belongs to a different order.',
+          );
+        }
+        return { ...this.toClientOrder(existing), groupOrderId: groupOrder.id };
+      }
+      return this.toClientOrder(existing);
+    }
 
     if (
       this.config.get<string>('CASH_ON_DELIVERY_ENABLED')?.toLowerCase() !==
@@ -181,7 +302,86 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       const orderNumber = `DM-${orderId.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
       const created = await this.prisma.$transaction(
         async (tx) => {
-          const quote = await this.buildQuote(tx, userId, input);
+          let groupCartItems: GroupCartCheckoutItem[] = [];
+          let items = input.items ?? [];
+          if (groupId) {
+            await tx.$queryRaw<{ id: string }[]>`
+              SELECT "id" FROM "ShoppingGroup"
+              WHERE "id" = ${groupId}::uuid FOR UPDATE
+            `;
+            const group = await tx.shoppingGroup.findUnique({
+              where: { id: groupId },
+              select: { ownerId: true, status: true },
+            });
+            if (!group || group.status !== ShoppingGroupStatus.ACTIVE) {
+              throw new NotFoundException('Shopping circle is not available.');
+            }
+            if (group.ownerId !== userId) {
+              throw new UnprocessableEntityException(
+                'Only the circle owner can confirm checkout.',
+              );
+            }
+            const member = await tx.shoppingGroupMember.findFirst({
+              where: {
+                groupId,
+                userId,
+                status: ShoppingGroupMemberStatus.ACTIVE,
+              },
+              select: { id: true },
+            });
+            if (!member) {
+              throw new NotFoundException('Shopping circle is not available.');
+            }
+            groupCartItems = await tx.groupCartItem.findMany({
+              where: { groupId },
+              include: {
+                contributions: {
+                  where: {
+                    member: { status: ShoppingGroupMemberStatus.ACTIVE },
+                  },
+                  include: { member: { select: { userId: true } } },
+                },
+              },
+            });
+            items = groupCartItems
+              .map((item) => ({
+                productId: item.productId,
+                ...(item.variantId ? { variantId: item.variantId } : {}),
+                quantity: item.contributions.reduce(
+                  (total, contribution) => total + contribution.quantity,
+                  0,
+                ),
+              }))
+              .filter((item) => item.quantity > 0);
+            if (!items.length) {
+              throw new UnprocessableEntityException(
+                'Add products to the circle cart before checkout.',
+              );
+            }
+          }
+          const quote = await this.buildQuote(tx, userId, {
+            addressId: input.addressId,
+            items,
+            couponCode: input.couponCode,
+          });
+          const discountTier = groupId
+            ? await tx.groupDiscountTier.findFirst({
+                where: {
+                  active: true,
+                  minimumAmount: { lte: quote.summary.subtotal },
+                },
+                orderBy: { minimumAmount: 'desc' },
+              })
+            : null;
+          const discount = discountTier
+            ? new Prisma.Decimal(quote.summary.subtotal)
+                .mul(discountTier.discountPercent)
+                .div(100)
+                .toDecimalPlaces(2)
+            : new Prisma.Decimal(0);
+          const total = new Prisma.Decimal(quote.summary.subtotal)
+            .minus(discount)
+            .plus(quote.summary.deliveryFee);
           for (const line of quote.lines) {
             const reserved = await tx.$executeRaw(
               Prisma.sql`UPDATE "Inventory"
@@ -209,11 +409,21 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
               paymentStatus: PaymentStatus.PENDING,
               subtotal: new Prisma.Decimal(quote.summary.subtotal),
               deliveryFee: new Prisma.Decimal(quote.summary.deliveryFee),
-              discount: new Prisma.Decimal(0),
-              total: new Prisma.Decimal(quote.summary.total),
+              discount,
+              total,
             },
           });
 
+          const groupOrder = groupId
+            ? await tx.groupOrder.create({
+                data: {
+                  groupId,
+                  orderId,
+                  createdById: userId,
+                  discount,
+                },
+              })
+            : null;
           const sellerLines = new Map<string, CheckoutLine[]>();
           for (const line of quote.lines) {
             const sellerId = line.product.business.sellerId;
@@ -235,45 +445,113 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
                 ),
               },
             });
-            await tx.orderItem.createMany({
-              data: lines.map((line) => ({
-                orderId,
-                sellerOrderId: sellerOrder.id,
-                productId: line.product.id,
-                variantId: line.variant?.id ?? null,
-                productName: line.product.name,
-                variantName: line.variant?.name ?? null,
-                unitPrice: new Prisma.Decimal(line.unitPrice),
-                quantity: line.quantity,
-                lineTotal: new Prisma.Decimal(line.lineTotal),
-              })),
-            });
+            for (const line of lines) {
+              const orderItem = await tx.orderItem.create({
+                data: {
+                  orderId,
+                  sellerOrderId: sellerOrder.id,
+                  productId: line.product.id,
+                  variantId: line.variant?.id ?? null,
+                  productName: line.product.name,
+                  variantName: line.variant?.name ?? null,
+                  unitPrice: new Prisma.Decimal(line.unitPrice),
+                  quantity: line.quantity,
+                  lineTotal: new Prisma.Decimal(line.lineTotal),
+                },
+              });
+              if (groupOrder) {
+                const groupItem = groupCartItems.find(
+                  (item) =>
+                    item.productId === line.product.id &&
+                    item.variantId === (line.variant?.id ?? null),
+                );
+                if (!groupItem) {
+                  throw new ConflictException(
+                    'The circle cart changed during checkout. Review it and try again.',
+                  );
+                }
+                const groupOrderItem = await tx.groupOrderItem.create({
+                  data: {
+                    groupOrderId: groupOrder.id,
+                    orderItemId: orderItem.id,
+                    productId: line.product.id,
+                    productName: line.product.name,
+                    variantName: line.variant?.name ?? null,
+                    unitPrice: new Prisma.Decimal(line.unitPrice),
+                    quantity: line.quantity,
+                    lineTotal: new Prisma.Decimal(line.lineTotal),
+                  },
+                });
+                await tx.groupOrderContribution.createMany({
+                  data: groupItem.contributions.map((contribution) => ({
+                    groupOrderItemId: groupOrderItem.id,
+                    userId: contribution.member.userId,
+                    quantity: contribution.quantity,
+                  })),
+                });
+              }
+            }
           }
 
           await tx.payment.create({
             data: {
               orderId,
               provider: 'CASH_ON_DELIVERY',
-              amount: new Prisma.Decimal(quote.summary.total),
+              amount: total,
               status: PaymentStatus.PENDING,
             },
           });
+          if (groupOrder) {
+            await tx.groupPayment.create({
+              data: {
+                groupOrderId: groupOrder.id,
+                payerId: userId,
+                provider: 'CASH_ON_DELIVERY',
+                amount: total,
+                status: PaymentStatus.PENDING,
+              },
+            });
+            await tx.groupCartItem.deleteMany({ where: { groupId } });
+          }
 
-          return tx.order.findUniqueOrThrow({
-            where: { id: orderId },
-            include: ORDER_INCLUDE,
-          });
+          return {
+            order: await tx.order.findUniqueOrThrow({
+              where: { id: orderId },
+              include: ORDER_INCLUDE,
+            }),
+            groupOrderId: groupOrder?.id ?? null,
+          };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
-      return this.toClientOrder(created);
+      const order = this.toClientOrder(created.order);
+      return created.groupOrderId
+        ? { ...order, groupOrderId: created.groupOrderId }
+        : order;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
         const duplicate = await this.findByRequestId(userId, input.requestId);
-        if (duplicate) return this.toClientOrder(duplicate);
+        if (duplicate) {
+          if (groupId) {
+            const groupOrder = await this.prisma.groupOrder.findFirst({
+              where: { orderId: duplicate.id, groupId, createdById: userId },
+              select: { id: true },
+            });
+            if (!groupOrder) {
+              throw new ConflictException(
+                'This checkout request belongs to a different order.',
+              );
+            }
+            return {
+              ...this.toClientOrder(duplicate),
+              groupOrderId: groupOrder.id,
+            };
+          }
+          return this.toClientOrder(duplicate);
+        }
         throw new ConflictException(
           'This checkout request could not be completed. Please try again.',
         );
@@ -346,7 +624,9 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       },
       include: PRODUCT_INCLUDE,
     });
-    const productById = new Map(products.map((product) => [product.id, product]));
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
     const lines: CheckoutLine[] = input.items.map((item) => {
       const product = productById.get(item.productId);
       if (!product) {
@@ -355,7 +635,8 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
         );
       }
       const variant = item.variantId
-        ? product.variants.find((entry) => entry.id === item.variantId) ?? null
+        ? (product.variants.find((entry) => entry.id === item.variantId) ??
+          null)
         : null;
       if (item.variantId && !variant) {
         throw new UnprocessableEntityException(
@@ -471,7 +752,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       paymentStatus:
         order.payments[0]?.status === PaymentStatus.PENDING
           ? 'Pending - cash on delivery'
-          : order.payments[0]?.status ?? order.paymentStatus,
+          : (order.payments[0]?.status ?? order.paymentStatus),
       status: order.status,
       fulfilmentStatus: order.status.toLowerCase(),
       statusHistory: [

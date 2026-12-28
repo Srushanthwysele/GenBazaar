@@ -15,7 +15,10 @@ console.log("Local API", items.length, "products,", records.length, "categories"
 globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.window = {
   location: { pathname: "/", search: "" }, localStorage, sessionStorage, addEventListener() {},
-  matchMedia: () => ({ matches: window.innerWidth <= 900 }),
+  matchMedia: query => ({
+    matches: [...query.matchAll(/(min|max)-width:\s*([\d.]+)px/g)].every(([, bound, width]) =>
+      bound === "min" ? window.innerWidth >= Number(width) : window.innerWidth <= Number(width)),
+  }),
 };
 const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
@@ -32,6 +35,10 @@ const vite = await createServer({
         .replace('useState({ status: "loading", items: [], error: "" })', "useState(window.catalogue)")
         .replace('setActiveNavigation] = useState("")', "setActiveNavigation] = useState(window.menu)")
         .replace("useState(readDeliveryLocation)", "useState(window.delivery)")
+        .replace("user: getDemoSession(), error:", "user: window.actor, error:")
+        .replace('usePersistentArray(CART_STORAGE_KEY, "your cart")', '[window.bag, () => {}, ""]')
+        .replace('usePersistentArray(WISHLIST_STORAGE_KEY, "your wishlist")', '[[{ id: 109 }], () => {}, ""]')
+        .replace("const [flow, setFlow] = useState(null)", 'const [flow, setFlow] = useState("reservation")')
         + "\nexport { allProducts, categories, businesses };";
     },
   }],
@@ -58,6 +65,36 @@ try {
     assert.doesNotMatch(html, /Cannot reach the GenBazaar API|is-coming-soon|category-coming-soon/);
     return html;
   }
+  const actor = { id: "test", name: "Sample Visitor", email: "sample@example.test", role: "customer" };
+  window.bag = [{ ...allProducts[0], quantity: 2, selected: true }];
+  for (const width of [320, 375, 390, 430, 768, 1024, 1440, 1920]) {
+    window.innerWidth = width;
+    window.catalogue = { status: "error", items: [], error: "offline" };
+    window.actor = null;
+    const home = page("/");
+    for (const label of ["brand-navbar", "mobile-category-navigation", "mobile-notifications",
+      "nav-mic-button", "nav-photo-button", "My Account", "Cart, 2 items", "Wishlist, 1 item"]) {
+      assert.ok(home.includes(label), width + " missing " + label);
+    }
+    assert.match(page("/register/customer"), /auth-panel/);
+    assert.match(page("/register/seller"), /seller-registration-mobile-progress/);
+    assert.match(page("/", "MEN"), width <= 900 ? /mega-menu-overlay--category/ : /mega-menu-overlay--navigation/);
+    const shop = page("/shop?categoryId=fashion-men");
+    assert.match(shop, /featured-product-card/);
+    assert.equal(shop.includes('class="ff-discovery"'), width <= 900, "responsive filters at " + width);
+    assert.match(page("/product/109"), /product-purchase-actions/);
+    window.actor = actor;
+    assert.match(page("/cart"), /cart-layout/);
+    assert.match(page("/checkout"), /checkout-layout/);
+    assert.match(page("/account#profile"), /account-menu-toggle/);
+    window.actor = { ...actor, role: "seller", verificationStatus: "approved" };
+    assert.match(page("/seller"), /seller-menu-button/);
+    window.actor = { ...actor, role: "admin", adminRole: "super_admin" };
+    assert.match(page("/admin"), /admin-mobile-menu/);
+    console.log(width, "px responsive component checks passed");
+  }
+  window.actor = null;
+  window.bag = [];
   for (const width of [1440, 390]) {
     window.innerWidth = width;
     window.catalogue = { status: "success", items, error: "" };

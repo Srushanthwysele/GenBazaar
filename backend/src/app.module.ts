@@ -28,6 +28,7 @@ import { NotificationsModule } from './modules/notifications.module';
 import { AdminModule } from './modules/admin.module';
 import { HealthModule } from './health/health.module';
 import { VirtualTryOnModule } from './modules/virtual-try-on.module';
+import { ShoppingGroupsModule } from './modules/shopping-groups.module';
 import { validateEnvironment } from './environment';
 
 @Module({
@@ -62,6 +63,7 @@ import { validateEnvironment } from './environment';
     AdminModule,
     HealthModule,
     VirtualTryOnModule,
+    ShoppingGroupsModule,
   ],
   controllers: [AppController],
   providers: [
