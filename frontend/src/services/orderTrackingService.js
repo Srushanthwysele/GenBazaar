@@ -120,7 +120,7 @@ export const orderTrackingService = {
         { key: "placed", label: "Order Placed", at: now },
         { key: "confirmed", label: "Order Confirmed", at: now },
       ],
-      items: [{ id: 1, name: "Hand-thrown ceramic cup", category: "Kitchen", seller: "Telugu Handicrafts", price: 890, quantity: 1, image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85" }],
+      items: [{ id: 1, name: "Stainless Steel Glasses", category: "Kitchen", seller: "Annapurna Steel House", price: 890, quantity: 1, image: "/images/products/kitchen/stainless-steel-glasses.webp" }],
       summary: { grandTotal: 890 },
       demoOrder: true,
     };

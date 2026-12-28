@@ -54,7 +54,7 @@ export default function HomeHero() {
           viewBox="830 173 770 490"
           preserveAspectRatio="xMidYMid slice"
           role="img"
-          aria-label="A local storefront with produce, homeware and handmade textiles"
+          aria-label="A local storefront with produce and homeware"
         >
           <image href="/home-page-reference.png" width="1622" height="768" />
         </svg>

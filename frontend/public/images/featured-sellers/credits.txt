@@ -18,4 +18,3 @@ books-stationery.jpg - https://www.pexels.com/photo/display-at-bookstore-2013133
 toys-games.jpg - https://www.pexels.com/photo/firetruck-in-toys-store-19599295/
 automotive.jpg - https://www.pexels.com/photo/man-walking-in-front-of-a-store-with-car-parts-16232885/
 jewellery-accessories.jpg - https://www.pexels.com/photo/interior-of-a-jewellery-shop-11048312/
-local-handmade-products.jpg - https://www.pexels.com/photo/colorful-artisan-shop-with-decorative-masks-32214847/

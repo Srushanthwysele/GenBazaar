@@ -124,7 +124,6 @@ import {
   requestSellerBusinessActivation,
   updateSellerBusinessProfile,
 } from "./modules/seller/businessProfileService.js";
-import { mapStorefrontCategories } from "./modules/customer/storefrontCategoryMapper.js";
 import { fetchCartAvailability, getCartAvailability, getCartAvailabilityLabel, getCheckoutAvailabilityRefreshIds, isDatabaseCartItem, markCartAvailability, mergeCartAvailability } from "./services/cartAvailability";
 import { isScratchRewardCode, markCustomerScratchRewardUsed } from "./services/scratchRewards";
 import { isDemoVoucherCode, markCustomerDemoVoucherUsed } from "./services/rewardsHub";
@@ -147,6 +146,7 @@ import { clearRecentlyViewed, getRecentlyViewedIds, recordRecentlyViewed, RECENT
 import { getSimilarProducts } from "./modules/customer/recommendationService";
 import { getProductById, getProductRecommendations, getCatalogue } from "./services/productService";
 import { isDatabaseProductId } from "./services/catalogueMapper";
+import { createDemoOrder } from "./services/demoCheckout.js";
 import { MarketplaceDemoContext } from "./marketplaceContext";
 import { categoryCounts, resolveCatalogueDisplay } from "./services/catalogueDisplay";
 import MegaMenu from "./modules/customer/components/MegaMenu";
@@ -195,6 +195,7 @@ import {
 } from "./modules/customer/sareeFilters";
 import {
   CATEGORY_NAVIGATION,
+  DESKTOP_CATEGORY_NAVIGATION,
   buildCategoryBrowseUrl,
   getCategoryGroup,
   getCategoryGroupsForNavigation,
@@ -208,6 +209,7 @@ import {
 import {
   CATEGORY_LANDING_PAGES,
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
+  HANDMADE_PRODUCTS,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
 import {
@@ -303,8 +305,9 @@ const categories = [
   { id: "toys-games", name: "Toys & Games", image: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "automotive", name: "Automotive", image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "jewellery-accessories", name: "Jewellery & Accessories", image: "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
-  { id: "local-handmade-products", name: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: HEALTHCARE_CATEGORY_ID, name: HEALTHCARE_CATEGORY_NAME, image: HEALTHCARE_SUBCATEGORIES[3].image, requiresFssai: false, requiresHealthcareReview: true, subcategories: HEALTHCARE_SUBCATEGORIES.map(({ name }) => name) },
+  { id: "local-handmade-products", name: "Local & Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", requiresFssai: false },
+  { id: "handmade-products", name: "Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", route: "/handmade-products", requiresFssai: false },
 ];
 const demoCategories = categories.map((category) => ({
   ...category,
@@ -313,31 +316,47 @@ const demoCategories = categories.map((category) => ({
 
 function getCategoryHref(category) {
   if (category?.id === HEALTHCARE_CATEGORY_ID || category?.name === HEALTHCARE_CATEGORY_NAME) return "/health-wellness";
+  if (category?.route) return category.route;
   return category?.id ? `/shop?categoryId=${encodeURIComponent(category.id)}` : "/shop";
 }
 
 const products = [
-  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Telugu Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
-  { id: 2, name: "Woven market tote", price: 1250, seller: "Telugu Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
   { id: 3, name: "Small-batch granola", price: 640, seller: "Ramu Kirana", category: "Grocery & Essentials", image: null, hoverImage: null },
-  { id: 4, name: "Botanical soy candle", price: 980, seller: "Telugu Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
 ];
 
 const businesses = createMarketplaceBusinesses(categories);
 const demoFeaturedSellers = createDemoSellerProfiles(categories, businesses);
 const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
-const allProducts = createBusinessCatalog(businesses, products, demoFeaturedProducts);
+const allProducts = [...createBusinessCatalog(businesses, products, demoFeaturedProducts), ...HANDMADE_PRODUCTS];
 const demoStoreCounts = new Map();
 for (const product of allProducts) {
   demoStoreCounts.set(product.businessId, (demoStoreCounts.get(product.businessId) || 0) + 1);
 }
+const getCatalogProduct = (product) => allProducts.find((entry) => entry.id === product.id) || product;
 const productImage = (product) => product?.image || allProducts.find((entry) => entry.id === product?.id)?.image || null;
 
 function ProductThumbnail({ product, placeholderClassName, imageClassName, loading = "lazy" }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const image = resolveApiAssetUrl(productImage(product));
-  if (image && !imageFailed) {
-    return <img className={imageClassName} src={image} alt={product.name} loading={loading} onError={() => setImageFailed(true)} />;
+  const [imageSource, setImageSource] = useState(resolveApiAssetUrl(productImage(product)));
+  const fallbackImage = product?.isDemoListing && product.categoryId
+    ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+    : null;
+
+  useEffect(() => {
+    setImageSource(resolveApiAssetUrl(productImage(product)));
+    setImageFailed(false);
+  }, [product?.id, product?.image]);
+
+  function handleImageError() {
+    if (fallbackImage && imageSource !== fallbackImage) {
+      setImageSource(fallbackImage);
+      return;
+    }
+    setImageFailed(true);
+  }
+
+  if (imageSource && !imageFailed) {
+    return <img className={imageClassName} src={imageSource} alt={product.name} loading={loading} onError={handleImageError} />;
   }
   return (
     <span className={placeholderClassName} role="img" aria-label={`${product.name}: product photo unavailable`}>
@@ -371,15 +390,6 @@ const homeCampaigns = [
     action: "Explore fashion",
     image: "/images/business-categories/fashion-women.jpg",
     alt: "Colorful clothing displayed at an Indian market.",
-  },
-  {
-    eyebrow: "Made by hand",
-    title: "Meet the makers behind your finds.",
-    description: "Discover craft, care and character from independent creators.",
-    category: "Local & Handmade Products",
-    action: "Shop handmade",
-    image: "/images/business-categories/local-handmade-products.jpg",
-    alt: "An Indian potter shaping a traditional clay vessel.",
   },
   {
     eyebrow: "Neighbourhood finds",
@@ -1052,7 +1062,6 @@ function Icon({ name, size = 20, className = "" }) {
     shirt: <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></>,
     device: <><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>,
     home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></>,
-    handmade: <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/></>,
     lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
     headset: <><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></>,
     chevron: <path d="m7 10 5 5 5-5"/>,
@@ -1109,7 +1118,6 @@ function ShopCategoryIcon({ id }) {
     "toys-games": <><path d="M8 8h8a5 5 0 0 1 5 5v3a3 3 0 0 1-5 2l-2-2h-4l-2 2a3 3 0 0 1-5-2v-3a5 5 0 0 1 5-5Z"/><path d="M8 11v4m-2-2h4M16 12h.01M18 14h.01"/></>,
     automotive: <><path d="m5 11 2-5h10l2 5 2 2v5h-2M5 18H3v-5l2-2"/><path d="M5 11h14M7 18h10"/><circle cx="7" cy="16" r="1"/><circle cx="17" cy="16" r="1"/></>,
     "jewellery-accessories": <><path d="M5 8 8 4h8l3 4-7 12L5 8Z"/><path d="M5 8h14M8 4l4 4 4-4"/></>,
-    "local-handmade-products": <><path d="M12 3 20 8v8l-8 5-8-5V8l8-5Z"/><path d="m8 10 4 2 4-2M12 12v5"/></>
   };
   return <svg className="shop-category-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{drawings[id]}</svg>;
 }
@@ -1276,8 +1284,6 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const profileOpenedAtRef = useRef(0);
   const profilePointerTypeRef = useRef("");
   const [activeNavigation, setActiveNavigation] = useState("");
-  const [overflowNavigationLabels, setOverflowNavigationLabels] = useState([]);
-  const navWidthsRef = useRef({});
   const navigate = useNavigate();
   const location = useLocation();
   const compactSearch = useMobileFashion();
@@ -1328,29 +1334,18 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       subcategories.forEach((subcategory) => includedSubcategoryKeys.add(`${groupId}:${subcategory.id}`));
       groups.push({ ...source, name: name || source.name, subcategories });
     };
-    const overflowGroups = overflowNavigationLabels.flatMap((label) => {
-      if (label === "HEALTH & WELLNESS") return healthcareMegaMenuGroups;
-      if (desktopMore) return [];
-      const item = CATEGORY_NAVIGATION.find((category) => category.label === label);
-      return item ? getCategoryGroupsForNavigation(item) : [];
-    });
-    overflowGroups.forEach((categoryGroup) => {
-      if (categoryGroup.id.startsWith("healthcare-")) {
-        groups.push(categoryGroup);
-      } else {
-        addGroup(categoryGroup.id);
-      }
-    });
-
     addGroup("electronics", ["mobiles"], "Mobiles");
     addGroup("home-kitchen-furniture", ["kitchenware"], "Kitchen");
     addGroup("jewellery-accessories");
     addGroup("books-stationery-learning");
     addGroup("kids-baby-toys", ["kids-toys"], "Toys & Games");
+    addGroup("footwear");
     addGroup("automotive");
     addGroup("mens-fashion", ["mens-bags"], "Bags & Luggage");
     addGroup("home-kitchen-furniture", ["pet-supplies"], "Pet Supplies");
-    addGroup("local-handmade-products");
+    for (const groupId of CATEGORY_NAVIGATION.find((item) => item.label === "MORE")?.groupIds || []) {
+      addGroup(groupId);
+    }
     return groups;
   })();
 
@@ -1434,52 +1429,22 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   }, []);
 
   const activeNavigationItem = CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation);
+  const activeNavigationRoute = activeNavigationItem?.route
+    || (!activeNavigationItem?.groupIds?.length ? CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[activeNavigation] : "");
+  const activeNavigationCategory = categories.find((item) => item.id === activeNavigationItem?.categoryId);
   const activeNavigationViewAllHref = activeNavigation === "HEALTH & WELLNESS"
     ? `/shop?category=${encodeURIComponent(HEALTHCARE_CATEGORY_NAME)}`
     : activeNavigation === "MORE"
       ? "/shop"
-      : activeNavigationItem
-        ? buildCategoryBrowseUrl(activeNavigationItem.groupIds)
-        : "";
+      : activeNavigationCategory
+        ? `/shop?category=${encodeURIComponent(activeNavigationCategory.name)}`
+        : activeNavigationRoute
+          ? activeNavigationRoute
+          : activeNavigationItem
+            ? buildCategoryBrowseUrl(activeNavigationItem.groupIds)
+            : "";
   useEffect(() => () => window.clearTimeout(profileCloseTimerRef.current), []);
   useEffect(() => () => window.clearTimeout(navCloseTimerRef.current), []);
-
-  useEffect(() => {
-    const nav = navCategoryRef.current;
-    if (!nav || typeof ResizeObserver === "undefined") return undefined;
-    const search = searchFormRef.current;
-    if (!search) return;
-    const measure = () => {
-      if (!nav.clientWidth || !search.clientWidth) return;
-      // Search grows into spare space. Include it when deciding which links fit
-      // so a wider viewport can restore categories previously moved into MORE.
-      const spare = search.getBoundingClientRect().width - parseFloat(getComputedStyle(search).minWidth);
-      const availableWidth = nav.getBoundingClientRect().width + spare;
-      for (const button of nav.querySelectorAll(".nav-category-link")) {
-        const label = button.dataset.navLabel;
-        if (label) navWidthsRef.current[label] = button.getBoundingClientRect().width;
-      }
-      const gap = Number.parseFloat(getComputedStyle(nav).columnGap || getComputedStyle(nav).gap) || 0;
-      const core = CATEGORY_NAVIGATION.filter((item) => item.label !== "MORE");
-      let width = core.reduce((sum, item) => sum + (navWidthsRef.current[item.label] || item.label.length * 8), 0)
-        + (navWidthsRef.current.MORE || 55) + gap * core.length;
-      const hidden = [];
-      const priority = core.find(item => item.label === "HEALTH & WELLNESS");
-      const collapseOrder = core.filter(item => item !== priority).reverse();
-      if (priority) collapseOrder.push(priority);
-      for (const item of collapseOrder) {
-        if (width <= availableWidth) break;
-        hidden.unshift(item.label);
-        width -= (navWidthsRef.current[item.label] || item.label.length * 8) + gap;
-      }
-      setOverflowNavigationLabels((current) => current.join("|") === hidden.join("|") ? current : hidden);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(nav);
-    observer.observe(search);
-    measure();
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     setProfileOpen(false);
@@ -1556,13 +1521,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
       const direction = event.key === "ArrowRight" ? 1 : -1;
-      const nextIndex = (index + direction + CATEGORY_NAVIGATION.length) % CATEGORY_NAVIGATION.length;
-      navTriggerRefs.current[CATEGORY_NAVIGATION[nextIndex].label]?.focus();
+      const nextIndex = (index + direction + DESKTOP_CATEGORY_NAVIGATION.length) % DESKTOP_CATEGORY_NAVIGATION.length;
+      navTriggerRefs.current[DESKTOP_CATEGORY_NAVIGATION[nextIndex].label]?.focus();
     }
   }
 
   function navigateToCategoryLanding(item, landingRoute) {
     if (!landingRoute) {
+      if (item.categoryId) {
+        const category = categories.find((entry) => entry.id === item.categoryId);
+        window.clearTimeout(navCloseTimerRef.current);
+        setActiveNavigation("");
+        navigate(`/shop?category=${encodeURIComponent(category?.name || item.label)}`);
+        window.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
       toggleCategoryNavigation(item);
       return;
     }
@@ -2135,8 +2108,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
           onPointerLeave={scheduleCloseCategoryNavigation}
         >
-          {CATEGORY_NAVIGATION.filter((item) => item.label === "MORE" || !overflowNavigationLabels.includes(item.label)).map((item, index) => {
-            const landingRoute = CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
+          {DESKTOP_CATEGORY_NAVIGATION.map((item, index) => {
+            const landingRoute = item.route || CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
             return (
             <button
               key={item.label}
@@ -2472,12 +2445,14 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
         </nav>
         </div>
         <nav className="mobile-category-navigation" aria-label="Browse categories">
+          <Link to="/categories">All categories</Link>
           {CATEGORY_NAVIGATION.map((item) => {
-            const landingRoute = CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
+            const landingRoute = item.route || CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
             return (
             <button
               type="button"
               key={item.label}
+              data-nav-label={item.label}
               aria-expanded={activeNavigation === item.label}
               aria-controls="category-mega-menu-panel"
               aria-current={location.pathname === landingRoute ? "page" : undefined}
@@ -2490,7 +2465,6 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             </button>
             );
           })}
-          <Link to="/categories">All categories</Link>
         </nav>
         {activeNavigation && !pickerOnly && (
           <MegaMenu
@@ -2501,6 +2475,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
               { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today's surprise" },
+              { href: "/shop?category=Local%20%26%20Handmade%20Products", label: "Local & Handmade", description: "Shop products from local makers" },
+              { href: "/handmade-products", label: "Handmade Products", description: "Explore the handmade demo collection" },
             ] : []}
             groups={activeNavigation === "HEALTH & WELLNESS"
               ? healthcareMegaMenuGroups
@@ -2555,9 +2531,9 @@ function Drawer({ open, onClose }) {
 }
 
 function CategoryCard({ category }) {
-
+  const href = category.route || `/shop?categoryId=${encodeURIComponent(category.id)}`;
   return (
-    <Link className="category-card" to={`/shop?categoryId=${encodeURIComponent(category.id)}`}>
+    <Link className="category-card" to={href}>
       <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
       <h3>{category.name}</h3>
     </Link>
@@ -3341,7 +3317,6 @@ function CategoryIllustration({ categoryId, size = 42 }) {
     "toys-games": <><path d="M8 8h8a5 5 0 0 1 4.7 6.7l-1.1 3.1a2 2 0 0 1-3.2.8L13 16h-2l-3.4 2.6a2 2 0 0 1-3.2-.8l-1.1-3.1A5 5 0 0 1 8 8Z" /><path d="M7 11v4m-2-2h4m7-1h.01M18 14h.01" /></>,
     automotive: <><path d="m5 11 2-5h10l2 5 2 2v6h-2v-2H5v2H3v-6l2-2Z" /><path d="M7 14h.01M17 14h.01M7 11h10" /></>,
     "jewellery-accessories": <><circle cx="12" cy="14" r="7" /><path d="m8 4 4-2 4 2-4 4-4-4Zm4 3v3" /></>,
-    "local-handmade-products": <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z" /></>,
   };
   return <svg className="category-illustration" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{illustrations[categoryId] || <><path d="M3 10h18l-1.6-6H4.6L3 10Z" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>}</svg>;
 }
@@ -3366,7 +3341,6 @@ function Businesses() {
     ["toys-games", "Toys & Games"],
     ["automotive", "Automotive"],
     ["jewellery-accessories", "Jewellery & Accessories"],
-    ["local-handmade-products", "Local & Handmade"],
     [HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME],
   ];
 
@@ -3762,7 +3736,15 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
     <main className="inner-page product-detail">
       <div className="detail-left-column">
         <div ref={galleryRef} className="detail-gallery" style={{ viewTransitionName: `product-image-${product.id}` }}>
-          <ProductGallery key={selectedColor} images={images} productName={product.name} onImageChange={setCurrentImage} />
+          <ProductGallery
+            key={selectedColor}
+            images={images}
+            productName={product.name}
+            onImageChange={setCurrentImage}
+            fallbackImage={product.isDemoListing && product.categoryId
+              ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+              : null}
+          />
           <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
           <VirtualTryOn product={{ ...variant, image: activeImage?.src || product.image }} user={cartState?.user} />
         </div>
@@ -4750,11 +4732,28 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
 
 function Checkout(props) {
   const [flow, setFlow] = useState(null);
+  const [selectedCartType, setSelectedCartType] = useState("");
   const isApiCustomer = Boolean(props.isApiCustomer);
+  const demoItems = props.cart.filter((item) => !isDatabaseProductId(item.id));
+  const databaseItems = props.cart.filter((item) => isDatabaseProductId(item.id));
+  const hasMixedCart = demoItems.length > 0 && databaseItems.length > 0;
+  const cartType = hasMixedCart
+    ? selectedCartType
+    : databaseItems.length > 0 ? "database" : "demo";
+  const checkoutCart = cartType === "demo" ? demoItems : databaseItems;
+  const isDemoCheckout = cartType === "demo";
+  const isPersistentCart = isApiCustomer
+    && props.cartSyncStatus === "ready"
+    && checkoutCart.length > 0
+    && checkoutCart.every((item) => item.cartItemId);
 
   useEffect(() => {
     let active = true;
-    if (!isApiCustomer) {
+    if (hasMixedCart && !selectedCartType) {
+      setFlow("choose");
+      return () => { active = false; };
+    }
+    if (isDemoCheckout || !isApiCustomer) {
       setFlow("reservation");
       return () => { active = false; };
     }
@@ -4765,11 +4764,13 @@ function Checkout(props) {
         if (active) setFlow(error?.status === 404 || error?.status === 405 ? "reservation" : "account");
       });
     return () => { active = false; };
-  }, [isApiCustomer]);
+  }, [hasMixedCart, isApiCustomer, isDemoCheckout, selectedCartType]);
 
+  if (flow === "choose") return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Separate checkout</span><h1>Choose which items to check out</h1><p>Demo items are confirmed locally only. Database items continue through the existing real checkout.</p><div className="checkout-step-actions"><button type="button" className="button primary" onClick={() => setSelectedCartType("demo")}>Check out {demoItems.length} demo item{demoItems.length === 1 ? "" : "s"}</button><button type="button" className="button secondary" onClick={() => setSelectedCartType("database")}>Check out {databaseItems.length} database item{databaseItems.length === 1 ? "" : "s"}</button><Link className="text-link" to="/cart">Return to cart</Link></div></div></main>;
   if (!flow) return <main className="inner-page checkout" role="status"><p>Checking checkout availability…</p></main>;
-  if (flow === "reservation") return <ReservationCheckout {...props} />;
-  return <AccountCheckout {...props} />;
+  const checkoutProps = { ...props, cart: checkoutCart, isDemoCheckout, isPersistentCart };
+  if (flow === "reservation") return <ReservationCheckout {...checkoutProps} />;
+  return <AccountCheckout {...checkoutProps} />;
 }
 
 function ReservationCheckout({
@@ -4787,6 +4788,7 @@ function ReservationCheckout({
   cartSyncStatus,
   cartSyncError,
   onRefreshCustomerCart,
+  isDemoCheckout = false,
 }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
@@ -4810,6 +4812,7 @@ function ReservationCheckout({
     && !isPrescriptionCartLineValid(item, prescriptionRequests, user),
   );
   const demoGiftCardInCart = cart.some((item) => item.isDemoGiftCard);
+  const restrictedDemoItem = isDemoCheckout && cart.some((item) => item.isPurchaseRestricted);
   const mixedCartTypes = databaseItems.length > 0 && databaseItems.length < cart.length;
   const databaseCheckoutWithoutApiSession = databaseItems.length === cart.length && !isApiCustomer;
   const firstAddress = user.addresses?.[0];
@@ -4836,7 +4839,7 @@ function ReservationCheckout({
   }
 
   return <main className="inner-page checkout">
-    <div className="page-heading"><div><span className="eyebrow">Checkout</span><h1>Delivery details</h1></div></div>
+    <div className="page-heading"><div><span className="eyebrow">{isDemoCheckout ? "Demo checkout" : "Checkout"}</span><h1>Delivery details</h1></div></div>
     <div className="checkout-layout">
       <form onSubmit={async (event) => {
         event.preventDefault();
@@ -4911,10 +4914,33 @@ function ReservationCheckout({
             setSubmitting(false);
           }
         }
+        const placedAt = new Date().toISOString();
+        if (isDemoCheckout) {
+          const reference = `DEMO-${crypto.randomUUID().toUpperCase()}`;
+          try {
+            await onPlaceOrder(createDemoOrder({
+              id: `demo-order-${reference.slice(5).toLowerCase()}`,
+              reference,
+              placedAt,
+              cart,
+              user,
+              summary,
+              pincode: deliveryLocation?.pinCode || "",
+              deliveryCity: deliveryLocation?.city || "",
+              customerName: String(formData.get("fullName") || ""),
+              mobile: String(formData.get("mobile") || ""),
+              address: String(formData.get("address") || ""),
+              deliveryOption: String(formData.get("deliveryOption") || "seller"),
+            }));
+          } catch (error) {
+            setCheckoutError(error instanceof Error ? error.message : "Could not simulate this demo order.");
+          }
+          return;
+        }
         await onPlaceOrder({
           id: crypto.randomUUID(),
           orderNumber: `GB-${Math.floor(100000 + Math.random() * 900000)}`,
-          placedAt: new Date().toISOString(),
+          placedAt,
           customerId: user.id,
           items: cart.map((item) => ({ ...item })),
           summary,
@@ -4929,8 +4955,8 @@ function ReservationCheckout({
           fulfilmentStatus: "confirmed",
           paymentStatus: "Demo payment not collected",
           statusHistory: [
-            { key: "placed", label: "Order Placed", at: new Date().toISOString() },
-            { key: "confirmed", label: "Order Confirmed", at: new Date().toISOString() },
+            { key: "placed", label: "Order Placed", at: placedAt },
+            { key: "confirmed", label: "Order Confirmed", at: placedAt },
           ],
         });
       }}>
@@ -4946,7 +4972,7 @@ function ReservationCheckout({
           <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
           <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
         </fieldset>
-        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}>{submitting ? "Reserving stock…" : "Place order"}</button>
+        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || restrictedDemoItem || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}>{submitting ? "Reserving stock…" : isDemoCheckout ? "Simulate demo order" : "Place order"}</button>
         {isApiCustomer && databaseItems.length > 0 && !isPersistentCart && <p className="checkout-stock-warning" role={cartSyncError ? "alert" : "status"}>{cartSyncError || (cartSyncStatus === "loading" ? "Loading your saved cart…" : "Your cart must finish syncing before checkout.")}</p>}
         {mixedCartTypes && <p className="checkout-stock-warning" role="alert">Choose database products or demo products separately to continue checkout.</p>}
         {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError} <Link to="/cart">Return to cart to update quantities.</Link></p>}
@@ -4957,7 +4983,7 @@ function ReservationCheckout({
         {invalidPrescription && <p className="checkout-stock-warning" role="alert">A simulated approval for this exact product and quantity is required. This demo does not provide genuine pharmacist review or medicine fulfillment.</p>}
         {demoGiftCardInCart && <p className="checkout-stock-warning" role="alert">Gift card previews are for cart demonstration only. Gift card purchase and checkout are not enabled.</p>}
         {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
-        <p className="payment-note">Payment gateway not configured. This order flow uses a confirmation placeholder.</p>
+        <p className="payment-note">{isDemoCheckout ? "Demo only: no real order, payment, or inventory reservation will be created." : "Payment gateway not configured. This order flow uses a confirmation placeholder."}</p>
       </form>
       <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} authoritativeSummary={isPersistentCart ? makeAuthoritativeCartSummary(cart) : null} />
     </div>
@@ -4995,7 +5021,7 @@ function OrderConfirmation({ orders, onCancelOrder }) {
   if (!order) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Order unavailable</span><h1>We couldn’t find that order.</h1><Link className="button primary" to="/orders">View order history</Link></div></main>;
   const pending = order.supportsCancellation && (backendOrder?.status === "placed" || backendOrder?.reservationStatus === "reserved");
   return <main className="inner-page order-confirmation">
-    <div className="empty-state success"><span>✓</span><span className="eyebrow">{pending ? "Stock reserved" : "Order placed"}</span><h1>Thank you, {order.customerName}.</h1><p>Your order <b>{order.orderNumber}</b> {pending ? "has reserved stock. Payment is pending." : "has been placed."}</p><p>Order ID: <b>{order.id}</b></p><p>Payment status: <b>{order.paymentStatus || "Pending"}</b></p>{order.deliveryDate && <p>Estimated delivery: <b>{new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(order.deliveryDate))}</b></p>}</div>
+    <div className="empty-state success"><span>✓</span><span className="eyebrow">{order.isDemoOrder ? "Demo order simulated" : pending ? "Stock reserved" : "Order placed"}</span><h1>{order.isDemoOrder ? `Your demo order is ready, ${order.customerName}.` : `Thank you, ${order.customerName}.`}</h1><p>{order.isDemoOrder ? <>Demo reference <b>{order.orderNumber}</b>. No real order was created and no payment was collected.</> : <>Your order <b>{order.orderNumber}</b> {pending ? "has reserved stock. Payment is pending." : "has been placed."}</>}</p><p>{order.isDemoOrder ? "Demo order ID" : "Order ID"}: <b>{order.id}</b></p><p>Payment status: <b>{order.paymentStatus || "Pending"}</b></p>{order.deliveryDate && <p>Estimated delivery: <b>{new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(order.deliveryDate))}</b></p>}</div>
     {order.supportsCancellation && pending && !cancelled && <div className="order-confirmation-actions"><button type="button" className="button secondary" onClick={cancelPendingCheckout}>Cancel pending checkout</button></div>}
     {order.supportsCancellation && cancelled && <p className="seller-form-success" role="status">Pending checkout cancelled. Reserved stock was released.</p>}
     {order.supportsCancellation && cancelError && <p className="checkout-stock-warning" role="alert">{cancelError}</p>}
@@ -5003,7 +5029,7 @@ function OrderConfirmation({ orders, onCancelOrder }) {
       <div><h2>Items in this order</h2>{order.items.map((item) => <article className="order-confirmation-item" key={productVariantKey(item)}><ProductThumbnail product={item} placeholderClassName="cart-item-image-placeholder" /><div><b>{item.name}</b><span>{cartVariantLabel(item)}{cartVariantLabel(item) ? " · " : ""}Qty {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div></article>)}</div>
       <div className="order-summary"><h2>Order summary</h2><OrderBreakdown summary={order.summary} /><p className="order-delivery-address"><b>Delivering to</b><br />{order.customerName}{order.mobile ? ` · ${order.mobile}` : ""}<br />{order.address}<br />{[order.deliveryCity, order.pincode].filter(Boolean).join(" · ")}</p></div>
     </section>
-    <div className="order-confirmation-actions"><Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link><Link className="button secondary" to="/shop">Continue shopping</Link></div>
+    <div className="order-confirmation-actions">{!order.isDemoOrder && <Link className="button primary" to={`/track-order/${order.id}`}>Track Order</Link>}<Link className="button secondary" to="/shop">Continue shopping</Link></div>
   </main>;
 }
 
@@ -8561,7 +8587,7 @@ function SellerBusinessProfile({ user }) {
               <label className="seller-profile-field" htmlFor="shop-name">Shop name <span>Required</span><input id="shop-name" value={profile.shopName} onChange={(event) => updateProfile("shopName", event.target.value)} required maxLength={100} placeholder="Enter your shop name" /></label>
               <label className="seller-profile-field" htmlFor="shop-owner">Owner name<input id="shop-owner" value={profile.ownerName} onChange={(event) => updateProfile("ownerName", event.target.value)} maxLength={100} placeholder="Enter the owner's name" /></label>
               <label className="seller-profile-field" htmlFor="business-type">Business type<select id="business-type" value={profile.businessType} onChange={(event) => updateProfile("businessType", event.target.value)}><option value="">Choose business type</option>{Object.entries(SELLER_TYPES).map(([id, type]) => <option value={id} key={id}>{type.label}</option>)}</select></label>
-              <label className="seller-profile-field" htmlFor="shop-subcategory">Subcategory<input id="shop-subcategory" value={profile.subcategory} onChange={(event) => updateProfile("subcategory", event.target.value)} maxLength={80} placeholder="Example: handmade home goods" /></label>
+              <label className="seller-profile-field" htmlFor="shop-subcategory">Subcategory<input id="shop-subcategory" value={profile.subcategory} onChange={(event) => updateProfile("subcategory", event.target.value)} maxLength={80} placeholder="Example: home goods" /></label>
               <label className="seller-profile-field" htmlFor="shop-established">Year established<input id="shop-established" type="number" min="1800" max={new Date().getFullYear()} value={profile.yearEstablished} onChange={(event) => updateProfile("yearEstablished", event.target.value)} placeholder="Example: 2018" /></label>
               <label className="seller-profile-field seller-profile-wide" htmlFor="shop-description">Shop description<textarea id="shop-description" rows={4} maxLength={800} value={profile.description} onChange={(event) => updateProfile("description", event.target.value)} placeholder="Tell people what makes your shop special." /></label>
             </div>
@@ -9875,7 +9901,6 @@ export default function App() {
   const [deliveryState, setDeliveryState] = useState(readDeliveryLocation);
   const [deliveryPickerRequest, setDeliveryPickerRequest] = useState(0);
   const [managedCategories, setManagedCategories] = useState([]);
-  const [storefrontCategories, setStorefrontCategories] = useState([]);
   const [categoryLoading, setCategoryLoading] = useState(true);
   const [categoryLoadError, setCategoryLoadError] = useState("");
   const [sellerProducts, setSellerProducts] = useState([]);
@@ -9897,13 +9922,11 @@ export default function App() {
         }
         if (!active) return;
         setManagedCategories(mapSellerProductCategories(records));
-        setStorefrontCategories(mapStorefrontCategories(records, categories));
         setCategoryLoadError("");
       })
       .catch((error) => {
         if (active) {
           setManagedCategories([]);
-          setStorefrontCategories([]);
           setCategoryLoadError(
             error instanceof Error ? error.message : "Could not load product categories.",
           );
@@ -9934,22 +9957,20 @@ export default function App() {
     setGuestCart(nextItems.filter((item) => !isDatabaseCartItem(item)));
   }
   const apiWishlistSession = isBackendSession() && authState.user?.role === "customer";
-  const wishlistEntries = apiWishlistSession ? backendWishlistEntries : guestWishlistEntries;
+  const wishlistEntries = apiWishlistSession
+    ? [...backendWishlistEntries, ...guestWishlistEntries.filter((entry) => !isDatabaseProductId(entry.id))]
+    : guestWishlistEntries;
   const wishlist = wishlistEntries.map((entry) => entry.id);
   function setWishlistEntries(updater) {
     if (apiWishlistSession) {
-      setBackendWishlistEntries(updater);
-      setGuestWishlistEntries((guestItems) => {
-        if (typeof updater === "function") return updater(guestItems);
-        return Array.isArray(updater)
-          ? updater.filter((entry) => !isDatabaseProductId(entry.id))
-          : updater;
-      });
+      const nextEntries = typeof updater === "function" ? updater(wishlistEntries) : updater;
+      setBackendWishlistEntries(nextEntries.filter((entry) => isDatabaseProductId(entry.id)));
+      setGuestWishlistEntries(nextEntries.filter((entry) => !isDatabaseProductId(entry.id)));
       return;
     }
     setGuestWishlistEntries(updater);
   }
-  const [catalogueState, setCatalogueState] = useState({ status: "loading", items: [], error: "" });
+  const [catalogueState, setCatalogueState] = useState({ status: "success", items: [], error: "" });
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -10023,31 +10044,6 @@ export default function App() {
       active = false;
     };
   }, [apiCartSession, authState.user?.id, cartSyncRequest, setGuestCart]);
-
-  useEffect(() => {
-    let active = true;
-    getCatalogue()
-      .then((items) => {
-        if (!active) return;
-        setCatalogueState({
-          status: "success",
-          items,
-          error: "",
-        });
-      })
-      .catch((error) => {
-        if (active) {
-          setCatalogueState({
-            status: "error",
-            items: [],
-            error: error instanceof Error ? error.message : "Could not load the database catalogue.",
-          });
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [location.pathname]);
 
   useEffect(() => {
     if (!apiWishlistSession) {
@@ -10534,25 +10530,13 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistEntries.length;
-  const { products: catalogueProducts, isDemoFallback } = resolveCatalogueDisplay(
-    catalogueState, allProducts, import.meta.env.DEV || import.meta.env.VITE_DEMO_CATALOGUE === "true",
-  );
+  const { products: catalogueProducts, isDemoFallback } = resolveCatalogueDisplay(catalogueState, allProducts, true);
   const catalogueStatus = isDemoFallback ? "demo" : catalogueState.status;
   const showCatalogueNotice = isDemoFallback && (
     location.pathname === "/" || CATEGORY_LANDING_PAGES.some(page => page.route === location.pathname)
     || /^\/(shop|categories|health-wellness|businesses|business|product|virtual-try-on|image-search|cart|wishlist)(\/|$)/.test(location.pathname)
   );
-  const displayCategories = useMemo(() => {
-    if (isDemoFallback) {
-      const bySlug = new Map(storefrontCategories.map(item => [item.id, item]));
-      return categories.map(item => ({ ...item, backendId: bySlug.get(item.id)?.backendId }));
-    }
-    if (storefrontCategories.length || !catalogueProducts.length) return storefrontCategories;
-    // Live products carry their own category slugs even if the category endpoint is offline.
-    return [...new Map(catalogueProducts.map(item => [
-      item.categoryId, { id: item.categoryId, name: item.category },
-    ])).values()];
-  }, [isDemoFallback, storefrontCategories, catalogueProducts]);
+  const displayCategories = categories;
   const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
@@ -10564,8 +10548,8 @@ export default function App() {
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
       storefrontCategories: displayCategories,
-      categoryLoading: !isDemoFallback && categoryLoading,
-      categoryLoadError: displayCategories.length ? "" : categoryLoadError,
+      categoryLoading: isAdminRoute || isSellerRoute ? categoryLoading : false,
+      categoryLoadError: isAdminRoute || isSellerRoute ? categoryLoadError : "",
       isDemoFallback,
       catalogueDemoFallback: isDemoFallback,
       setCategories: setManagedCategories,
@@ -10598,8 +10582,7 @@ export default function App() {
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       {showCatalogueNotice && (
         <p className="featured-demo-note catalogue-demo-notice" role="status">
-          {catalogueState.status === "error" ? "Live products are temporarily unavailable. " : ""}
-          Showing the DailyMrt demo catalogue. Products, prices and sellers are samples.
+          Showing the DailyMrt demo catalogue exclusively. Products, prices and sellers are samples.
         </p>
       )}
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
@@ -10612,8 +10595,9 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
             />
           ))}
+          <Route path="/handmade-products/:subcategory" element={<CategoryLandingPage config={CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products")} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
-            loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+              loading={false} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} setCouponCode={setCouponCode} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} onSignOut={signOut} AccountIcon={Icon} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />

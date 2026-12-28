@@ -16,7 +16,6 @@ const categoryLinks = [
   { label: "Home & Furniture", to: `/shop?category=${encodeURIComponent("Home & Furniture")}` },
   { label: "Grocery & Essentials", to: `/shop?category=${encodeURIComponent("Grocery & Essentials")}` },
   { label: "Beauty & Personal Care", to: `/shop?category=${encodeURIComponent("Beauty & Personal Care")}` },
-  { label: "Local & Handmade Products", to: `/shop?category=${encodeURIComponent("Local & Handmade Products")}` },
   { label: "View All Categories", to: "/categories" },
 ];
 

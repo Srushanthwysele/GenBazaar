@@ -18,12 +18,8 @@ const data = {
   ],
   products: [
     { id: "PRD-771", name: "Small-batch granola", sellerId: "SEL-2101", seller: "Sunday Pantry", category: "Food & Home", price: 640, status: "pending" },
-    { id: "PRD-768", name: "Hand-thrown ceramic cup", sellerId: "SEL-2098", seller: "Earth & Form", category: "Home Living", price: 890, status: "approved" },
-    { id: "PRD-763", name: "Woven market tote", sellerId: "SEL-2092", seller: "The Woven Room", category: "Fashion", price: 1250, status: "pending" },
-    { id: "PRD-752", name: "Botanical soy candle", sellerId: "SEL-2087", seller: "Quiet Leaf", category: "Beauty", price: 980, status: "inactive" },
   ],
   categories: [
-    { id: "handmade", name: "Handmade", description: "Small-batch goods made by independent creators.", requiresFssai: false, status: "active", image: "" },
     { id: "food-home", name: "Food & Home", description: "Local pantry goods and home essentials.", requiresFssai: true, status: "active", image: "" },
     { id: "fashion", name: "Fashion", description: "Independent clothing and textile labels.", requiresFssai: false, status: "active", image: "" },
     { id: "beauty", name: "Beauty", description: "Personal care from local businesses.", requiresFssai: false, status: "active", image: "" },
@@ -46,9 +42,6 @@ const data = {
     { id: "CMP-299", subject: "Order status not updated", customer: "Mira Das", seller: "Sunday Pantry", status: "Resolved", assignee: "Operations Admin", openedAt: "2026-10-08", remarks: [], resolution: "Seller confirmed delivery." },
   ],
   reviews: [
-    { id: "REV-540", customer: "Aarav Mehta", product: "Hand-thrown ceramic cup", rating: 5, text: "Beautiful finish and carefully packed.", status: "visible", date: "2026-10-14", reason: "" },
-    { id: "REV-536", customer: "Kabir Shah", product: "Botanical soy candle", rating: 1, text: "Contains personal contact details: 9876500000", status: "flagged", date: "2026-10-12", reason: "" },
-    { id: "REV-531", customer: "Isha Nair", product: "Woven market tote", rating: 4, text: "Good quality and arrived as described.", status: "visible", date: "2026-10-10", reason: "" },
   ],
   adminAccounts: [],
   monthlySales: [{ month: "May", amount: 92000 }, { month: "Jun", amount: 114000 }, { month: "Jul", amount: 108000 }, { month: "Aug", amount: 137000 }, { month: "Sep", amount: 152000 }, { month: "Oct", amount: 166000 }],

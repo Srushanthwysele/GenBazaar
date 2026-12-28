@@ -92,12 +92,12 @@ export const DEMO_PRODUCT_CATALOG = {
     category: "Beauty & Personal Care",
     products: [
       "Aloe Vera Face Wash", "Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Vitamin C Face Serum",
-      "Moisturizing Face Cream", "Sunscreen Lotion", "Herbal Bath Soap", "Handmade Natural Soap", "Body Lotion",
+      "Moisturizing Face Cream", "Sunscreen Lotion", "Herbal Bath Soap", "Body Lotion",
       "Lip Balm", "Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set",
       "Rose Water Toner", "Face Scrub", "Hair Comb Set", "Beard Grooming Kit", "Nail Polish Set",
       "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "Herbal Hair Mask", "Anti-Dandruff Shampoo",
       "Body Wash", "SPF 50 Sunscreen", "Hand Cream", "Sheet Face Mask Pack", "Hair Styling Brush",
-      "Liquid Foundation", "Perfume", "Deodorant Spray", "Shaving Essentials Kit",
+      "Liquid Foundation",                   "Perfume", "Deodorant Spray", "Shaving Essentials Kit",
     ],
   },
   "grocery-essentials": {
@@ -105,11 +105,11 @@ export const DEMO_PRODUCT_CATALOG = {
     products: [
       "Basmati Rice", "Whole Wheat Atta", "Toor Dal", "Moong Dal", "Cold Pressed Groundnut Oil",
       "Pure Cow Ghee", "Organic Jaggery", "Turmeric Powder", "Red Chilli Powder", "Coriander Powder",
-      "Homemade Mango Pickle", "Homemade Lemon Pickle", "Gongura Pickle", "Homemade Murukku", "Homemade Boondi Laddu",
-      "Peanut Chikki", "Natural Honey", "Mixed Dry Fruits", "Idli Podi", "Homemade Masala Powder",
+      "Natural Honey", "Mixed Dry Fruits",
       "Sona Masoori Rice", "Chana Dal", "Organic Turmeric Powder", "Cold-Pressed Sesame Oil", "Millet Flour",
       "Roasted Peanuts", "Organic Green Tea", "Filter Coffee Powder", "Whole Spices Combo", "Ragi Papad",
       "Local Bakery Selection", "Chocolate Assortment", "Fresh Produce Basket",
+      "Homemade Mango Pickle", "Homemade Lemon Pickle", "Homemade Masala Powder", "Idli Podi",
     ],
   },
   footwear: {
@@ -174,7 +174,7 @@ export const DEMO_PRODUCT_CATALOG = {
       "Gold-Plated Necklace", "Pearl Necklace", "Oxidised Necklace", "Jhumka Earrings", "Stud Earrings",
       "Hoop Earrings", "Chandbali Earrings", "Traditional Bangles", "Silver-Plated Bracelet", "Beaded Bracelet",
       "Adjustable Ring", "Silver Anklets", "Maang Tikka", "Traditional Nose Pin", "Decorative Hair Clips",
-      "Pendant Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Beaded Necklace", "Handmade Earrings",
+      "Pendant Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Beaded Necklace",
       "Kundan Pendant Set", "Pearl Stud Earrings", "Oxidised Silver Ring", "Gold-Plated Bangle Set", "Beaded Anklet",
       "Temple Pendant Necklace", "Hair Accessory Set", "Minimalist Bracelet", "Bridal Earring Set", "Handmade Bead Earrings",
       "Analog Watch", "Women's Sling Bag", "Women's Sunglasses",
@@ -237,7 +237,6 @@ const CATEGORY_PRICE_GUIDES = {
   "toys-games": [499, 75],
   automotive: [599, 100],
   "jewellery-accessories": [499, 100],
-  "local-handmade-products": [499, 100],
   "health-wellness": [299, 50],
 };
 
@@ -295,7 +294,6 @@ const MATERIALS = {
   "toys-games": "Child-safe play materials",
   automotive: "Automotive-grade materials",
   "jewellery-accessories": "Decorative jewellery materials",
-  "local-handmade-products": "Locally crafted natural materials",
   "health-wellness": "General health and wellness accessories",
 };
 
@@ -341,6 +339,9 @@ const BEAUTY_PERSONAL_CARE_PHOTO_PRODUCTS = new Set(
     .slice(0, 20)
     .map((name) => name.trim().toLocaleLowerCase())
 );
+const BEAUTY_PERSONAL_CARE_PHOTO_SLUGS = new Map([
+  ["neem face cleanser", "handmade-natural-soap"],
+]);
 const FEATURED_MOBILE_PHOTOS = new Map([
   ["smartphone", "/images/products/smartphone.jpg"],
   ["mobile power bank", "/images/products/mobile-power-bank.jpg"],
@@ -561,7 +562,6 @@ const JEWELLERY_ACCESSORIES_PRODUCT_PHOTOS = new Map([
   ["temple jewellery set", "necklace-set"],
   ["kundan jewellery set", "necklace-set"],
   ["beaded necklace", "necklace-set"],
-  ["handmade earrings", "jhumka-earrings"],
   ["kundan pendant set", "necklace-set"],
   ["pearl stud earrings", "jhumka-earrings"],
   ["oxidised silver ring", "rings"],
@@ -630,6 +630,7 @@ const DEMO_CATEGORY_FALLBACK_IMAGES = {
   "toys-games": "/images/products/toys-games/remote-control-car.webp",
   automotive: "/images/products/automotive/bike-helmet.webp",
   "jewellery-accessories": "/images/products/jewellery-accessories/necklace-set.webp",
+  "handmade-products": "/images/products/local-handmade-products/terracotta-pottery.webp",
   "local-handmade-products": "/images/products/local-handmade-products/terracotta-pottery.webp",
   "health-wellness": "/images/products/yoga-mat.jpg",
 };
@@ -697,7 +698,8 @@ export function getBeautyPersonalCareProductImagePath(categoryId, name) {
   if (categoryId !== "beauty-personal-care") return null;
   const productName = name.trim().toLocaleLowerCase();
   if (BEAUTY_PERSONAL_CARE_PHOTO_PRODUCTS.has(productName)) {
-    return `/images/products/beauty-personal-care/${getProductSlug(name)}.webp`;
+    const photoSlug = BEAUTY_PERSONAL_CARE_PHOTO_SLUGS.get(productName) || getProductSlug(name);
+    return `/images/products/beauty-personal-care/${photoSlug}.webp`;
   }
   return FEATURED_BEAUTY_PERSONAL_CARE_PHOTOS.get(productName) || null;
 }
@@ -751,6 +753,10 @@ export function getLocalHandmadeProductImagePath(categoryId, name) {
   return photoSlug ? `/images/products/local-handmade-products/${photoSlug}.webp` : null;
 }
 
+export function getDemoProductImagePath(categoryId, sellerId, name) {
+  return `/images/products/catalog/${categoryId}/${sellerId}/${getProductSlug(name)}.webp`;
+}
+
 function roundedPrice(value) {
   return Math.max(49, Math.round(value / 50) * 50);
 }
@@ -774,7 +780,7 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
 
   const healthcareProduct = categoryId === "health-wellness" ? getHealthcareProduct(name) : null;
   const price = getDemoProductPrice(categoryId, name, productIndex, sellerIndex);
-  const stock = healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22));
+  const stock = Math.max(1, healthcareProduct?.stock ?? ((productIndex + sellerIndex) % 13 === 4 ? 0 : 4 + ((productIndex * 3 + sellerIndex) % 22)));
   const brand = BRAND_PATTERNS.find(([pattern]) => pattern.test(name))?.[1];
   const image = getKitchenProductImagePath(categoryId, name)
     || getMobileProductImagePath(categoryId, name)

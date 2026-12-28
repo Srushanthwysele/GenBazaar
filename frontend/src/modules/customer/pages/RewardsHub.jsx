@@ -263,11 +263,11 @@ const exclusiveOfferDefinitions = [
   },
   {
     id: "food",
-    title: "Food & snack picks",
+    title: "Tea & snack picks",
     category: "Food & Snacks",
     categoryId: "grocery-essentials",
-    productPattern: /^Homemade Murukku$/i,
-    image: "/images/products/local-handmade-products/traditional-snacks.webp",
+    productPattern: /^Organic Green Tea$/i,
+    image: "/images/products/organic-honey.jpg",
     art: "grocery",
     filter: "grocery",
     fallbackCategory: "Grocery & Essentials",
@@ -297,33 +297,15 @@ const exclusiveOfferDefinitions = [
     fallbackCategory: "Health & Wellness",
     voucherId: "general-5",
   },
-  {
-    id: "local-seller",
-    title: "Local maker favourites",
-    category: "Local Sellers",
-    categoryId: "local-handmade-products",
-    productPattern: /^Homemade Scented Candles$/i,
-    image: "/images/products/local-handmade-products/handmade-candles.webp",
-    art: "general",
-    filter: "local",
-    fallbackCategory: "Local & Handmade Products",
-    sellerStorefront: true,
-    voucherId: "general-5",
-  },
 ];
 
 function offerProductMatches(product, definition) {
   return product.categoryId === definition.categoryId && definition.productPattern.test(product.name || "");
 }
 
-function offerDestination(product, definition, businesses) {
-  if (definition.sellerStorefront && product?.sellerSlug) return `/business/${product.sellerSlug}`;
+function offerDestination(product, definition) {
   if (product?.id != null) return `/product/${encodeURIComponent(product.id)}`;
   const category = definition.fallbackCategory;
-  const business = definition.sellerStorefront
-    ? businesses.find((item) => /local|handmade|craft/i.test(`${item.category || ""} ${item.categoryId || ""}`))
-    : null;
-  if (business?.slug) return `/business/${business.slug}`;
   return `/shop?category=${encodeURIComponent(category)}`;
 }
 
@@ -363,7 +345,7 @@ function ExclusiveOfferCard({ offer, onClaim, onShop }) {
   );
 }
 
-export function ExclusiveOffersPage({ user, products = [], businesses = [], salesSlides = [], setCouponCode }) {
+export function ExclusiveOffersPage({ user, products = [], salesSlides = [], setCouponCode }) {
   const navigate = useNavigate();
   const [vouchers, setVouchers] = useState([]);
   const [feedback, setFeedback] = useState("");
@@ -395,12 +377,12 @@ export function ExclusiveOffersPage({ user, products = [], businesses = [], sale
       price: Number.isFinite(Number(product.price)) ? Number(product.price) : null,
       discount: voucher?.title || campaign?.discount || "Curated picks",
       voucher,
-      href: offerDestination(product, definition, businesses),
+      href: offerDestination(product, definition),
       terms: voucher
         ? `Eligible: ${voucher.eligibleCategoryLabel} · minimum order ${formatCurrency(voucher.minimumSubtotal)}`
         : "Sample campaign · seller terms may vary.",
     };
-  }).filter(Boolean), [products, businesses, salesSlides, vouchers]);
+  }).filter(Boolean), [products, salesSlides, vouchers]);
 
   const visibleOffers = useMemo(
     () => activeFilter === "all" ? offers : offers.filter((offer) => offer.filter === activeFilter),

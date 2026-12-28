@@ -44,11 +44,13 @@ test("does not display products while the live catalogue is loading", () => {
   );
 });
 
-test("demo mode restores the original catalogue when the API has no listings and prioritizes live inventory", () => {
+test("demo mode always uses the complete demo catalogue, including during loading and with API products", () => {
   const demo = [{ id: 1, isDemoListing: true }];
   const live = [{ id: "live" }];
   assert.deepEqual(resolveCatalogueDisplay({ status: "success", items: [] }, demo, true),
     { products: demo, isDemoFallback: true });
   assert.deepEqual(resolveCatalogueDisplay({ status: "success", items: live }, demo, true),
-    { products: live, isDemoFallback: false });
+    { products: demo, isDemoFallback: true });
+  assert.deepEqual(resolveCatalogueDisplay({ status: "loading", items: [] }, demo, true),
+    { products: demo, isDemoFallback: true });
 });

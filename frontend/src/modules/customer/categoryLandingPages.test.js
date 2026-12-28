@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   CATEGORY_LANDING_PAGES,
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
+  HANDMADE_PRODUCTS,
 } from "./categoryLandingPages.js";
 import { DEMO_PRODUCT_CATALOG } from "./demoProductCatalog.js";
 import {
@@ -16,13 +17,13 @@ import {
 
 const publicDirectory = fileURLToPath(new URL("../../../public/", import.meta.url));
 const catalogProducts = Object.entries(DEMO_PRODUCT_CATALOG).flatMap(([categoryId, catalog]) =>
-  catalog.products.map((productType) => ({ categoryId, productType }))
+  catalog.products.map((name) => ({ categoryId, name }))
 );
 
 test("category landing pages define unique routes and navigation links", () => {
   const routes = CATEGORY_LANDING_PAGES.map((page) => page.route);
   assert.equal(new Set(routes).size, routes.length);
-  assert.deepEqual(routes, ["/men", "/women", "/kids", "/home-living", "/beauty", "/grocery", "/electronics", "/footwear", "/sports"]);
+  assert.deepEqual(routes, ["/men", "/handmade-products", "/women", "/kids", "/home-living", "/beauty", "/grocery", "/electronics", "/footwear", "/sports"]);
 
   for (const page of CATEGORY_LANDING_PAGES) {
     assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[page.navLabel], page.route);
@@ -53,6 +54,7 @@ test("every category card routes to its subcategory and filters existing or newl
     for (const section of page.sections) {
       for (const item of section.items) {
         assert.equal(item.comingSoon, undefined, `${page.route}: ${item.name} must not be marked coming soon`);
+        if (item.static) continue;
         const groupId = item.groupId || section.groupId || page.groupId;
         const subcategoryId = item.subcategoryId || section.subcategoryId || section.id;
         const subcategory = getCategorySubcategory(groupId, subcategoryId);
@@ -71,5 +73,31 @@ test("every category card routes to its subcategory and filters existing or newl
         assert.equal(matches({ categoryId: "unrelated", name: item.name }), false);
       }
     }
+  }
+});
+
+test("handmade page contains all 42 requested products in their subcategories", () => {
+  const handmadePage = CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products");
+  const items = handmadePage.sections[0].items;
+  const expected = {
+    "handmade-paintings-artwork": ["Madhubani Paintings", "Warli Paintings", "Gond Paintings", "Canvas Paintings", "Mandala Art", "Hand-Painted Artwork"],
+    "handmade-pottery-vases": ["Terracotta Vases", "Ceramic Vases", "Clay Pots", "Decorative Flower Pots", "Handmade Clay Bowls", "Hand-Painted Decorative Vases"],
+    "wooden-handicrafts": ["Wooden Photo Frames", "Wooden Jewellery Boxes", "Wooden Wall Art", "Wooden Nameplates", "Wooden Trays", "Wooden Showpieces"],
+    "handmade-bags-accessories": ["Jute Handbags", "Crochet Bags", "Macrame Bags", "Potli Bags", "Banjara Embroidery Bags", "Fabric Tote Bags"],
+    "handmade-jewellery": ["Terracotta Jewellery", "Beaded Necklaces", "Handmade Earrings", "Oxidised Jewellery", "Silk Thread Jewellery", "Resin Jewellery"],
+    "handmade-home-decor-crafts": ["Macrame Wall Hangings", "Bamboo & Cane Crafts", "Handmade Wall Clocks", "Decorative Mirrors", "Handmade Wind Chimes", "Handmade Lanterns"],
+    "handmade-gifts-lifestyle-products": ["Handmade Greeting Cards", "Handmade Gift Hampers", "Personalized Photo Frames", "Handmade Candles", "Handmade Soaps", "Handmade Paper Crafts"],
+  };
+
+  assert.equal(HANDMADE_PRODUCTS.length, 42);
+  assert.equal(new Set(HANDMADE_PRODUCTS.map((product) => product.id)).size, HANDMADE_PRODUCTS.length);
+  assert.ok(HANDMADE_PRODUCTS.every((product) =>
+    product.isDemoListing && product.stock > 0 && product.productUrl === `/product/${product.id}`
+  ));
+  assert.equal(items.length, 7);
+  for (const item of items) {
+    assert.deepEqual(item.products.map((product) => product.name), expected[item.subcategoryId]);
+    assert.ok(item.products.every((product) => product.categoryId === "handmade-products"));
+    assert.ok(item.products.every((product) => product.subcategory === item.subcategoryId));
   }
 });
