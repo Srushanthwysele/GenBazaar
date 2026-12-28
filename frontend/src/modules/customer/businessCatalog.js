@@ -1,4 +1,4 @@
-import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 import { formatCurrency } from "../../utils/formatCurrency.js";
 
@@ -18,7 +18,6 @@ const definitions = [
   ["toys-games", "Toys & Games", "Bala Toys Corner", ["Happy Kids Toy Store"], "toys-games", "Playful toys, games and creative activities for curious minds."],
   ["automotive", "Automotive", "Surya Auto Accessories", ["DriveWell Auto Accessories"], "automotive", "Vehicle accessories and useful motoring essentials."],
   ["jewellery-accessories", "Jewellery & Accessories", "Kanaka Durga Jewellers", ["Kanaka Jewellery Studio"], "jewellery-accessories", "Traditional jewellery and accessories inspired by local craftsmanship."],
-  ["local-handmade-products", "Local & Handmade", "Sri Venkateswara Handicrafts", ["Coastal Handloom and Crafts"], "local-handmade-products", "Handmade crafts, pottery and home accents from independent makers."],
   ["health-wellness", "Health & Wellness", "Demo Wellness Supply Store", [], "health-wellness", "General wellness, hygiene and healthcare accessories from local storefronts."],
 ];
 
@@ -127,7 +126,6 @@ const categoryLocalities = {
   "toys-games": ["Kondapur", "Kukatpally", "Begum Bazaar", "Secunderabad", "Miyapur", "Dilsukhnagar", "Abids", "Gachibowli", "LB Nagar", "Uppal"],
   automotive: ["Ranigunj", "Uppal", "LB Nagar", "Kukatpally", "Malkajgiri", "Kompally", "ECIL", "Miyapur", "Secunderabad", "Manikonda"],
   "jewellery-accessories": ["Charminar", "Laad Bazaar", "Somajiguda", "General Bazaar", "Koti", "Jubilee Hills", "Banjara Hills", "Abids", "Secunderabad", "Ameerpet"],
-  "local-handmade-products": ["Madhapur", "Shilparamam", "Charminar", "Jubilee Hills", "Laad Bazaar", "Banjara Hills", "Somajiguda", "Koti", "Abids", "Mehdipatnam"],
   "health-wellness": ["Ameerpet", "Kukatpally"],
 };
 
@@ -147,7 +145,6 @@ export const FEATURED_SELLER_DETAILS = [
   { categoryId: "toys-games", name: "Chinnari Toys", ownerName: "Anusha", image: "/images/featured-sellers/toys-games.jpg" },
   { categoryId: "automotive", name: "Raju Auto Spares", ownerName: "Raju", image: "/images/featured-sellers/automotive.jpg" },
   { categoryId: "jewellery-accessories", name: "Lakshmi Jewellers", ownerName: "Venkatesh", image: "/images/featured-sellers/jewellery-accessories.jpg" },
-  { categoryId: "local-handmade-products", name: "Telugu Handicrafts", ownerName: "Madhavi", image: "/images/featured-sellers/local-handmade-products.jpg" },
   { categoryId: "health-wellness", name: "Demo Wellness Supply Store", ownerName: "Sample storefront", image: HEALTHCARE_SUBCATEGORIES[3].image },
 ];
 
@@ -167,7 +164,6 @@ const legacyBusinessRouteNames = {
   "toys-games": ["Begum Bazaar Play House", "Kukatpally Toy Planet", "Kondapur Little Games", "Secunderabad Happy Play", "Miyapur Toy Box", "Dilsukhnagar Playtime Store", "Abids Wonder Toys", "Gachibowli Young Minds"],
   automotive: ["Ranigunj Auto House", "Uppal Motor Accessories", "LB Nagar Drive Care", "Kukatpally Auto Style", "Malkajgiri Motor Mart", "Kompally Road Ready", "ECIL Auto Essentials", "Miyapur Car & Bike Care"],
   "jewellery-accessories": ["Charminar Ornament House", "Laad Bazaar Pearl Studio", "Somajiguda Jewel Gallery", "General Bazaar Accessories", "Koti Heritage Jewels", "Jubilee Hills Adorn", "Banjara Trinket House", "Abids Gem & Style"],
-  "local-handmade-products": ["Shilparamam Artisan House", "Madhapur Makers Market", "Charminar Craft Collective", "Jubilee Handmade Studio", "Laad Bazaar Craft House", "Banjara Loom & Clay", "Somajiguda Artisan Gallery", "Koti Handmade Finds"],
   "health-wellness": ["Ameerpet Wellness Store"],
 };
 
@@ -187,7 +183,6 @@ const businessNames = {
   "toys-games": ["Chinnari Toys", "Happy Kids", "Balaji Toys", "Ganesh Toys", "Little Stars Toys", "Ammu Toy Store", "Bujji Toys", "Sai Toys and Games", "Raja Toys", "Lakshmi Kids Store"],
   automotive: ["Raju Auto Spares", "Ganesh Motors", "Srinivas Auto Parts", "Balaji Auto Spares", "Krishna Motors", "Sai Bike Accessories", "Ravi Auto Parts", "Venkateswara Auto Stores", "Ramu Auto Spares", "Vasavi Motor Stores"],
   "jewellery-accessories": ["Lakshmi Jewellers", "Padmavathi Jewellers", "Sri Ram Gold", "Balaji Jewellers", "Krishna Jewellers", "Vasavi Jewellery", "Ganesh Jewellers", "Anjali Bangles", "Srinivasa Jewellers", "Ramu Bangles"],
-  "local-handmade-products": ["Telugu Handicrafts", "Padma Handlooms", "Sri Kala Crafts", "Lakshmi Handlooms", "Andhra Crafts", "Ammamma Creations", "Sai Handicrafts", "Vasavi Handloom House", "Srinivasa Crafts", "Ravi Handlooms"],
   "health-wellness": ["Demo Wellness Supply Store", "Demo Care Essentials"],
 };
 
@@ -215,7 +210,6 @@ const subcategories = {
   "toys-games": ["Toy vehicles", "Plush toys", "Building toys", "Board games"],
   automotive: ["Riding gear", "Bike accessories", "Car care", "Car accessories"],
   "jewellery-accessories": ["Earrings", "Bangles", "Necklaces", "Bracelets"],
-  "local-handmade-products": ["Pottery", "Baskets", "Woodcraft", "Handloom"],
   "health-wellness": HEALTHCARE_SUBCATEGORIES.map(({ name }) => name),
 };
 
@@ -344,7 +338,6 @@ export function createBusinessCatalog(businesses, existingProducts, demoProducts
         || getToysGamesProductImagePath(business.categoryId, product.name)
         || getAutomotiveProductImagePath(business.categoryId, product.name)
         || getJewelleryAccessoriesProductImagePath(business.categoryId, product.name)
-        || getLocalHandmadeProductImagePath(business.categoryId, product.name)
         || getHealthcareProductImagePath(business.categoryId, product.name);
       addKnownName(product.name);
       return {

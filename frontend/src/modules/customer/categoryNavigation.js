@@ -194,7 +194,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
       menuItem("Precious Jewellery"),
       menuItem("Coins and Bars"),
     ]),
-    subcategory("womens-accessories", "Accessories", ["jewellery-accessories", "electronics", "local-handmade-products"], isWomensAccessory, [
+    subcategory("womens-accessories", "Accessories", ["jewellery-accessories", "electronics"], isWomensAccessory, [
       menuItem("Handbags", "Handbags", [
         menuItem("Shoulder Bags"),
         menuItem("Totes"),
@@ -216,7 +216,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("baby-gear", "Baby Gear", ["kids-baby"], /stroller|carrier|cradle|high chair|crib|diaper bag/i),
   ]),
   group("home-kitchen-furniture", "Home, Kitchen & Furniture", [
-    subcategory("kitchenware", "Kitchenware", ["kitchen", "local-handmade-products"], /pressure cooker|cookware|dinner|utensil|kadai|saucepan|plate|bottle|lunch box|spice jar|rice cooker|bowl|knife|chopping|strainer|steamer|tiffin|casserole|colander|mug|cup/i),
+    subcategory("kitchenware", "Kitchenware", ["kitchen"], /pressure cooker|cookware|dinner|utensil|kadai|saucepan|plate|bottle|lunch box|spice jar|rice cooker|bowl|knife|chopping|strainer|steamer|tiffin|casserole|colander|mug|cup|glass/i),
     subcategory("furniture", "Furniture", ["home-furniture"], /sofa|table|chair|bed|bookshelf|wardrobe|rack|cabinet|shelf|bean bag|ottoman|sideboard|console/i),
     subcategory("furnishings", "Furnishings", ["home-furniture", "local-handmade-products"], /bed ?sheet|bathroom|curtain|cushion|carpet|blanket|runner|doormat|table mat|cover|towel/i),
     subcategory("decor", "Decor", ["home-furniture", "local-handmade-products"], /decor|mirror|wall hanging|vase|frame|diyas|dream catcher|clock|coaster|tray|bouquet/i),
@@ -232,7 +232,7 @@ export const REQUESTED_CATEGORY_GROUPS = [
     subcategory("outdoor-recreation", "Outdoor Recreation", ["sports-fitness"], /cycling|helmet|outdoor|training cones|net set/i),
   ]),
   group("grocery-food-nutrition", "Grocery, Food & Nutrition", [
-    subcategory("staples", "Staples", ["grocery-essentials", "local-handmade-products"], /rice|atta|dal|flour|oil|ghee|jaggery|millet/i),
+    subcategory("staples", "Staples", ["grocery-essentials"], /rice|atta|dal|flour|oil|ghee|jaggery|millet/i),
     subcategory("fresh-food", "Fresh Food", ["grocery-essentials"], /fresh|fruit|vegetable|produce/i),
     subcategory("packaged-food", "Packaged Food", ["grocery-essentials", "local-handmade-products"], /bakery|chocolate|pickle|podi|masala|papad|pack|chikki|laddu|murukku/i),
     subcategory("beverages", "Beverages", ["grocery-essentials", "local-handmade-products"], /tea|coffee|beverage|drink|honey/i),
@@ -305,13 +305,7 @@ const LEGACY_CATEGORY_GROUPS = [
   ]),
   group("jewellery-accessories", "Jewellery & Accessories", [
     subcategory("jewellery", "Jewellery", ["jewellery-accessories"], /necklace|earring|bangle|bracelet|ring|anklet|jewellery|jhumka|tikka|nose pin/i),
-    subcategory("handmade-jewellery", "Handmade Jewellery", ["jewellery-accessories"], /handmade|beaded|oxidised|temple|kundan/i),
     subcategory("hair-accessories", "Hair Accessories", ["jewellery-accessories"], /hair|clip|comb/i),
-  ]),
-  group("local-handmade-products", "Local & Handmade Products", [
-    subcategory("handicrafts", "Handicrafts", ["local-handmade-products"], /handmade|handcrafted|hand-painted|wooden|terracotta|resin|macrame|crochet|embroidered|block-printed|tote bag|fabric/i),
-    subcategory("handloom", "Handloom", ["local-handmade-products"], /handwoven|handloom|cotton table runner|jute|ikat|kalamkari/i),
-    subcategory("artisan-home", "Artisan Home Products", ["local-handmade-products"], /candle|soap|vase|diya|decorative|basket|mat|journal|ceramic mug/i),
   ]),
 ];
 
@@ -336,7 +330,6 @@ export const CATEGORY_NAVIGATION = [
       "industrial-scientific-safety",
       "music-movies-entertainment",
       "gaming-virtual-reality",
-      "local-handmade-products",
       "sports-fitness-outdoors",
     ],
   },
@@ -358,7 +351,6 @@ const CATEGORY_CARD_GROUPS = {
   "toys-games": "kids-baby-toys",
   automotive: "automotive",
   "jewellery-accessories": "jewellery-accessories",
-  "local-handmade-products": "local-handmade-products",
 };
 
 const groupsById = new Map(CATEGORY_GROUPS.map((item) => [item.id, item]));
@@ -475,13 +467,11 @@ const PRODUCT_TYPE_FILTER_ALIASES = new Map([
   ["make up", ["Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set", "Nail Polish Set"]],
   ["skin care", ["Aloe Vera Face Wash", "Vitamin C Face Serum", "Moisturizing Face Cream", "Sunscreen Lotion", "Rose Water Toner", "Face Scrub", "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "SPF 50 Sunscreen", "Sheet Face Mask Pack"]],
   ["hair care", ["Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Hair Comb Set", "Herbal Hair Mask", "Anti-Dandruff Shampoo", "Hair Styling Brush"]],
-  ["bath & spa", ["Herbal Bath Soap", "Handmade Natural Soap", "Body Lotion", "Body Wash", "Hand Cream"]],
+  ["bath & spa", ["Herbal Bath Soap", "Body Lotion", "Body Wash", "Hand Cream"]],
   ["artificial jewellery", ["Jhumka Earrings", "Stud Earrings", "Hoop Earrings", "Chandbali Earrings", "Traditional Bangles", "Gold-Plated Bangle Set"]],
   ["silver jewellery", ["Silver-Plated Bracelet", "Silver Anklets", "Oxidised Silver Ring"]],
   ["precious jewellery", ["Gold-Plated Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Kundan Pendant Set", "Gold-Plated Bangle Set", "Bridal Earring Set"]],
   ["sling bags", ["Sling Bag"]],
-  ["handbags", ["Crochet Handbag", "Hand-Block-Printed Tote Bag"]],
-  ["totes", ["Hand-Block-Printed Tote Bag"]],
   ["boots", ["Waterproof Rain Boots"]],
   ["men's cotton shirt", ["Cotton Casual Shirt", "Formal Shirt", "Checked Shirt", "Linen Shirt", "Oxford Casual Shirt", "Checked Casual Shirt"]],
   ["men's t-shirt", ["Polo T-Shirt", "Printed T-Shirt", "Graphic T-Shirt"]],

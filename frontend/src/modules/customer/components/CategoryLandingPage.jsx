@@ -4,9 +4,14 @@ import CategoryBreadcrumb from "./CategoryBreadcrumb";
 import ProductCollection from "./ProductCollection";
 import ShopByCategoryGrid from "./ShopByCategoryGrid";
 import ViewAllProductsButton from "./ViewAllProductsButton";
+import HandmadeProductsLandingPage from "./HandmadeProductsLandingPage";
 import "./CategoryLandingPage.css";
 
-export default function CategoryLandingPage({ config, products = [], catalogueStatus = "success", onAdd, wishlist = [], onToggleWishlist }) {
+export default function CategoryLandingPage({ config, businesses, products = [], catalogueStatus = "success", catalogueDemoFallback = false, onAdd, wishlist = [], onToggleWishlist }) {
+  if (config.kind === "handmade") {
+    return <HandmadeProductsLandingPage config={config} businesses={businesses} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />;
+  }
+
   const availableProducts = Array.isArray(products) ? products : [];
   const categoryGroups = config.productGroupIds.map(getCategoryGroup).filter(Boolean);
   const categoryProducts = availableProducts.filter((product) =>

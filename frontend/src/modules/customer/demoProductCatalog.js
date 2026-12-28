@@ -85,7 +85,7 @@ export const DEMO_PRODUCT_CATALOG = {
     category: "Beauty & Personal Care",
     products: [
       "Aloe Vera Face Wash", "Herbal Shampoo", "Hair Conditioner", "Coconut Hair Oil", "Vitamin C Face Serum",
-      "Moisturizing Face Cream", "Sunscreen Lotion", "Herbal Bath Soap", "Handmade Natural Soap", "Body Lotion",
+      "Moisturizing Face Cream", "Sunscreen Lotion", "Herbal Bath Soap", "Body Lotion",
       "Lip Balm", "Matte Lipstick", "Kajal Pencil", "Compact Powder", "Makeup Brush Set",
       "Rose Water Toner", "Face Scrub", "Hair Comb Set", "Beard Grooming Kit", "Nail Polish Set",
       "Neem Face Cleanser", "Hyaluronic Acid Serum", "Aloe Moisturizer", "Herbal Hair Mask", "Anti-Dandruff Shampoo",
@@ -97,8 +97,7 @@ export const DEMO_PRODUCT_CATALOG = {
     products: [
       "Basmati Rice", "Whole Wheat Atta", "Toor Dal", "Moong Dal", "Cold Pressed Groundnut Oil",
       "Pure Cow Ghee", "Organic Jaggery", "Turmeric Powder", "Red Chilli Powder", "Coriander Powder",
-      "Homemade Mango Pickle", "Homemade Lemon Pickle", "Gongura Pickle", "Homemade Murukku", "Homemade Boondi Laddu",
-      "Peanut Chikki", "Natural Honey", "Mixed Dry Fruits", "Idli Podi", "Homemade Masala Powder",
+      "Natural Honey", "Mixed Dry Fruits",
       "Sona Masoori Rice", "Chana Dal", "Organic Turmeric Powder", "Cold-Pressed Sesame Oil", "Millet Flour",
       "Roasted Peanuts", "Organic Green Tea", "Filter Coffee Powder", "Whole Spices Combo", "Ragi Papad",
     ],
@@ -164,20 +163,9 @@ export const DEMO_PRODUCT_CATALOG = {
       "Gold-Plated Necklace", "Pearl Necklace", "Oxidised Necklace", "Jhumka Earrings", "Stud Earrings",
       "Hoop Earrings", "Chandbali Earrings", "Traditional Bangles", "Silver-Plated Bracelet", "Beaded Bracelet",
       "Adjustable Ring", "Silver Anklets", "Maang Tikka", "Traditional Nose Pin", "Decorative Hair Clips",
-      "Pendant Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Beaded Necklace", "Handmade Earrings",
+      "Pendant Necklace", "Temple Jewellery Set", "Kundan Jewellery Set", "Beaded Necklace",
       "Kundan Pendant Set", "Pearl Stud Earrings", "Oxidised Silver Ring", "Gold-Plated Bangle Set", "Beaded Anklet",
-      "Temple Pendant Necklace", "Hair Accessory Set", "Minimalist Bracelet", "Bridal Earring Set", "Handmade Bead Earrings",
-    ],
-  },
-  "local-handmade-products": {
-    category: "Local & Handmade Products",
-    products: [
-      "Homemade Scented Candles", "Handmade Herbal Soap", "Wooden Photo Frame", "Macrame Wall Hanging", "Handmade Greeting Cards",
-      "Hand-Painted Decorative Vase", "Resin Keychain", "Handmade Gift Box", "Crochet Handbag", "Handmade Jute Basket",
-      "Terracotta Pot", "Hand-Painted Diyas", "Handmade Dream Catcher", "Handmade Wall Clock", "Embroidered Cushion Cover",
-      "Wooden Coaster Set", "Handmade Notebook", "Resin Art Tray", "Handmade Decorative Lantern", "Handmade Flower Bouquet",
-      "Handwoven Cotton Table Runner", "Handcrafted Wooden Bowl", "Terracotta Planter Set", "Hand-Block-Printed Tote Bag", "Crochet Table Mat Set",
-      "Hand-Painted Ceramic Mug", "Natural Soy Candle Set", "Handwoven Jute Doormat", "Brass Decorative Diya", "Handcrafted Paper Journal",
+      "Temple Pendant Necklace", "Hair Accessory Set", "Minimalist Bracelet", "Bridal Earring Set",
     ],
   },
   "health-wellness": {
@@ -225,7 +213,6 @@ const CATEGORY_PRICE_GUIDES = {
   "toys-games": [499, 75],
   automotive: [599, 100],
   "jewellery-accessories": [499, 100],
-  "local-handmade-products": [499, 100],
   "health-wellness": [299, 50],
 };
 
@@ -283,7 +270,6 @@ const MATERIALS = {
   "toys-games": "Child-safe play materials",
   automotive: "Automotive-grade materials",
   "jewellery-accessories": "Decorative jewellery materials",
-  "local-handmade-products": "Locally crafted natural materials",
   "health-wellness": "General health and wellness accessories",
 };
 
@@ -547,7 +533,6 @@ const JEWELLERY_ACCESSORIES_PRODUCT_PHOTOS = new Map([
   ["temple jewellery set", "necklace-set"],
   ["kundan jewellery set", "necklace-set"],
   ["beaded necklace", "necklace-set"],
-  ["handmade earrings", "jhumka-earrings"],
   ["kundan pendant set", "necklace-set"],
   ["pearl stud earrings", "jhumka-earrings"],
   ["oxidised silver ring", "rings"],
@@ -557,41 +542,7 @@ const JEWELLERY_ACCESSORIES_PRODUCT_PHOTOS = new Map([
   ["hair accessory set", "hair-accessories"],
   ["minimalist bracelet", "mens-accessories"],
   ["bridal earring set", "jhumka-earrings"],
-  ["handmade bead earrings", "jhumka-earrings"],
 ]);
-const LOCAL_HANDMADE_PRODUCT_PHOTOS = new Map([
-  ["homemade scented candles", "handmade-candles"],
-  ["handmade herbal soap", "handmade-soaps"],
-  ["wooden photo frame", "wooden-handicraft"],
-  ["macrame wall hanging", "kalamkari-fabric"],
-  ["handmade greeting cards", "pattachitra-painting"],
-  ["hand-painted decorative vase", "terracotta-pottery"],
-  ["resin keychain", "tribal-art-folk-crafts"],
-  ["handmade gift box", "leather-handicrafts"],
-  ["crochet handbag", "jute-bags"],
-  ["handmade jute basket", "handwoven-baskets"],
-  ["terracotta pot", "terracotta-pottery"],
-  ["hand-painted diyas", "brass-handicraft"],
-  ["handmade dream catcher", "tribal-art-folk-crafts"],
-  ["handmade wall clock", "tribal-art-folk-crafts"],
-  ["embroidered cushion cover", "kalamkari-fabric"],
-  ["wooden coaster set", "wooden-handicraft"],
-  ["handmade notebook", "leather-handicrafts"],
-  ["resin art tray", "tribal-art-folk-crafts"],
-  ["handmade decorative lantern", "brass-handicraft"],
-  ["handmade flower bouquet", "handwoven-baskets"],
-  ["handwoven cotton table runner", "handloom-saree"],
-  ["handcrafted wooden bowl", "wooden-handicraft"],
-  ["terracotta planter set", "terracotta-pottery"],
-  ["hand-block-printed tote bag", "jute-bags"],
-  ["crochet table mat set", "handwoven-baskets"],
-  ["hand-painted ceramic mug", "terracotta-pottery"],
-  ["natural soy candle set", "handmade-candles"],
-  ["handwoven jute doormat", "handwoven-baskets"],
-  ["brass decorative diya", "brass-handicraft"],
-  ["handcrafted paper journal", "leather-handicrafts"],
-]);
-
 function getProductSlug(name) {
   return name.toLocaleLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
@@ -700,13 +651,6 @@ export function getJewelleryAccessoriesProductImagePath(categoryId, name) {
   return photoSlug ? `/images/products/jewellery-accessories/${photoSlug}.webp` : null;
 }
 
-export function getLocalHandmadeProductImagePath(categoryId, name) {
-  if (categoryId !== "local-handmade-products") return null;
-  const productName = name.trim().toLocaleLowerCase();
-  const photoSlug = LOCAL_HANDMADE_PRODUCT_PHOTOS.get(productName);
-  return photoSlug ? `/images/products/local-handmade-products/${photoSlug}.webp` : null;
-}
-
 export function getDemoProductImagePath(categoryId, sellerId, name) {
   return `/images/products/catalog/${categoryId}/${sellerId}/${getProductSlug(name)}.webp`;
 }
@@ -750,7 +694,6 @@ export function createDemoProductDetails(categoryId, name, productIndex, sellerI
     || getToysGamesProductImagePath(categoryId, name)
     || getAutomotiveProductImagePath(categoryId, name)
     || getJewelleryAccessoriesProductImagePath(categoryId, name)
-    || getLocalHandmadeProductImagePath(categoryId, name)
     || getHealthcareProductImagePath(categoryId, name);
   const isKidsClothing = categoryId === "kids-baby" && /romper|clothing set|jeans|frock|kurta|nightwear|raincoat|shorts|sweatshirt|leggings|party shirt|kids'.*t-shirt|t-shirt|socks|towel|swaddle|romper/i.test(name);
   const fashionMetadata = ["fashion-men", "fashion-women"].includes(categoryId) || isKidsClothing

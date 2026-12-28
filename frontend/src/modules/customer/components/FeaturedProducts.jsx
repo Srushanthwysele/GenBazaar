@@ -26,7 +26,6 @@ const demoCatalog = [
   ["Toys & Games", [["Toy car", 699, 999], ["Plush teddy bear", 799, 1199], ["Building blocks set", 999, 1499], ["Family board game", 699, 999]]],
   ["Automotive", [["Motorcycle helmet", 1799, 2499], ["Bike cover", 799, 1199], ["Car cleaning kit", 699, 999], ["Car phone holder", 399, 599]]],
   ["Jewellery & Accessories", [["Traditional earrings", 599, 899], ["Traditional bangles", 699, 999], ["Necklace set", 1499, 2199], ["Fashion bracelet", 399, 599]]],
-  ["Local & Handmade Products", [["Handmade clay pot", 899, 1299], ["Handmade basket", 499, 749], ["Wooden crafts", 1299, 1799], ["Handloom products", 1599, 2299]]],
   [HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS.map(({ name, price, originalPrice }) => [name, price, originalPrice])],
 ];
 
@@ -35,12 +34,12 @@ function toSellerSlug(name) {
 }
 
 export function createDemoSellerProfiles(categories, businesses) {
-  return categories.map((category) => {
+  return categories.flatMap((category) => {
     const featuredSeller = FEATURED_SELLER_DETAILS.find((item) => item.categoryId === category.id);
-    if (!featuredSeller) throw new Error(`Missing featured seller for category: ${category.id}`);
+    if (!featuredSeller) return [];
     const business = businesses.find((item) => item.categoryId === category.id && item.name === featuredSeller.name);
     if (!business) throw new Error(`Missing featured demo business "${featuredSeller.name}" for category: ${category.id}`);
-    return {
+    return [{
       id: business.id,
       name: business.name,
       slug: business.slug,
@@ -53,7 +52,7 @@ export function createDemoSellerProfiles(categories, businesses) {
       ownerName: business.ownerName,
       verified: business.isVerified,
       isDemoSeller: true,
-    };
+    }];
   });
 }
 

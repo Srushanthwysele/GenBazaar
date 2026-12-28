@@ -203,6 +203,7 @@ import {
 import {
   CATEGORY_LANDING_PAGES,
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
+  HANDMADE_PRODUCTS,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
 import {
@@ -298,8 +299,8 @@ const categories = [
   { id: "toys-games", name: "Toys & Games", image: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "automotive", name: "Automotive", image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "jewellery-accessories", name: "Jewellery & Accessories", image: "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
-  { id: "local-handmade-products", name: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: HEALTHCARE_CATEGORY_ID, name: HEALTHCARE_CATEGORY_NAME, image: HEALTHCARE_SUBCATEGORIES[3].image, requiresFssai: false, requiresHealthcareReview: true, subcategories: HEALTHCARE_SUBCATEGORIES.map(({ name }) => name) },
+  { id: "handmade-products", name: "Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", route: "/handmade-products", requiresFssai: false },
 ];
 
 function getCategoryHref(category) {
@@ -308,20 +309,18 @@ function getCategoryHref(category) {
 }
 
 const products = [
-  { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Telugu Handicrafts", category: "Kitchen", image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1493106641515-6b5631de4bb9?auto=format&fit=crop&w=800&q=85" },
-  { id: 2, name: "Woven market tote", price: 1250, seller: "Telugu Handicrafts", category: "Local & Handmade Products", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=800&q=85" },
   { id: 3, name: "Small-batch granola", price: 640, seller: "Ramu Kirana", category: "Grocery & Essentials", image: null, hoverImage: null },
-  { id: 4, name: "Botanical soy candle", price: 980, seller: "Telugu Handicrafts", category: "Home & Furniture", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=85", hoverImage: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=85" },
 ];
 
 const businesses = createMarketplaceBusinesses(categories);
 const demoFeaturedSellers = createDemoSellerProfiles(categories, businesses);
 const demoFeaturedProducts = createDemoFeaturedProducts(categories, demoFeaturedSellers);
-const allProducts = createBusinessCatalog(businesses, products, demoFeaturedProducts);
+const allProducts = [...createBusinessCatalog(businesses, products, demoFeaturedProducts), ...HANDMADE_PRODUCTS];
 const demoStoreCounts = new Map();
 for (const product of allProducts) {
   demoStoreCounts.set(product.businessId, (demoStoreCounts.get(product.businessId) || 0) + 1);
 }
+const getCatalogProduct = (product) => allProducts.find((entry) => entry.id === product.id) || product;
 const productImage = (product) => product?.image || allProducts.find((entry) => entry.id === product?.id)?.image || null;
 
 function ProductThumbnail({ product, placeholderClassName, imageClassName, loading = "lazy" }) {
@@ -362,15 +361,6 @@ const homeCampaigns = [
     action: "Explore fashion",
     image: "/images/business-categories/fashion-women.jpg",
     alt: "Colorful clothing displayed at an Indian market.",
-  },
-  {
-    eyebrow: "Made by hand",
-    title: "Meet the makers behind your finds.",
-    description: "Discover craft, care and character from independent creators.",
-    category: "Local & Handmade Products",
-    action: "Shop handmade",
-    image: "/images/business-categories/local-handmade-products.jpg",
-    alt: "An Indian potter shaping a traditional clay vessel.",
   },
   {
     eyebrow: "Neighbourhood finds",
@@ -1043,7 +1033,6 @@ function Icon({ name, size = 20, className = "" }) {
     shirt: <><path d="m8 4 4 2 4-2 5 4-3 4-2-2v10H8V10l-2 2-3-4 5-4Z"/></>,
     device: <><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>,
     home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></>,
-    handmade: <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/></>,
     lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
     headset: <><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></>,
     chevron: <path d="m7 10 5 5 5-5"/>,
@@ -1100,7 +1089,6 @@ function ShopCategoryIcon({ id }) {
     "toys-games": <><path d="M8 8h8a5 5 0 0 1 5 5v3a3 3 0 0 1-5 2l-2-2h-4l-2 2a3 3 0 0 1-5-2v-3a5 5 0 0 1 5-5Z"/><path d="M8 11v4m-2-2h4M16 12h.01M18 14h.01"/></>,
     automotive: <><path d="m5 11 2-5h10l2 5 2 2v5h-2M5 18H3v-5l2-2"/><path d="M5 11h14M7 18h10"/><circle cx="7" cy="16" r="1"/><circle cx="17" cy="16" r="1"/></>,
     "jewellery-accessories": <><path d="M5 8 8 4h8l3 4-7 12L5 8Z"/><path d="M5 8h14M8 4l4 4 4-4"/></>,
-    "local-handmade-products": <><path d="M12 3 20 8v8l-8 5-8-5V8l8-5Z"/><path d="m8 10 4 2 4-2M12 12v5"/></>
   };
   return <svg className="shop-category-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{drawings[id]}</svg>;
 }
@@ -1341,7 +1329,6 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     addGroup("automotive");
     addGroup("mens-fashion", ["mens-bags"], "Bags & Luggage");
     addGroup("home-kitchen-furniture", ["pet-supplies"], "Pet Supplies");
-    addGroup("local-handmade-products");
     return groups;
   })();
 
@@ -2546,9 +2533,9 @@ function Drawer({ open, onClose }) {
 }
 
 function CategoryCard({ category }) {
-
+  const href = category.route || `/shop?categoryId=${encodeURIComponent(category.id)}`;
   return (
-    <Link className="category-card" to={`/shop?categoryId=${encodeURIComponent(category.id)}`}>
+    <Link className="category-card" to={href}>
       <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
       <h3>{category.name}</h3>
     </Link>
@@ -3312,7 +3299,6 @@ function CategoryIllustration({ categoryId, size = 42 }) {
     "toys-games": <><path d="M8 8h8a5 5 0 0 1 4.7 6.7l-1.1 3.1a2 2 0 0 1-3.2.8L13 16h-2l-3.4 2.6a2 2 0 0 1-3.2-.8l-1.1-3.1A5 5 0 0 1 8 8Z" /><path d="M7 11v4m-2-2h4m7-1h.01M18 14h.01" /></>,
     automotive: <><path d="m5 11 2-5h10l2 5 2 2v6h-2v-2H5v2H3v-6l2-2Z" /><path d="M7 14h.01M17 14h.01M7 11h10" /></>,
     "jewellery-accessories": <><circle cx="12" cy="14" r="7" /><path d="m8 4 4-2 4 2-4 4-4-4Zm4 3v3" /></>,
-    "local-handmade-products": <><path d="M12 3 14.6 9.4 21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z" /></>,
   };
   return <svg className="category-illustration" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{illustrations[categoryId] || <><path d="M3 10h18l-1.6-6H4.6L3 10Z" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>}</svg>;
 }
@@ -3337,7 +3323,6 @@ function Businesses() {
     ["toys-games", "Toys & Games"],
     ["automotive", "Automotive"],
     ["jewellery-accessories", "Jewellery & Accessories"],
-    ["local-handmade-products", "Local & Handmade"],
     [HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME],
   ];
 
@@ -8585,7 +8570,7 @@ function SellerBusinessProfile({ user }) {
               <label className="seller-profile-field" htmlFor="shop-name">Shop name <span>Required</span><input id="shop-name" value={profile.shopName} onChange={(event) => updateProfile("shopName", event.target.value)} required maxLength={100} placeholder="Enter your shop name" /></label>
               <label className="seller-profile-field" htmlFor="shop-owner">Owner name<input id="shop-owner" value={profile.ownerName} onChange={(event) => updateProfile("ownerName", event.target.value)} maxLength={100} placeholder="Enter the owner's name" /></label>
               <label className="seller-profile-field" htmlFor="business-type">Business type<select id="business-type" value={profile.businessType} onChange={(event) => updateProfile("businessType", event.target.value)}><option value="">Choose business type</option>{Object.entries(SELLER_TYPES).map(([id, type]) => <option value={id} key={id}>{type.label}</option>)}</select></label>
-              <label className="seller-profile-field" htmlFor="shop-subcategory">Subcategory<input id="shop-subcategory" value={profile.subcategory} onChange={(event) => updateProfile("subcategory", event.target.value)} maxLength={80} placeholder="Example: handmade home goods" /></label>
+              <label className="seller-profile-field" htmlFor="shop-subcategory">Subcategory<input id="shop-subcategory" value={profile.subcategory} onChange={(event) => updateProfile("subcategory", event.target.value)} maxLength={80} placeholder="Example: home goods" /></label>
               <label className="seller-profile-field" htmlFor="shop-established">Year established<input id="shop-established" type="number" min="1800" max={new Date().getFullYear()} value={profile.yearEstablished} onChange={(event) => updateProfile("yearEstablished", event.target.value)} placeholder="Example: 2018" /></label>
               <label className="seller-profile-field seller-profile-wide" htmlFor="shop-description">Shop description<textarea id="shop-description" rows={4} maxLength={800} value={profile.description} onChange={(event) => updateProfile("description", event.target.value)} placeholder="Tell people what makes your shop special." /></label>
             </div>
@@ -10565,9 +10550,10 @@ export default function App() {
             <Route
               key={page.route}
               path={page.route}
-              element={<CategoryLandingPage config={page} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
             />
           ))}
+          <Route path="/handmade-products/:subcategory" element={<CategoryLandingPage config={CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products")} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
             loading={catalogueState.status === "loading"} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
 <Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />

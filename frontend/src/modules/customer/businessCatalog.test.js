@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createBusinessCatalog, createMarketplaceBusinesses, FEATURED_SELLER_DETAILS, getNearestHyderabadLocality } from "./businessCatalog.js";
-import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, DEMO_PRODUCT_CATALOG, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES } from "./healthcareCatalog.js";
 
 const categories = Object.entries(DEMO_PRODUCT_CATALOG).map(([id, catalog]) => ({
@@ -41,10 +41,7 @@ function createFeaturedProductFixtures() {
 
 function createExistingProductFixtures() {
   return [
-    { id: 1, name: "Hand-thrown ceramic cup", price: 890, seller: "Telugu Handicrafts" },
-    { id: 2, name: "Woven market tote", price: 1250, seller: "Telugu Handicrafts" },
     { id: 3, name: "Small-batch granola", price: 640, seller: "Ramu Kirana" },
-    { id: 4, name: "Botanical soy candle", price: 980, seller: "Telugu Handicrafts" },
   ];
 }
 
@@ -55,14 +52,14 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   const pendingImages = products.filter((product) => product.imagePending);
   const pendingImagePaths = new Set(pendingImages.map((product) => product.photoPath));
 
-  assert.equal(Object.keys(DEMO_PRODUCT_CATALOG).length, 17);
-  assert.equal(businesses.length, 163);
-  assert.equal(products.length, 163 * 20);
+  assert.equal(Object.keys(DEMO_PRODUCT_CATALOG).length, 16);
+  assert.equal(businesses.length, 153);
+  assert.equal(products.length, 153 * 20);
   assert.equal(productIds.size, products.length);
   assert.ok(products.every((product) => product.image || product.imagePending));
   assert.equal(pendingImagePaths.size, pendingImages.length);
   assert.ok(pendingImages.every((product) => product.image === null && product.photoPath.startsWith("/images/products/catalog/")));
-  assert.ok([1, 2, 3, 4].every((id) => productIds.has(id)), "existing demo products should be retained");
+  assert.ok(productIds.has(3), "existing demo products should be retained");
 
   for (const business of businesses) {
     const sellerProducts = products.filter((product) => product.sellerId === business.id);
@@ -487,35 +484,6 @@ test("featured Jewellery & Accessories products use their matching collage photo
   ]) {
     const image = `/images/products/jewellery-accessories/${photoSlug}.webp`;
     assert.equal(getJewelleryAccessoriesProductImagePath("jewellery-accessories", name), image);
-    assert.ok(existsSync(new URL(`../../../public${image}`, import.meta.url)), `${name} photo should exist`);
-  }
-});
-
-test("the supplied Local & Handmade photos load for matching products across seller profiles", () => {
-  const businesses = createMarketplaceBusinesses(categories);
-  const products = createBusinessCatalog(businesses, createExistingProductFixtures(), createFeaturedProductFixtures());
-  const handmadeProducts = products.filter((product) => product.categoryId === "local-handmade-products");
-
-  for (const name of DEMO_PRODUCT_CATALOG["local-handmade-products"].products) {
-    const image = getLocalHandmadeProductImagePath("local-handmade-products", name);
-    const matchingProducts = handmadeProducts.filter((product) => product.name === name);
-
-    assert.ok(image, `${name} should have a closest-match supplied photo`);
-    assert.ok(existsSync(new URL(`../../../public${image}`, import.meta.url)), `${name} photo should exist`);
-    assert.ok(matchingProducts.length > 0, `${name} should appear in Local & Handmade stores`);
-    assert.ok(matchingProducts.every((product) => product.image === image && !product.imagePending), `${name} should use its photo in every store`);
-  }
-});
-
-test("featured Local & Handmade products use their matching collage photos", () => {
-  for (const [name, photoSlug] of [
-    ["Homemade Scented Candles", "handmade-candles"],
-    ["Handmade Herbal Soap", "handmade-soaps"],
-    ["Wooden Photo Frame", "wooden-handicraft"],
-    ["Macrame Wall Hanging", "kalamkari-fabric"],
-  ]) {
-    const image = `/images/products/local-handmade-products/${photoSlug}.webp`;
-    assert.equal(getLocalHandmadeProductImagePath("local-handmade-products", name), image);
     assert.ok(existsSync(new URL(`../../../public${image}`, import.meta.url)), `${name} photo should exist`);
   }
 });
