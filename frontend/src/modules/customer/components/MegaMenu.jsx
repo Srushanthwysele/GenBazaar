@@ -151,6 +151,8 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
       <div
         className="mega-menu-overlay mega-menu-overlay--more"
         onClick={onClose}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
         role="presentation"
       >
         <section
@@ -213,6 +215,8 @@ export default function MegaMenu({ groups, products, heading, departmentHeading,
     <div
       className={`mega-menu-overlay mega-menu-overlay--${variant}`}
       onClick={onClose}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
       role={isDialog ? undefined : "presentation"}
     >
       <section

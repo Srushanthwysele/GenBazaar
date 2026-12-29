@@ -50,6 +50,7 @@ import {
   createAdminCategory,
   listAdminCategories,
   listAdminAuditLogs,
+  listAdminBusinessActivationRequests,
   listAdminCustomers,
   listAdminOrders,
   listAdminProducts,
@@ -60,6 +61,7 @@ import {
   updateAdminCategory,
   updateAdminCategoryStatus,
   updateAdminCustomerStatus,
+  reviewAdminBusinessActivation,
   updateAdminProductStatus,
   updateAdminSellerStatus,
 } from "./adminApi";
@@ -724,6 +726,159 @@ function CustomerManagement({ actor, run, revision }) {
   </section>;
 }
 
+function BusinessActivationQueue({ run, revision }) {
+  const { records, loading, error } = useAdminDirectory(
+    listAdminBusinessActivationRequests,
+    true,
+    revision,
+  );
+  const [selectedId, setSelectedId] = useState("");
+  const [decisionReason, setDecisionReason] = useState("");
+  const [documentError, setDocumentError] = useState("");
+  const [previewUrls, setPreviewUrls] = useState({});
+  const previewUrlRefs = useRef(new Set());
+  const selected = records.find((business) => business.id === selectedId)
+    || records[0]
+    || null;
+
+  useEffect(() => () => {
+    previewUrlRefs.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlRefs.current.clear();
+  }, []);
+
+  async function openDocument(document, sellerId) {
+    setDocumentError("");
+    try {
+      const blob = await getAdminVerificationDocument(sellerId, document.id);
+      const url = URL.createObjectURL(blob);
+      previewUrlRefs.current.add(url);
+      setPreviewUrls((current) => ({ ...current, [document.id]: url }));
+    } catch (previewError) {
+      setDocumentError(
+        previewError instanceof Error
+          ? previewError.message
+          : "Could not open this private document.",
+      );
+    }
+  }
+
+  function decide(decision) {
+    if (!selected) return;
+    run(
+      () => reviewAdminBusinessActivation(
+        selected.id,
+        decision,
+        decision === "reject" ? decisionReason.trim() : undefined,
+      ),
+      () => setDecisionReason(""),
+    );
+  }
+
+  const requiredDocuments = selected?.documents.filter(
+    (document) => document.required && document.current,
+  ) || [];
+  const canApprove = Boolean(
+    selected
+    && selected.seller.accountStatus === "active"
+    && selected.seller.verificationStatus === "approved"
+    && requiredDocuments.length > 0
+    && requiredDocuments.every((document) => document.status === "approved"),
+  );
+  const approvalBlockers = selected
+    ? [
+        selected.seller.accountStatus !== "active"
+          ? `Seller account is ${selected.seller.accountStatus}.`
+          : "",
+        selected.seller.verificationStatus !== "approved"
+          ? `Seller verification is ${selected.seller.verificationStatus}.`
+          : "",
+        ...requiredDocuments
+          .filter((document) => document.status !== "approved")
+          .map((document) => `${document.name} is ${document.status}.`),
+      ].filter(Boolean)
+    : [];
+
+  if (loading) {
+    return <section className="panel"><h2>Business activation requests</h2><p role="status">Loading pending requests…</p></section>;
+  }
+  if (error) {
+    return <section className="panel"><h2>Business activation requests</h2><p className="admin-error" role="alert">{error}</p></section>;
+  }
+
+  return <div className="admin-stack">
+    <section className="panel" id="business-activation">
+      <div className="panel-head"><h2>Business activation requests</h2><span>{records.length} pending</span></div>
+      <p className="admin-help">Business activation is separate from seller verification and product approval. Approving a business does not activate any products.</p>
+      {records.length
+        ? <Table columns={[
+            { label: "Business", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> },
+            { label: "Seller", render: (row) => <>{row.seller.name}<small className="admin-cell-subtitle">{row.seller.email}</small></> },
+            { label: "Seller verification", render: (row) => <Status value={row.seller.verificationStatus} /> },
+            { label: "Requested", render: (row) => row.activationRequestedAt ? new Date(row.activationRequestedAt).toLocaleString() : "—" },
+            { label: "Review", render: (row) => <Button type="button" variant="secondary" onClick={() => setSelectedId(row.id)}>{selected?.id === row.id ? "Selected" : "Review"}</Button> },
+          ]} rows={records} />
+        : <p className="admin-help">No business activation requests are awaiting review.</p>}
+    </section>
+
+    {selected && <section className="panel">
+      <div className="panel-head"><h2>{selected.name}</h2><Status value="Pending review" /></div>
+      <dl className="seller-detail-grid">
+        <div><dt>Business type</dt><dd>{selected.businessType || "Not provided"}</dd></div>
+        <div><dt>Owner</dt><dd>{selected.ownerName || selected.seller.name}</dd></div>
+        <div><dt>Seller account</dt><dd>{selected.seller.accountStatus}</dd></div>
+        <div><dt>Seller verification</dt><dd>{selected.seller.verificationStatus}</dd></div>
+        <div><dt>Business description</dt><dd>{selected.description || "Not provided"}</dd></div>
+        <div><dt>Categories</dt><dd>{selected.categories.map((category) => `${category.parentName ? `${category.parentName} / ` : ""}${category.name}${category.active ? "" : " (inactive)"}`).join(", ") || "Not provided"}</dd></div>
+        <div><dt>Address</dt><dd>{[selected.addressLine, selected.area, selected.city, selected.district, selected.state, selected.postalCode].filter(Boolean).join(", ") || "Not provided"}</dd></div>
+        <div><dt>Pickup address</dt><dd>{selected.pickupAddress || "Not provided"}</dd></div>
+        <div><dt>Business phone</dt><dd>{selected.businessPhone || selected.ownerPhone || selected.seller.phone || "Not provided"}</dd></div>
+        <div><dt>Business email</dt><dd>{selected.email || selected.seller.email || "Not provided"}</dd></div>
+        <div><dt>WhatsApp</dt><dd>{selected.whatsapp || "Not provided"}</dd></div>
+        <div><dt>Year established</dt><dd>{selected.yearEstablished || "Not provided"}</dd></div>
+        <div className="seller-detail-wide"><dt>Opening hours</dt><dd>{selected.openingHours ? JSON.stringify(selected.openingHours) : "Not provided"}</dd></div>
+        <div><dt>Requested</dt><dd>{selected.activationRequestedAt ? new Date(selected.activationRequestedAt).toLocaleString() : "—"}</dd></div>
+      </dl>
+
+      <h3>Seller compliance documents</h3>
+      {selected.documents.length
+        ? <div className="admin-document-list">{selected.documents.map((document) => {
+            const previewUrl = previewUrls[document.id];
+            return <article className="admin-document" key={document.id}>
+              <div className="admin-document-heading">
+                <div><h3>{document.name}{document.required ? " · Required" : ""} · v{document.version}</h3>
+                  <span>{document.current ? "Current version" : "Superseded version"}{document.reviewerName ? ` · Reviewed by ${document.reviewerName}` : ""}{document.reviewedAt ? ` · ${new Date(document.reviewedAt).toLocaleString()}` : ""}</span></div>
+                <Status value={document.status.replaceAll("_", " ")} />
+              </div>
+              {document.reason && <p className="admin-reason">{document.reason}</p>}
+              <div className="admin-actions">
+                {previewUrl
+                  ? <a className="button secondary" href={previewUrl} target="_blank" rel="noopener noreferrer">Open private document</a>
+                  : <Button type="button" variant="secondary" onClick={() => openDocument(document, selected.seller.id)}>View private document</Button>}
+                {document.required && document.current && document.status !== "approved" && <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!previewUrl}
+                  onClick={() => run(() => reviewAdminSellerDocument(selected.seller.id, document.id, "approved"))}
+                >
+                  Approve document
+                </Button>}
+              </div>
+            </article>;
+          })}</div>
+        : <p className="admin-help">No seller documents are attached to this business.</p>}
+      {documentError && <p className="admin-error" role="alert">{documentError}</p>}
+      <p className="admin-help"><Link to={`/admin/verification?seller=${encodeURIComponent(selected.seller.id)}`}>Open seller verification and document review</Link></p>
+
+      {approvalBlockers.length > 0 && <p className="admin-error" role="alert">Approval blocked: {approvalBlockers.join(" ")}</p>}
+      <label className="admin-field">Reason (required to reject)<textarea maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} /></label>
+      <div className="admin-actions">
+        <Button type="button" disabled={!canApprove} onClick={() => decide("approve")}>Approve business activation</Button>
+        <Button type="button" variant="danger" disabled={!decisionReason.trim()} onClick={() => decide("reject")}>Reject request</Button>
+      </div>
+    </section>}
+  </div>;
+}
+
 function SellerManagement({ actor, run, revision }) {
   useSyncExternalStore(sellerService.subscribe, sellerService.getSubmissions, sellerService.getSubmissions);
   const live = isBackendSession();
@@ -784,10 +939,11 @@ function SellerManagement({ actor, run, revision }) {
   }
 
   return <>
+    {live && <BusinessActivationQueue run={run} revision={revision} />}
     <section className="panel">
       <div className="panel-head"><h2>Seller directory</h2><span>{live ? "Live backend accounts" : "Sample seller records"}</span></div>
       {error && <p className="admin-error" role="alert">{error}</p>}
-      {live && loading && <p role="status">Loading seller accounts…</p>}
+      { live && loading && <p role="status">Loading seller accounts…</p>}
       <div className="customer-management-controls">
         <input type="search" aria-label="Search sellers" placeholder="Search by business, owner, mobile or email" value={search} onChange={(event) => setSearch(event.target.value)} />
         <select aria-label="Filter sellers by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -829,6 +985,9 @@ function SellerManagement({ actor, run, revision }) {
             <div><dt>Mobile</dt><dd>{selectedSeller.phoneNumber}</dd></div>
             <div><dt>Business address</dt><dd>{selectedSeller.businessAddress || "Not provided"}</dd></div>
             <div><dt>Seller type</dt><dd>{selectedSeller.type}</dd></div>
+            <div><dt>Seller account</dt><dd>{statusLabels[selectedSeller.sellerAccountStatus] || selectedSeller.sellerAccountStatus || "Unknown"}</dd></div>
+            <div><dt>Seller verification</dt><dd>{statusLabels[selectedSeller.sellerVerificationStatus] || selectedSeller.sellerVerificationStatus || "Unknown"}</dd></div>
+            <div><dt>Business status</dt><dd>{statusLabels[selectedSeller.businessStatus] || selectedSeller.businessStatus || "Unknown"}</dd></div>
             <div><dt>Registered</dt><dd>{selectedSeller.joinedAt ? new Date(selectedSeller.joinedAt).toLocaleString() : "—"}</dd></div>
             <div className="seller-detail-wide"><dt>Description</dt><dd>{selectedSeller.description || "Not provided"}</dd></div>
           </dl>
@@ -916,7 +1075,21 @@ function LiveVerificationQueue({ run, revision }) {
     return latest;
   }, [selected]);
   const canApprove = Boolean(selected?.requirements?.length)
-    && selected.requirements.every((item) => latestDocuments.get(item.type)?.status === "approved");
+    && selected.requirements.every((item) => {
+      if (item.multiple) {
+        const submittedDocuments = selected.documents.filter(
+          (document) =>
+            document.type === item.type &&
+            document.submissionId === selected.id,
+        );
+        if (submittedDocuments.length) {
+          return submittedDocuments.every(
+            (document) => document.status === "approved",
+          );
+        }
+      }
+      return latestDocuments.get(item.type)?.status === "approved";
+    });
 
   async function openDocument(document, sellerId) {
     setDocumentError("");
@@ -943,7 +1116,7 @@ function LiveVerificationQueue({ run, revision }) {
   }
 
   if (loading) return <section className="panel"><h2>Seller verification queue</h2><p role="status">Loading verification submissions…</p></section>;
-  if (error) return <section className="panel"><h2>Seller verification queue</h2><p className="admin-error" role="alert">{error}</p></section>;
+  if (error) return <section className="panel"><h2>Seller verification queue</h2><p className="admin-error" role="alert">{error}</p><Button type="button" variant="secondary" onClick={() => run(async () => {}, undefined)}>Try again</Button></section>;
 
   return <div className="admin-stack">
     <section className="panel">
@@ -1188,7 +1361,7 @@ function ProductModeration({ actor, run, revision }) {
   if (error) return <p className="admin-error" role="alert">{error}</p>;
   function moderate(row, status) {
     return live
-      ? updateAdminProductStatus(row.id, status)
+      ? updateAdminProductStatus(row.id, status, status === "rejected" ? reasons[row.id] || "" : "", row.updatedAt)
       : adminService.moderateProduct(row.id, status, reasons[row.id] || "", actor);
   }
   return <section className="panel"><h2>Product review</h2>{live
@@ -1197,13 +1370,33 @@ function ProductModeration({ actor, run, revision }) {
     <Table columns={[
       { label: "Product", render: (row) => <><b>{row.name}</b><small className="admin-cell-subtitle">{row.id}</small></> }, { label: "Seller", key: "seller" },
       { label: "Category", key: "category" }, { label: "Price", render: (row) => formatCurrency(row.price) },
-      { label: "Status", render: (row) => <Status value={row.status} /> },
-      ...(live ? [{ label: "Catalogue eligibility", render: (row) => row.catalogueEligible
-        ? <span>Eligible for catalogue</span>
-        : <div><b>Not visible to customers</b><small className="admin-cell-subtitle">{(row.publicationBlockers || []).join(" ")}</small>{row.sellerId && (row.businessStatus !== "active" || row.sellerVerificationStatus !== "approved" || row.sellerAccountStatus !== "active") && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller eligibility</Link>}</div> }] : []),
-      { label: "Review action", render: (row) => <div className="admin-product-actions"><input aria-label={`Reason for ${row.name}`} placeholder={live ? "Reason if rejecting" : "Reason if rejecting or restricting"} value={reasons[row.id] || ""} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} /><Button variant="secondary" onClick={() => run(() => moderate(row, "approved"))}>Approve</Button><Button variant="danger" onClick={() => run(() => moderate(row, "rejected"))}>Reject</Button>{live
-        ? <Button variant="secondary" onClick={() => run(() => moderate(row, "inactive"))}>Deactivate</Button>
-        : <Button variant="secondary" title="Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification.", actor))}>Mark Restricted</Button>}</div> },
+      { label: live ? "Product approval" : "Status", render: (row) => <Status value={row.status} /> },
+      ...(live ? [
+        { label: "Seller verification", render: (row) => <Status value={row.sellerVerificationStatus} /> },
+        { label: "Seller account", render: (row) => <Status value={row.sellerAccountStatus} /> },
+        { label: "Business", render: (row) => <Status value={row.businessStatus} /> },
+        { label: "Category", render: (row) => <Status value={row.categoryStatus} /> },
+        { label: "Catalogue eligibility", render: (row) => row.catalogueEligible
+          ? <span>Visible to customers</span>
+          : <div><b>Not visible to customers</b><ul className="admin-publication-blockers">{(row.publicationBlockers || []).map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+            {row.sellerId && row.businessStatus !== "active" && <Link to="/admin/sellers#business-activation">Review business activation requests</Link>}
+            {row.sellerId && row.sellerVerificationStatus !== "approved" && <Link to={`/admin/verification?seller=${encodeURIComponent(row.sellerId)}`}>Review seller verification</Link>}
+            {row.sellerId && row.sellerAccountStatus !== "active" && <Link to="/admin/sellers">Review seller account</Link>}
+            {row.categoryStatus !== "active" && <Link to="/admin/categories">Review category status</Link>}
+          </div> },
+      ] : []),
+      { label: "Review action", render: (row) => {
+        const pending = row.status === "pending";
+        const rejectionReason = reasons[row.id] || "";
+        return <div className="admin-product-actions">
+          <input aria-label={`Reason for ${row.name}`} placeholder={live ? "Required reason for rejection" : "Reason if rejecting or restricting"} maxLength={1000} disabled={live && !pending} value={rejectionReason} onChange={(event) => setReasons((old) => ({ ...old, [row.id]: event.target.value }))} />
+          <Button variant="secondary" disabled={!pending} onClick={() => run(() => moderate(row, "approved"))}>Approve</Button>
+          <Button variant="danger" disabled={!pending || !rejectionReason.trim()} onClick={() => run(() => moderate(row, "rejected"))}>Reject</Button>
+          {live
+            ? <Button variant="secondary" disabled={row.status !== "approved"} onClick={() => run(() => moderate(row, "inactive"))}>Deactivate</Button>
+            : <Button variant="secondary" title="Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification." onClick={() => run(() => adminService.moderateProduct(row.id, "restricted", reasons[row.id] || "Possible medicine or prescription product; seller must provide proof of lawful non-medicinal classification.", actor))}>Mark Restricted</Button>}
+        </div>;
+      } },
     ]} rows={products} />
   </section>;
 }

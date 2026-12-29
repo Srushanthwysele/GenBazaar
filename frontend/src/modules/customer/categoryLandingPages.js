@@ -15,8 +15,54 @@ function card(folder, name, filename, source, groupId, subcategoryId, filter, al
   };
 }
 
+const DEMO_CATEGORY_IMAGES = {
+  "womens-fashion": "/images/categories/women/hero-banner.webp",
+  "kids-baby-toys": "/images/categories/kids/hero-banner.webp",
+  "home-kitchen-furniture": "/images/categories/home/hero-banner.webp",
+  "beauty-personal-care": "/images/categories/beauty/hero-banner.webp",
+  "grocery-food-nutrition": "/images/categories/grocery/hero-banner.webp",
+  electronics: "/images/categories/electronics/hero-banner.webp",
+  "tv-home-appliances": "/images/categories/electronics/home-appliances.webp",
+  "gaming-virtual-reality": "/images/categories/electronics/gaming-accessories.webp",
+};
+
 function categoryCard(name, groupId, subcategoryId) {
-  return { name, groupId, subcategoryId, filter: name };
+  const image = DEMO_CATEGORY_IMAGES[groupId];
+  if (!image) throw new Error(`Missing demo category image for group: ${groupId}`);
+  return { name, groupId, subcategoryId, image, alt: `${name} collection`, filter: name };
+}
+
+function handmadeProduct(name, image, price, subcategoryId) {
+  const id = `handmade-${subcategoryId}-${name.toLocaleLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+  return {
+    id,
+    name,
+    image,
+    price,
+    originalPrice: Math.ceil(price * 1.2 / 50) * 50,
+    category: "Handmade Products",
+    categoryId: "handmade-products",
+    subcategory: subcategoryId,
+    productType: name,
+    seller: "DailyMrt Demo Handmade Collection",
+    sellerSlug: "dailymrt-demo-handmade-collection",
+    description: `${name} is a fictional frontend demo listing. Price, availability and seller details are illustrative.`,
+    stock: 10,
+    inStock: true,
+    isDemoListing: true,
+    productUrl: `/product/${id}`,
+  };
+}
+
+function handmadeCard(name, filename, subcategoryId, products) {
+  return {
+    name,
+    image: `/images/products/local-handmade-products/${filename}`,
+    alt: `${name} collection`,
+    subcategoryId,
+    static: true,
+    products,
+  };
 }
 
 function section(id, title, eyebrow, groupId, subcategoryId, items, description = "") {
@@ -55,6 +101,7 @@ function landingPage({
   collectionHeading = "Popular Products",
   viewAllLabel,
   heroPaths,
+  kind,
 }) {
   const viewAllHref = buildCategoryBrowseUrl(browseGroupIds);
   return {
@@ -70,6 +117,7 @@ function landingPage({
     collectionHeading,
     viewAllHref,
     viewAllLabel,
+    ...(kind ? { kind } : {}),
   };
 }
 
@@ -87,7 +135,7 @@ const womenCards = {
   jewellery: card("women", "Jewellery", "jewellery", "jewellery-accessories/necklace-set.webp", "womens-fashion", "womens-jewellery", undefined,
     "Traditional women's jewellery"),
   earrings: card("women", "Earrings", "earrings", "jewellery-accessories/jhumka-earrings.webp", "womens-fashion", "womens-jewellery",
-    ["Jhumka Earrings", "Stud Earrings", "Hoop Earrings", "Chandbali Earrings", "Pearl Stud Earrings", "Handmade Earrings"], "Traditional jhumka earrings"),
+    ["Jhumka Earrings", "Stud Earrings", "Hoop Earrings", "Chandbali Earrings", "Pearl Stud Earrings"], "Traditional jhumka earrings"),
   bangles: card("women", "Bangles", "bangles", "jewellery-accessories/bangles.webp", "womens-fashion", "womens-jewellery",
     ["Traditional Bangles", "Gold-Plated Bangle Set"], "Women's traditional bangles"),
   dresses: card("women", "Dresses", "dresses", "fashion-women/long-gown.webp", "womens-fashion", "western-wear",
@@ -108,14 +156,10 @@ const womenCards = {
     ["Women's Sandals", "Wedge Sandals"], "Women's sandals"),
   sneakers: card("women", "Sneakers", "sneakers", "footwear/womens-running-shoes.webp", "womens-fashion", "womens-footwear",
     ["Women's Casual Sneakers", "Women's Running Shoes"], "Women's sneakers"),
-  handbags: card("women", "Handbags", "handbags", "jewellery-accessories/handbag.webp", "womens-fashion", "womens-accessories",
-    ["Crochet Handbag"], "Handmade women's handbag"),
   watches: card("women", "Watches", "watches", "jewellery-accessories/womens-watch.webp", "womens-fashion", "womens-accessories",
     ["Smartwatch"], "Women's smartwatch"),
   hairAccessories: card("women", "Hair Accessories", "hair-accessories", "jewellery-accessories/hair-accessories.webp", "womens-fashion", "womens-accessories",
     ["Decorative Hair Clips", "Hair Accessory Set"], "Women's hair accessories"),
-  handmadeFashion: card("women", "Handmade Fashion", "handmade-fashion", "local-handmade-products/ikat-fabric.webp", "local-handmade-products", "handicrafts",
-    ["Crochet Handbag", "Hand-Block-Printed Tote Bag", "Ikat Fabric", "Kalamkari Fabric"], "Handmade fabrics and fashion accessories"),
 };
 
 const womenSections = [
@@ -139,7 +183,7 @@ const womenSections = [
     womenCards.heels, womenCards.flats, womenCards.sandals, womenCards.sneakers,
   ]),
   section("women-accessories", "Jewellery & Accessories", "Thoughtful finishing touches", "womens-fashion", "womens-accessories", [
-    womenCards.handbags,
+    categoryCard("Handbags", "womens-fashion", "womens-accessories"),
     categoryCard("Sling Bags", "womens-fashion", "womens-accessories"),
     womenCards.jewellery,
     womenCards.earrings,
@@ -147,7 +191,6 @@ const womenSections = [
     womenCards.watches,
     categoryCard("Sunglasses", "womens-fashion", "womens-accessories"),
     womenCards.hairAccessories,
-    womenCards.handmadeFashion,
   ]),
 ];
 
@@ -236,23 +279,14 @@ const homeSections = [
     card("home", "Dinner Sets", "dinner-sets", "kitchen/stainless-steel-dinner-set.webp", "home-kitchen-furniture", "kitchenware", ["Stainless Steel Dinner Set", "Ceramic Dinner Plate Set"], "Dinner set"),
     card("home", "Stainless Steel Utensils", "stainless-steel-utensils", "kitchen/stainless-steel-utensils.webp", "home-kitchen-furniture", "kitchenware", ["Stainless Steel Utensils", "Stainless Steel Plates", "Stainless Steel Serving Bowls"], "Stainless steel utensils"),
     card("home", "Kitchen Storage", "kitchen-storage", "kitchen/kitchen-storage-containers.webp", "home-kitchen-furniture", "kitchenware", ["Kitchen Storage Containers", "Airtight Spice Jar Set"], "Kitchen storage containers"),
-    card("home", "Cups & Mugs", "cups-mugs", "kitchen/stainless-steel-glasses.webp", "home-kitchen-furniture", "kitchenware", ["Stainless Steel Glasses", "Hand-Painted Ceramic Mug", "Hand-thrown ceramic cup"], "Cups and mugs"),
+    card("home", "Cups & Mugs", "cups-mugs", "kitchen/stainless-steel-glasses.webp", "home-kitchen-furniture", "kitchenware", ["Stainless Steel Glasses"], "Cups and mugs"),
     card("home", "Kitchen Tools", "kitchen-tools", "kitchen/kitchen-strainer.webp", "home-kitchen-furniture", "kitchenware", ["Kitchen Knife Set", "Chopping Board", "Kitchen Strainer"], "Kitchen tools"),
     card("home", "Kitchen Appliances", "kitchen-appliances", "kitchen/mixer-grinder.webp", "home-kitchen-furniture", "kitchenware", ["Mixer Grinder", "Electric Rice Cooker"], "Mixer grinder and rice cooker"),
   ]),
   section("home-decor", "Decor & Lighting", "Small details, personal spaces", "home-kitchen-furniture", "decor", [
-    card("home", "Home Decor", "home-decor", "home-furniture/decorative-wall-mirror.webp", "home-kitchen-furniture", "decor", ["Decorative Wall Mirror", "Hand-Painted Decorative Vase", "Handmade Dream Catcher"], "Decorative home accents"),
-    card("home", "Wall Clocks", "wall-clocks", "local-handmade-products/wooden-handicraft.webp", "home-kitchen-furniture", "decor", ["Handmade Wall Clock"], "Handmade wall clock"),
+    card("home", "Home Decor", "home-decor", "home-furniture/decorative-wall-mirror.webp", "home-kitchen-furniture", "decor", ["Decorative Wall Mirror"], "Decorative home accents"),
     card("home", "Mirrors", "mirrors", "home-furniture/decorative-wall-mirror.webp", "home-kitchen-furniture", "decor", ["Decorative Wall Mirror"], "Decorative wall mirror"),
-    card("home", "Showpieces & Vases", "showpieces-vases", "local-handmade-products/terracotta-pottery.webp", "home-kitchen-furniture", "decor", ["Hand-Painted Decorative Vase"], "Hand-painted handmade decor"),
     card("home", "Lamps & Lighting", "lamps-lighting", "home-furniture/floor-lamp.webp", "home-kitchen-furniture", "lighting", ["Floor Lamp", "Bedside Lamp"], "Floor lamp"),
-  ]),
-  section("home-garden", "Gardening & Handmade Home", "Thoughtful pieces from local makers", "home-kitchen-furniture", "gardening", [
-    card("home", "Plants & Planters", "plants-planters", "local-handmade-products/terracotta-pottery.webp", "home-kitchen-furniture", "gardening", ["Terracotta Planter Set", "Terracotta Pot"], "Terracotta planters"),
-    card("home", "Gardening Supplies", "gardening-supplies", "local-handmade-products/terracotta-pottery.webp", "home-kitchen-furniture", "gardening", ["Terracotta Planter Set"], "Terracotta gardening planters"),
-    categoryCard("Pet Supplies", "home-kitchen-furniture", "pet-supplies"),
-    card("home", "Handmade Home Decor", "handmade-home-decor", "local-handmade-products/handmade-candles.webp", "local-handmade-products", "artisan-home",
-      ["Homemade Scented Candles", "Hand-Painted Decorative Vase", "Handmade Wall Clock", "Handmade Dream Catcher", "Wooden Photo Frame"], "Handmade decor from local makers"),
   ]),
 ];
 
@@ -284,8 +318,6 @@ const beautySections = [
     card("beauty", "Bath & Body", "bath-body", "beauty-personal-care/body-lotion.webp", "beauty-personal-care", "bath-body",
       ["Body Lotion", "Body Wash", "Hand Cream"], "Bath and body care"),
     card("beauty", "Body Lotion", "body-lotion", "beauty-personal-care/body-lotion.webp", "beauty-personal-care", "bath-body", ["Body Lotion"], "Body lotion"),
-    card("beauty", "Handmade Soaps", "handmade-soaps", "beauty-personal-care/handmade-natural-soap.webp", "beauty-personal-care", "bath-body",
-      ["Handmade Natural Soap", "Handmade Herbal Soap"], "Handmade natural soap"),
     card("beauty", "Herbal Products", "herbal-products", "beauty-personal-care/herbal-bath-soap.webp", "beauty-personal-care", "bath-body",
       ["Herbal Bath Soap", "Herbal Shampoo", "Coconut Hair Oil"], "Herbal bath and care products"),
     card("beauty", "Natural Cosmetics", "natural-cosmetics", "beauty-personal-care/rose-water-toner.webp", "beauty-personal-care", "skin-care",
@@ -298,43 +330,26 @@ const beautySections = [
 ];
 
 const grocerySections = [
-  section("grocery-homemade", "Discover Homemade Foods", "From local kitchens to your home", "grocery-food-nutrition", "packaged-food", [
-    card("grocery", "Homemade Pickles", "homemade-pickles", "local-handmade-products/homemade-pickles.webp", "grocery-food-nutrition", "packaged-food",
-      ["Homemade Mango Pickle", "Homemade Lemon Pickle", "Gongura Pickle"], "Homemade pickles"),
-    card("grocery", "Mango Pickle", "mango-pickle", "local-handmade-products/homemade-pickles.webp", "grocery-food-nutrition", "packaged-food", ["Homemade Mango Pickle"], "Homemade mango pickle"),
-    card("grocery", "Gongura Pickle", "gongura-pickle", "local-handmade-products/homemade-pickles.webp", "grocery-food-nutrition", "packaged-food", ["Gongura Pickle"], "Gongura pickle"),
-    card("grocery", "Lemon Pickle", "lemon-pickle", "local-handmade-products/homemade-pickles.webp", "grocery-food-nutrition", "packaged-food", ["Homemade Lemon Pickle"], "Homemade lemon pickle"),
-    card("grocery", "Traditional Snacks", "traditional-snacks", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks",
-      ["Homemade Murukku", "Roasted Peanuts", "Ragi Papad"], "Traditional Indian snacks"),
-    card("grocery", "Murukku", "murukku", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks", ["Homemade Murukku"], "Homemade murukku"),
-    card("grocery", "Homemade Sweets", "homemade-sweets", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks",
-      ["Homemade Boondi Laddu", "Peanut Chikki"], "Homemade Indian sweets"),
-    card("grocery", "Laddu", "laddu", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks", ["Homemade Boondi Laddu"], "Homemade boondi laddu"),
-    card("grocery", "Chikki", "chikki", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks", ["Peanut Chikki"], "Peanut chikki"),
-  ]),
   section("grocery-staples", "Everyday Pantry Staples", "Good things for the pantry", "grocery-food-nutrition", "staples", [
-    card("grocery", "Rice & Grains", "rice-grains", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "staples",
+    card("grocery", "Rice & Grains", "rice-grains", "organic-rice.jpg", "grocery-food-nutrition", "staples",
       ["Basmati Rice", "Sona Masoori Rice"], "Rice and grains"),
-    card("grocery", "Atta & Flour", "atta-flour", "local-handmade-products/cold-pressed-oils.webp", "grocery-food-nutrition", "staples",
+    card("grocery", "Atta & Flour", "atta-flour", "organic-rice.jpg", "grocery-food-nutrition", "staples",
       ["Whole Wheat Atta", "Millet Flour"], "Flour and millet products"),
-    card("grocery", "Pulses & Dal", "pulses-dal", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "staples",
+    card("grocery", "Pulses & Dal", "pulses-dal", "indian-spice-selection.jpg", "grocery-food-nutrition", "staples",
       ["Toor Dal", "Moong Dal", "Chana Dal"], "Pulses and dal"),
-    card("grocery", "Millet Products", "millet-products", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "nutrition",
-      ["Millet Flour", "Ragi Papad"], "Millet products"),
-    card("grocery", "Spices & Masalas", "spices-masalas", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "packaged-food",
-      ["Turmeric Powder", "Red Chilli Powder", "Coriander Powder", "Whole Spices Combo", "Homemade Masala Powder"], "Spices and masalas"),
-    card("grocery", "Homemade Masala Powders", "masala-powders", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "packaged-food",
-      ["Homemade Masala Powder", "Idli Podi"], "Homemade masala powders"),
-    card("grocery", "Dry Fruits & Nuts", "dry-fruits-nuts", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "nutrition",
+    card("grocery", "Millet Products", "millet-products", "organic-rice.jpg", "grocery-food-nutrition", "nutrition",
+      ["Millet Flour"], "Millet products"),
+    card("grocery", "Spices & Masalas", "spices-masalas", "indian-spice-selection.jpg", "grocery-food-nutrition", "packaged-food",
+      ["Turmeric Powder", "Red Chilli Powder", "Coriander Powder", "Whole Spices Combo"], "Spices and masalas"),
+    card("grocery", "Dry Fruits & Nuts", "dry-fruits-nuts", "assorted-dry-fruits.jpg", "grocery-food-nutrition", "nutrition",
       ["Mixed Dry Fruits", "Roasted Peanuts"], "Dry fruits and nuts"),
-    card("grocery", "Ghee", "ghee", "local-handmade-products/cold-pressed-oils.webp", "grocery-food-nutrition", "staples", ["Pure Cow Ghee"], "Pure cow ghee"),
-    card("grocery", "Cooking Oils", "cooking-oils", "local-handmade-products/cold-pressed-oils.webp", "grocery-food-nutrition", "staples",
+    card("grocery", "Ghee", "ghee", "organic-honey.jpg", "grocery-food-nutrition", "staples", ["Pure Cow Ghee"], "Pure cow ghee"),
+    card("grocery", "Cooking Oils", "cooking-oils", "organic-honey.jpg", "grocery-food-nutrition", "staples",
       ["Cold Pressed Groundnut Oil", "Cold-Pressed Sesame Oil"], "Cold-pressed cooking oils"),
-    card("grocery", "Cold-Pressed Oils", "cold-pressed-oils", "local-handmade-products/cold-pressed-oils.webp", "grocery-food-nutrition", "staples",
+    card("grocery", "Cold-Pressed Oils", "cold-pressed-oils", "organic-honey.jpg", "grocery-food-nutrition", "staples",
       ["Cold Pressed Groundnut Oil", "Cold-Pressed Sesame Oil"], "Cold-pressed oils"),
-    card("grocery", "Honey", "honey", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "nutrition", ["Natural Honey"], "Natural honey"),
-    card("grocery", "Jaggery", "jaggery", "local-handmade-products/homemade-masala-powders.webp", "grocery-food-nutrition", "staples", ["Organic Jaggery"], "Organic jaggery"),
-    card("grocery", "Papad", "papad", "local-handmade-products/traditional-snacks.webp", "grocery-food-nutrition", "snacks", ["Ragi Papad"], "Ragi papad"),
+    card("grocery", "Honey", "honey", "organic-honey.jpg", "grocery-food-nutrition", "nutrition", ["Natural Honey"], "Natural honey"),
+    card("grocery", "Jaggery", "jaggery", "indian-spice-selection.jpg", "grocery-food-nutrition", "staples", ["Organic Jaggery"], "Organic jaggery"),
   ]),
   section("grocery-more", "More from Local Kitchens", "Homemade flavours. Everyday goodness.", "grocery-food-nutrition", "packaged-food", [
     categoryCard("Bakery Products", "grocery-food-nutrition", "packaged-food"),
@@ -344,7 +359,7 @@ const grocerySections = [
     categoryCard("Fresh Food", "grocery-food-nutrition", "fresh-food"),
     card("grocery", "Beverages", "beverages", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "beverages",
       ["Organic Green Tea", "Filter Coffee Powder"], "Tea and coffee"),
-    card("grocery", "Nutrition Products", "nutrition-products", "local-handmade-products/organic-honey.webp", "grocery-food-nutrition", "nutrition",
+    card("grocery", "Nutrition Products", "nutrition-products", "assorted-dry-fruits.jpg", "grocery-food-nutrition", "nutrition",
       ["Mixed Dry Fruits", "Natural Honey", "Millet Flour"], "Nutrition products"),
   ]),
 ];
@@ -402,8 +417,101 @@ const electronicsSections = [
   ]),
 ];
 
+const handmadeSections = [
+  section("handmade-products", "Handmade Products", "Crafted with care", "handmade-products", "handmade-paintings-artwork", [
+    handmadeCard("Handmade Paintings & Artwork", "pattachitra-painting.webp", "handmade-paintings-artwork", [
+      handmadeProduct("Madhubani Paintings", "/images/products/local-handmade-products/pattachitra-painting.webp", 1299, "handmade-paintings-artwork"),
+      handmadeProduct("Warli Paintings", "/images/products/local-handmade-products/tribal-art-folk-crafts.webp", 999, "handmade-paintings-artwork"),
+      handmadeProduct("Gond Paintings", "/images/products/local-handmade-products/kalamkari-fabric.webp", 1499, "handmade-paintings-artwork"),
+      handmadeProduct("Canvas Paintings", "/images/products/books-stationery/drawing-art-supplies.webp", 1799, "handmade-paintings-artwork"),
+      handmadeProduct("Mandala Art", "/images/products/books-stationery/colour-pencils.webp", 799, "handmade-paintings-artwork"),
+      handmadeProduct("Hand-Painted Artwork", "/images/products/local-handmade-products/ikat-fabric.webp", 1199, "handmade-paintings-artwork"),
+    ]),
+    handmadeCard("Handmade Pottery & Vases", "terracotta-pottery.webp", "handmade-pottery-vases", [
+      handmadeProduct("Terracotta Vases", "/images/products/local-handmade-products/terracotta-pottery.webp", 899, "handmade-pottery-vases"),
+      handmadeProduct("Ceramic Vases", "/images/products/kitchen/tea-saucepan.webp", 1099, "handmade-pottery-vases"),
+      handmadeProduct("Clay Pots", "/images/products/handmade-clay-pot.jpg", 649, "handmade-pottery-vases"),
+      handmadeProduct("Decorative Flower Pots", "/images/products/home-furniture/floor-lamp.webp", 749, "handmade-pottery-vases"),
+      handmadeProduct("Handmade Clay Bowls", "/images/products/kitchen/stainless-steel-serving-bowls.webp", 599, "handmade-pottery-vases"),
+      handmadeProduct("Hand-Painted Decorative Vases", "/images/products/local-handmade-products/terracotta-pottery.webp", 1299, "handmade-pottery-vases"),
+    ]),
+    handmadeCard("Wooden Handicrafts", "wooden-handicraft.webp", "wooden-handicrafts", [
+      handmadeProduct("Wooden Photo Frames", "/images/products/local-handmade-products/wooden-handicraft.webp", 699, "wooden-handicrafts"),
+      handmadeProduct("Wooden Jewellery Boxes", "/images/products/wooden-crafts.jpg", 1199, "wooden-handicrafts"),
+      handmadeProduct("Wooden Wall Art", "/images/products/home-furniture/wall-mounted-shelf.webp", 1499, "wooden-handicrafts"),
+      handmadeProduct("Wooden Nameplates", "/images/products/wooden-chair.jpg", 799, "wooden-handicrafts"),
+      handmadeProduct("Wooden Trays", "/images/products/home-furniture/wooden-storage-cabinet.webp", 999, "wooden-handicrafts"),
+      handmadeProduct("Wooden Showpieces", "/images/products/home-furniture/wooden-bookshelf.webp", 1299, "wooden-handicrafts"),
+    ]),
+    handmadeCard("Handmade Bags & Accessories", "jute-bags.webp", "handmade-bags-accessories", [
+      handmadeProduct("Jute Handbags", "/images/products/local-handmade-products/jute-bags.webp", 799, "handmade-bags-accessories"),
+      handmadeProduct("Crochet Bags", "/images/products/local-handmade-products/handwoven-baskets.webp", 699, "handmade-bags-accessories"),
+      handmadeProduct("Macrame Bags", "/images/products/jewellery-accessories/sling-bag.webp", 899, "handmade-bags-accessories"),
+      handmadeProduct("Potli Bags", "/images/products/jewellery-accessories/handbag.webp", 749, "handmade-bags-accessories"),
+      handmadeProduct("Banjara Embroidery Bags", "/images/products/local-handmade-products/handloom-saree.webp", 1299, "handmade-bags-accessories"),
+      handmadeProduct("Fabric Tote Bags", "/images/products/jewellery-accessories/backpack.webp", 599, "handmade-bags-accessories"),
+    ]),
+    handmadeCard("Handmade Jewellery", "brass-handicraft.webp", "handmade-jewellery", [
+      handmadeProduct("Terracotta Jewellery", "/images/products/local-handmade-products/brass-handicraft.webp", 1299, "handmade-jewellery"),
+      handmadeProduct("Beaded Necklaces", "/images/products/jewellery-accessories/necklace-set.webp", 1499, "handmade-jewellery"),
+      handmadeProduct("Handmade Earrings", "/images/products/jewellery-accessories/jhumka-earrings.webp", 699, "handmade-jewellery"),
+      handmadeProduct("Oxidised Jewellery", "/images/products/jewellery-accessories/bangles.webp", 999, "handmade-jewellery"),
+      handmadeProduct("Silk Thread Jewellery", "/images/products/jewellery-accessories/mangalsutra.webp", 849, "handmade-jewellery"),
+      handmadeProduct("Resin Jewellery", "/images/products/jewellery-accessories/rings.webp", 799, "handmade-jewellery"),
+    ]),
+    handmadeCard("Handmade Home Decor & Crafts", "handwoven-baskets.webp", "handmade-home-decor-crafts", [
+      handmadeProduct("Macrame Wall Hangings", "/images/products/local-handmade-products/handwoven-baskets.webp", 849, "handmade-home-decor-crafts"),
+      handmadeProduct("Bamboo & Cane Crafts", "/images/products/local-handmade-products/bamboo-cane-products.webp", 1099, "handmade-home-decor-crafts"),
+      handmadeProduct("Handmade Wall Clocks", "/images/products/wall-clock.jpg", 1299, "handmade-home-decor-crafts"),
+      handmadeProduct("Decorative Mirrors", "/images/products/home-furniture/decorative-wall-mirror.webp", 1599, "handmade-home-decor-crafts"),
+      handmadeProduct("Handmade Wind Chimes", "/images/products/local-handmade-products/incense-sticks.webp", 499, "handmade-home-decor-crafts"),
+      handmadeProduct("Handmade Lanterns", "/images/products/home-furniture/floor-lamp.webp", 999, "handmade-home-decor-crafts"),
+    ]),
+    handmadeCard("Handmade Gifts & Lifestyle Products", "handmade-candles.webp", "handmade-gifts-lifestyle-products", [
+      handmadeProduct("Handmade Greeting Cards", "/images/products/books-stationery/sticky-notes.webp", 249, "handmade-gifts-lifestyle-products"),
+      handmadeProduct("Handmade Gift Hampers", "/images/products/local-handmade-products/traditional-snacks.webp", 999, "handmade-gifts-lifestyle-products"),
+      handmadeProduct("Personalized Photo Frames", "/images/products/wooden-crafts.jpg", 699, "handmade-gifts-lifestyle-products"),
+      handmadeProduct("Handmade Candles", "/images/products/local-handmade-products/handmade-candles.webp", 549, "handmade-gifts-lifestyle-products"),
+      handmadeProduct("Handmade Soaps", "/images/products/local-handmade-products/handmade-soaps.webp", 399, "handmade-gifts-lifestyle-products"),
+      handmadeProduct("Handmade Paper Crafts", "/images/products/books-stationery/drawing-art-supplies.webp", 449, "handmade-gifts-lifestyle-products"),
+    ]),
+  ]),
+];
+
+export const HANDMADE_PRODUCTS = handmadeSections.flatMap((section) =>
+  section.items.flatMap((item) => item.products)
+);
+
 export const CATEGORY_LANDING_PAGES = [
   MEN_FASHION_LANDING,
+  landingPage({
+    folder: "handmade",
+    route: "/handmade-products",
+    navLabel: "HANDMADE",
+    title: "Handmade Products",
+    groupId: "handmade-products",
+    browseGroupIds: ["handmade-products"],
+    productGroupIds: [],
+    hero: {
+      eyebrow: "Made by hand. Made with heart.",
+      title: "Discover Handmade Products",
+      subtitle: "Traditional craft, local creativity.",
+      description: "Explore paintings, pottery, wooden crafts, bags, jewellery, decor and thoughtful gifts from local makers.",
+    },
+    heroSources: [
+      { path: "local-handmade-products/pattachitra-painting.webp", alt: "Handmade painting" },
+      { path: "local-handmade-products/terracotta-pottery.webp", alt: "Terracotta pottery" },
+      { path: "local-handmade-products/wooden-handicraft.webp", alt: "Wooden handicraft" },
+    ],
+    sections: handmadeSections,
+    heroPaths: [
+      "/images/products/local-handmade-products/pattachitra-painting.webp",
+      "/images/products/local-handmade-products/terracotta-pottery.webp",
+      "/images/products/local-handmade-products/wooden-handicraft.webp",
+    ],
+    viewAllLabel: "Explore Handmade Products",
+    kind: "handmade",
+  }),
   landingPage({
     folder: "women",
     route: "/women",
@@ -457,7 +565,7 @@ export const CATEGORY_LANDING_PAGES = [
       eyebrow: "Beautiful spaces. Everyday essentials.",
       title: "Make Your House a Home",
       subtitle: "Thoughtful finds for every room.",
-      description: "Explore furniture, kitchen essentials and handmade home details from neighbourhood businesses.",
+      description: "Explore furniture and kitchen essentials from neighbourhood businesses.",
     },
     heroSources: [
       { path: "home-furniture/wooden-sofa-set.webp", alt: "Warm living room with a wooden sofa set" },
@@ -478,12 +586,12 @@ export const CATEGORY_LANDING_PAGES = [
       eyebrow: "Care for yourself. Discover local goodness.",
       title: "Beauty in Every Day",
       subtitle: "Everyday care, thoughtfully chosen.",
-      description: "Browse skincare, hair care, makeup and handmade personal-care products from local businesses.",
+      description: "Browse skincare, hair care and makeup from local businesses.",
     },
     heroSources: [
       { path: "beauty-personal-care/matte-lipstick.webp", alt: "Matte lipstick" },
       { path: "beauty-personal-care/aloe-vera-face-wash.webp", alt: "Aloe vera face wash" },
-      { path: "beauty-personal-care/handmade-natural-soap.webp", alt: "Handmade natural soap" },
+      { path: "beauty-personal-care/body-lotion.webp", alt: "Body lotion" },
     ],
     sections: beautySections,
     viewAllLabel: "View All Beauty Products",
@@ -496,15 +604,15 @@ export const CATEGORY_LANDING_PAGES = [
     groupId: "grocery-food-nutrition",
     productGroupIds: ["grocery-food-nutrition"],
     hero: {
-      eyebrow: "Homemade flavours. Everyday goodness.",
+      eyebrow: "Everyday pantry goodness.",
       title: "From Local Kitchens to Your Home",
       subtitle: "Discover traditional local flavours.",
-      description: "Shop pantry staples and homemade favourites from local grocery businesses and kitchens.",
+      description: "Shop pantry staples and everyday grocery favourites from local businesses.",
     },
     heroSources: [
-      { path: "local-handmade-products/homemade-pickles.webp", alt: "Jar of homemade pickle" },
-      { path: "local-handmade-products/traditional-snacks.webp", alt: "Traditional Indian snacks" },
-      { path: "local-handmade-products/cold-pressed-oils.webp", alt: "Locally made cold-pressed oil" },
+      { path: "organic-rice.jpg", alt: "Organic rice" },
+      { path: "indian-spice-selection.jpg", alt: "Indian spices" },
+      { path: "organic-honey.jpg", alt: "Organic honey" },
     ],
     sections: grocerySections,
     collectionHeading: "Popular Local Picks",

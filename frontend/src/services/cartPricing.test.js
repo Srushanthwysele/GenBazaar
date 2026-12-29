@@ -35,7 +35,8 @@ afterEach(() => {
   else globalThis.localStorage = originalStorage;
 });
 
-test("applies the earned 5% demo coupon to the eligible cart subtotal", () => {
+test("applies the earned 5% demo coupon to the eligible cart subtotal", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "scratch-customer";
   const coupon = createEarnedCoupon(customerId);
@@ -50,7 +51,8 @@ test("applies the earned 5% demo coupon to the eligible cart subtotal", () => {
   assert.equal(summary.subtotal, 2000);
 });
 
-test("rejects another customer's coupon and prevents a used coupon from applying again", () => {
+test("rejects another customer's coupon and prevents a used coupon from applying again", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "coupon-owner";
   const coupon = createEarnedCoupon(customerId);

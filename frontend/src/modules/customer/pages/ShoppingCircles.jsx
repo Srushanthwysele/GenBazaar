@@ -70,6 +70,17 @@ function titleCase(value = "") {
     .join(" ");
 }
 
+function circleErrorMessage(error, fallback) {
+  if (error?.status === 401) {
+    return "Your customer session has expired. Sign in again to use Shopping Circles.";
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
+function isRetryableError(error) {
+  return error?.retryable === true || error?.status === 408 || error?.status === 429;
+}
+
 function CircleProgress({ progress, compact = false }) {
   if (!progress) return null;
   return (
@@ -171,6 +182,8 @@ export default function ShoppingCircles({ user }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retryableError, setRetryableError] = useState(false);
+  const [retryAction, setRetryAction] = useState(null);
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [areaCode, setAreaCode] = useState(user?.addresses?.[0]?.pinCode ?? "");
@@ -201,11 +214,20 @@ export default function ShoppingCircles({ user }) {
   const rootPages = new Set(["create", "join", "discover", "orders", "savings"]);
   const page = parts.length === 0 ? "dashboard" : rootPages.has(parts[0]) ? parts[0] : parts[1] ?? "overview";
   const isGroupPage = Boolean(groupId);
+  const refreshPage = () => setRefresh((value) => value + 1);
+  const retryFailedRequest = () => {
+    const action = retryAction;
+    setRetryAction(null);
+    if (action) void action();
+    else refreshPage();
+  };
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       setError("");
+      setRetryableError(false);
+      setRetryAction(null);
       setLoading(true);
       try {
         if (page === "dashboard") {
@@ -246,7 +268,12 @@ export default function ShoppingCircles({ user }) {
           }
         }
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load shopping circles.");
+        if (active) {
+          setError(circleErrorMessage(loadError, "Could not load shopping circles."));
+          const canRetry = isRetryableError(loadError);
+          setRetryableError(canRetry);
+          if (canRetry) setRetryAction(() => refreshPage);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -271,7 +298,12 @@ export default function ShoppingCircles({ user }) {
         if (active) setProducts((result.items ?? []).map(mapDatabaseProduct));
       })
       .catch((loadError) => {
-        if (active) setError(loadError instanceof Error ? loadError.message : "Products are temporarily unavailable.");
+        if (active) {
+          setError(circleErrorMessage(loadError, "Products are temporarily unavailable."));
+          const canRetry = isRetryableError(loadError);
+          setRetryableError(canRetry);
+          if (canRetry) setRetryAction(() => refreshPage);
+        }
       })
       .finally(() => {
         if (active) setProductsLoading(false);
@@ -279,13 +311,16 @@ export default function ShoppingCircles({ user }) {
     return () => {
       active = false;
     };
-  }, [page, selectedProductCategory]);
+  }, [page, refresh, selectedProductCategory]);
 
   useEffect(() => {
     if (!isGroupPage || !group?.isMember || !groupId || !["cart", "polls", "deals"].includes(page)) {
       return undefined;
     }
-    const timer = window.setInterval(async () => {
+    let active = true;
+    let timer;
+    let pollingError = false;
+    const poll = async () => {
       try {
         if (page === "cart") setCart(await getGroupCart(groupId));
         if (page === "polls") setPolls(await getGroupPolls(groupId));
@@ -293,15 +328,30 @@ export default function ShoppingCircles({ user }) {
           const result = await getGroupRecommendations(groupId);
           setRecommendations(result.items);
         }
+        if (pollingError) {
+          setError("");
+          setRetryableError(false);
+          pollingError = false;
+        }
       } catch (pollError) {
+        pollingError = true;
         setError(
           pollError instanceof Error
-            ? `Live circle updates are temporarily unavailable: ${pollError.message}`
+            ? `Live circle updates are temporarily unavailable: ${circleErrorMessage(pollError, "Please retry.")}`
             : "Live circle updates are temporarily unavailable.",
         );
+        const canRetry = isRetryableError(pollError);
+        setRetryableError(canRetry);
+        if (canRetry) setRetryAction(() => refreshPage);
+      } finally {
+        if (active) timer = window.setTimeout(poll, 6000);
       }
-    }, 6000);
-    return () => window.clearInterval(timer);
+    };
+    timer = window.setTimeout(poll, 6000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [group?.isMember, groupId, isGroupPage, page]);
 
   useEffect(() => {
@@ -316,7 +366,12 @@ export default function ShoppingCircles({ user }) {
         if (active) setQuote(result);
       })
       .catch((quoteError) => {
-        if (active) setError(quoteError instanceof Error ? quoteError.message : "A checkout quote could not be calculated.");
+        if (active) {
+          setError(circleErrorMessage(quoteError, "A checkout quote could not be calculated."));
+          const canRetry = isRetryableError(quoteError);
+          setRetryableError(canRetry);
+          if (canRetry) setRetryAction(() => refreshPage);
+        }
       });
     return () => {
       active = false;
@@ -326,17 +381,20 @@ export default function ShoppingCircles({ user }) {
   const runAction = async (action) => {
     setBusy(true);
     setError("");
+    setRetryableError(false);
+    setRetryAction(null);
     setNotice("");
     try {
       await action();
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : "That action could not be completed.");
+      setError(circleErrorMessage(actionError, "That action could not be completed."));
+      const canRetry = isRetryableError(actionError);
+      setRetryableError(canRetry);
+      if (canRetry) setRetryAction(() => () => runAction(action));
     } finally {
       setBusy(false);
     }
   };
-
-  const refreshPage = () => setRefresh((value) => value + 1);
 
   const handleCreateCircle = (event) => {
     event.preventDefault();
@@ -478,7 +536,10 @@ export default function ShoppingCircles({ user }) {
         <Link className="circle-nav-create" to="/shopping-circles/create"><Plus size={16} /> Create circle</Link>
       </nav>
 
-      {error && <div className="circles-alert is-error" role="alert"><X size={17} />{error}</div>}
+      {error && <div className="circles-alert is-error" role="alert">
+        <X size={17} /><span>{error}</span>
+        {retryableError && <button type="button" disabled={loading || busy} onClick={retryFailedRequest}>Retry</button>}
+      </div>}
       {notice && <div className="circles-alert is-success" role="status"><Check size={17} />{notice}</div>}
 
       {loading ? (
@@ -491,6 +552,10 @@ export default function ShoppingCircles({ user }) {
           </div>
           {groups.length ? (
             <div className="circle-grid">{groups.map((circle) => <CircleCard key={circle.id} circle={circle} />)}</div>
+          ) : error ? (
+            <EmptyState icon={CircleHelp} title="Shopping circles are unavailable">
+              Your circles will appear here when the service connection is restored. Use Retry above to check again.
+            </EmptyState>
           ) : (
             <EmptyState
               icon={UsersRound}
@@ -548,7 +613,7 @@ export default function ShoppingCircles({ user }) {
             <div className="circle-card-icon"><UsersRound size={21} /></div><div className="circle-card-title"><span>{titleCase(circle.type)} · {circle.deliveryArea || "Nearby"}</span><h3>{circle.name}</h3></div>
             <span className="circle-card-members">{circle.memberCount} members</span><CircleProgress compact progress={circle.progress} /><p>{formatPrice(circle.subtotal)} in the shared cart</p>
             <button className="circle-button circle-button-primary" disabled={busy} onClick={() => void runAction(async () => { await joinPublicShoppingGroup(circle.id, areaCode); navigate(`/shopping-circles/${circle.id}`); })}>Join public circle <ArrowRight size={16} /></button>
-          </article>)}</div> : <EmptyState icon={MapPin} title={hasSearchedArea ? "No public circles found" : "Find circles in your area"} >{hasSearchedArea ? "There are no public circles listed for this delivery area yet." : "Enter your PIN code to see public circles serving the same delivery area."}</EmptyState>}
+          </article>)}</div> : error ? <EmptyState icon={MapPin} title="Public circles are unavailable">Your search could not be completed. Use Retry above to try again.</EmptyState> : <EmptyState icon={MapPin} title={hasSearchedArea ? "No public circles found" : "Find circles in your area"} >{hasSearchedArea ? "There are no public circles listed for this delivery area yet." : "Enter your PIN code to see public circles serving the same delivery area."}</EmptyState>}
         </section>
       ) : page === "orders" ? (
         <section className="circles-section">
@@ -557,7 +622,7 @@ export default function ShoppingCircles({ user }) {
             <div className="circle-order-heading"><div><span>{order.groupName}</span><h3>{order.orderNumber}</h3></div><span className="circle-status">{titleCase(order.status)}</span></div>
             <div className="circle-order-items">{order.items.map((item, index) => <div key={`${item.productName}-${index}`}><span>{item.productName}{item.variantName ? ` · ${item.variantName}` : ""}</span><small>{item.quantity} total · {item.contributions.map((entry) => `${entry.name} ${entry.quantity}`).join(", ")}</small></div>)}</div>
             <div className="circle-order-totals"><span>Subtotal <strong>{formatPrice(order.subtotal)}</strong></span><span>Group discount <strong>−{formatPrice(order.discount)}</strong></span><span>Delivery <strong>{formatPrice(order.deliveryFee)}</strong></span><span>Payment <strong>{titleCase(order.paymentStatus)}</strong></span><span className="circle-order-total">Total <strong>{formatPrice(order.total)}</strong></span></div>
-          </article>)}</div> : <EmptyState icon={PackageCheck} title="No group orders yet">Completed circle checkouts will appear here with item contributions and payment status.</EmptyState>}
+          </article>)}</div> : error ? <EmptyState icon={PackageCheck} title="Group orders are unavailable">Order history will appear when the service connection is restored. Use Retry above to check again.</EmptyState> : <EmptyState icon={PackageCheck} title="No group orders yet">Completed circle checkouts will appear here with item contributions and payment status.</EmptyState>}
         </section>
       ) : page === "savings" ? (
         <section className="circles-section">
@@ -572,6 +637,7 @@ export default function ShoppingCircles({ user }) {
             <section className="circle-members-table"><h3>Member contributions</h3>{savings.members.length ? savings.members.map((member) => <div key={member.userId}><span>{member.name}</span><strong>{formatPrice(member.purchases)}</strong><small>Estimated share of discounts: {formatPrice(member.savings)}</small></div>) : <p>Contributions appear after a delivered and paid group order.</p>}</section>
             <section className="circle-members-table"><h3>Successful group order history</h3>{savings.history.length ? savings.history.map((entry) => <div key={entry.id}><span>{entry.groupName} · {entry.orderNumber}</span><strong>{formatPrice(entry.total)}</strong><small>{new Date(entry.placedAt).toLocaleDateString()} · {formatPrice(entry.discount)} discount</small></div>) : <p>There are no delivered and paid group orders yet.</p>}</section>
           </>}
+          {!savings && error && <EmptyState icon={BadgePercent} title="Savings are unavailable">Your real order totals will appear when the service connection is restored. Use Retry above to check again.</EmptyState>}
         </section>
       ) : (
         <section className="circles-section">
@@ -611,7 +677,7 @@ export default function ShoppingCircles({ user }) {
                   </div>
                   <strong className="circle-line-price">{formatPrice(item.lineTotal)}</strong>
                   {!item.inStock && <span className="circle-stock-warning">Review availability</span>}
-                </article>)}</div> : <EmptyState icon={ShoppingBasket} title="Your shared cart is empty">Browse DailyMrt’s live Grocery & Essentials catalogue and add what your circle needs.</EmptyState>}
+                </article>)}</div> : error && !cart ? <EmptyState icon={ShoppingBasket} title="Shared cart is unavailable">Circle items will appear when the service connection is restored. Use Retry above to check again.</EmptyState> : <EmptyState icon={ShoppingBasket} title="Your shared cart is empty">Browse DailyMrt’s live Grocery & Essentials catalogue and add what your circle needs.</EmptyState>}
                 <div className="circle-product-heading"><div><span className="circles-eyebrow">Live catalogue</span><h3>Add groceries to this circle</h3></div><label className="circle-category-select">Category<select value={selectedProductCategory} onChange={(event) => setSelectedProductCategory(event.target.value)}><option value="">Grocery & Essentials</option><option value="kitchen">Kitchen</option><option value="grocery-essentials">Grocery & Essentials</option></select></label></div>
                 {productsLoading ? <div className="circles-loading">Loading available groceries…</div> : products.length ? <div className="circle-product-grid">{products.map((product) => <article className="circle-product-card" key={product.id}>
                   {product.image ? <img src={product.image} alt="" loading="lazy" /> : <span className="circle-product-placeholder"><ShoppingBasket size={22} /></span>}
@@ -649,13 +715,13 @@ export default function ShoppingCircles({ user }) {
                   })}
                   <div className="circle-poll-footer"><small>{totalVotes} total votes</small>{poll.isCreator && poll.status === "OPEN" && <button className="circle-text-button" disabled={busy} onClick={() => handleClosePoll(poll.id)}>Close voting</button>}</div>
                 </article>;
-              })}</div> : <EmptyState icon={Vote} title="No polls yet">Ask the circle to vote on brands, pack sizes or grocery choices.</EmptyState>}
+              })}</div> : error ? <EmptyState icon={Vote} title="Polls are unavailable">Circle polls will appear when the service connection is restored. Use Retry above to check again.</EmptyState> : <EmptyState icon={Vote} title="No polls yet">Ask the circle to vote on brands, pack sizes or grocery choices.</EmptyState>}
             </section>
           ) : page === "deals" ? (
             <section className="circle-deals">
               <div className="circle-page-heading"><div><span className="circles-eyebrow">Unlock together</span><h2>Circle deals & suggestions</h2><p>Discount progress comes from current catalogue prices; suggestions use delivered group-member orders.</p></div></div>
               {cart && <div className="circle-deals-progress"><div><BadgePercent size={21} /><span><strong>{cart.progress.hasTiers ? `${cart.discountPercent}% discount unlocked` : "Group discounts are temporarily unavailable"}</strong><small>{!cart.progress.hasTiers ? "Please check back later." : cart.progress.amountToNext > 0 ? `${formatPrice(cart.progress.amountToNext)} to the next tier` : "Your circle has unlocked the top available tier."}</small></span><strong>{formatPrice(cart.discount)} saved in the current cart</strong></div><CircleProgress progress={cart.progress} /><div className="circle-tier-list">{cart.progress.tiers.map((tier) => <span key={tier.amount} className={cart.subtotal >= tier.amount ? "is-unlocked" : ""}>{formatPrice(tier.amount)} · {tier.discountPercent}%</span>)}</div></div>}
-              {recommendations.length ? <div className="circle-recommendations"><h3><Sparkles size={18} /> Purchased by your circle</h3><div className="circle-product-grid">{recommendations.map((product) => <article className="circle-product-card" key={product.id}>{product.image ? <img src={product.image} alt="" loading="lazy" /> : <span className="circle-product-placeholder"><ShoppingBasket size={22} /></span>}<div><small>Purchased {product.previousCirclePurchases} times by circle members</small><h4>{product.name}</h4><strong>{formatPrice(product.price)}</strong>{product.variants?.length > 0 && <select aria-label={`Choose an option for ${product.name}`} value={selectedVariants[product.id] ?? ""} onChange={(event) => setSelectedVariants((current) => ({ ...current, [product.id]: event.target.value }))}><option value="">Choose option</option>{product.variants.filter((variant) => variant.stock > 0).map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {formatPrice(variant.price)}</option>)}</select>}{product.helpsReachNextDiscount && <span className="circle-recommendation-note">Could help reach your next discount</span>}<button className="circle-button circle-button-secondary" disabled={busy || (product.variants?.length > 0 && !selectedVariants[product.id])} onClick={() => void handleAddProduct(product)}><Plus size={15} /> Add to circle</button></div></article>)}</div></div> : <EmptyState icon={Sparkles} title="Recommendations need order history">{recommendations.message || "Relevant suggestions appear after circle members have completed paid orders."}</EmptyState>}
+              {recommendations.length ? <div className="circle-recommendations"><h3><Sparkles size={18} /> Purchased by your circle</h3><div className="circle-product-grid">{recommendations.map((product) => <article className="circle-product-card" key={product.id}>{product.image ? <img src={product.image} alt="" loading="lazy" /> : <span className="circle-product-placeholder"><ShoppingBasket size={22} /></span>}<div><small>Purchased {product.previousCirclePurchases} times by circle members</small><h4>{product.name}</h4><strong>{formatPrice(product.price)}</strong>{product.variants?.length > 0 && <select aria-label={`Choose an option for ${product.name}`} value={selectedVariants[product.id] ?? ""} onChange={(event) => setSelectedVariants((current) => ({ ...current, [product.id]: event.target.value }))}><option value="">Choose option</option>{product.variants.filter((variant) => variant.stock > 0).map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {formatPrice(variant.price)}</option>)}</select>}{product.helpsReachNextDiscount && <span className="circle-recommendation-note">Could help reach your next discount</span>}<button className="circle-button circle-button-secondary" disabled={busy || (product.variants?.length > 0 && !selectedVariants[product.id])} onClick={() => void handleAddProduct(product)}><Plus size={15} /> Add to circle</button></div></article>)}</div></div> : error ? <EmptyState icon={Sparkles} title="Recommendations are unavailable">Circle recommendations will appear when the service connection is restored. Use Retry above to check again.</EmptyState> : <EmptyState icon={Sparkles} title="Recommendations need order history">{recommendations.message || "Relevant suggestions appear after circle members have completed paid orders."}</EmptyState>}
             </section>
           ) : page === "checkout" ? (
             <section className="circle-checkout">

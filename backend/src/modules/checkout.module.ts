@@ -9,6 +9,6 @@ import { InventoryReservationService } from './inventory-reservation.service';
   imports: [DatabaseModule, DeliveryModule],
   controllers: [CheckoutController],
   providers: [CheckoutService, InventoryReservationService],
-  exports: [CheckoutService],
+  exports: [CheckoutService, InventoryReservationService],
 })
 export class CheckoutModule {}

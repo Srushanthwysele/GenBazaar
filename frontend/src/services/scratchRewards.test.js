@@ -80,7 +80,8 @@ test("keeps customer balances and scratch sequences isolated", () => {
   assert.equal(getCustomerScratchRewardSummary("customer-two").coinBalance, 0);
 });
 
-test("does not allow a used coupon to be redeemed again", () => {
+test("does not allow a used coupon to be redeemed again", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "coupon-customer";
   const firstDay = new Date(2026, 11, 18, 12);

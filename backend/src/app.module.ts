@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { resolve } from 'node:path';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { DatabaseUnavailableExceptionFilter } from './database/database-unavailable.filter';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth.module';
 import { UsersModule } from './modules/users.module';
@@ -35,7 +37,10 @@ import { validateEnvironment } from './environment';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env.local', '.env'],
+      envFilePath: [
+        resolve(__dirname, '../../.env.local'),
+        resolve(__dirname, '../../.env'),
+      ],
       validate: validateEnvironment,
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
@@ -69,6 +74,7 @@ import { validateEnvironment } from './environment';
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: DatabaseUnavailableExceptionFilter },
   ],
 })
 export class AppModule {}

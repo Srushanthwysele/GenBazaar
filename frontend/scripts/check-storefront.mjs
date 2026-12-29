@@ -5,13 +5,11 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { createServer } from "vite";
-import { getCatalogue, getProductCategories } from "../src/services/productService.js";
 import { CATEGORY_LANDING_PAGES } from "../src/modules/customer/categoryLandingPages.js";
 import { SHOP_BY_BUDGET_LIMITS, getShopByBudgetUrl } from "../src/modules/customer/shopByBudget.js";
 import { categoryCounts } from "../src/services/catalogueDisplay.js";
+import { CATEGORY_NAVIGATION } from "../src/modules/customer/categoryNavigation.js";
 
-const [items, records] = await Promise.all([getCatalogue(), getProductCategories()]);
-console.log("Local API", items.length, "products,", records.length, "categories");
 globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.window = {
   location: { pathname: "/", search: "" }, localStorage, sessionStorage, addEventListener() {},
@@ -32,7 +30,6 @@ const vite = await createServer({
       if (id.endsWith("/ImageSearch.jsx")) return source.replace('import { createPortal } from "react-dom"', "const createPortal = children => children").replaceAll("document.body", "null");
       if (id.endsWith("/MobileFashionDiscovery.jsx")) return source.replace("() => false);", "() => window.innerWidth <= 900);");
       if (id.endsWith("/App.jsx")) return source
-        .replace('useState({ status: "loading", items: [], error: "" })', "useState(window.catalogue)")
         .replace('setActiveNavigation] = useState("")', "setActiveNavigation] = useState(window.menu)")
         .replace("useState(readDeliveryLocation)", "useState(window.delivery)")
         .replace("user: getDemoSession(), error:", "user: window.actor, error:")
@@ -46,8 +43,10 @@ const vite = await createServer({
 try {
   const { default: App, allProducts, categories, businesses } = await vite.ssrLoadModule("/src/App.jsx");
   const counts = categoryCounts(allProducts);
-  assert.equal(counts.size, 17);
-  assert.equal(new Set(allProducts.map(p => p.id)).size, 3260);
+  assert.equal(counts.size, 18);
+  assert.equal(allProducts.length, businesses.length * 20 + 42);
+  assert.equal(new Set(allProducts.map(p => p.id)).size, allProducts.length);
+  assert.ok(allProducts.every(product => product.isDemoListing));
   for (const seller of businesses) {
     const listings = allProducts.filter(p => p.businessId === seller.id);
     assert.equal(listings.length, 20, seller.slug);
@@ -55,9 +54,9 @@ try {
   }
   for (const p of allProducts) {
     if (p.image?.startsWith("/")) assert.ok(existsSync("public" + p.image), p.image);
-    else assert.ok(p.image || p.imagePending);
+    else assert.ok(p.isHealthcareDemo && p.image?.startsWith("https://images.unsplash.com/"), p.name);
   }
-  console.log("Original listings", allProducts.length, "sellers", businesses.length, "with photos", allProducts.filter(p => p.image).length);
+  console.log("Demo listings", allProducts.length, "sellers", businesses.length, "categories", counts.size);
   window.delivery = { location: { city: "Hyderabad", pinCode: businesses[0].pincode } };
   function page(route, menu = "") {
     window.menu = menu;
@@ -97,20 +96,24 @@ try {
   window.bag = [];
   for (const width of [1440, 390]) {
     window.innerWidth = width;
-    window.catalogue = { status: "success", items, error: "" };
     const home = page("/");
-    if (items.length) assert.doesNotMatch(home, /Showing the DailyMrt demo catalogue/);
-    else assert.match(home, /Showing the DailyMrt demo catalogue/);
-    window.catalogue = { status: "error", items: [], error: "offline" };
-    const fallback = page("/");
-    assert.match(fallback, /Live products are temporarily unavailable/);
-    assert.match(fallback, /featured-product-card/);
-    assert.match(fallback, /seller-spotlight-card/);
-    assert.match(fallback, /20 sample products/);
-    if (!items.length) window.catalogue = { status: "success", items, error: "" };
+    assert.match(home, /featured-product-card/);
+    assert.doesNotMatch(home, /Showing the DailyMrt demo catalogue exclusively/);
+    assert.doesNotMatch(home, /Live products are temporarily unavailable/);
+    for (const item of CATEGORY_NAVIGATION) {
+      assert.ok(home.includes(item.label.replaceAll("&", "&amp;")), item.label);
+    }
     const cards = /class="featured-product-card"/;
-    for (const path of ["/", "/shop", "/shop?q=shirt", "/health-wellness", ...CATEGORY_LANDING_PAGES.map(p => p.route)]) {
-      assert.match(page(path), cards, path);
+    for (const path of ["/", "/categories", "/shop", "/shop?q=shirt", "/health-wellness",
+      ...CATEGORY_LANDING_PAGES.filter(p => p.route !== "/handmade-products").map(p => p.route),
+      "/handmade-products/handmade-paintings-artwork"]) {
+      const html = page(path);
+      if (path === "/categories") {
+        assert.match(html, /Shop by category/);
+        for (const category of categories) assert.ok(html.includes(category.name.replaceAll("&", "&amp;")), category.name);
+      } else {
+        assert.match(html, cards, path);
+      }
     }
     for (const category of categories) {
       assert.match(page("/shop?categoryId=" + category.id), cards, category.name);

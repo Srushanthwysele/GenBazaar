@@ -20,12 +20,16 @@ const API_BASE_URL = resolveApiBaseUrl(
 
 function unavailable(cause) {
   if (import.meta.env?.DEV) console.error("DailyMrt API unavailable", API_BASE_URL, cause);
-  return Object.assign(new Error("Service temporarily unavailable. Please try again later."), { code: "API_UNAVAILABLE" });
+  const message = cause === "Missing or invalid API configuration"
+    ? "DailyMrt API is not configured. Set VITE_API_BASE_URL and restart the frontend."
+    : "Cannot reach the DailyMrt API. Check that the backend is running and the API URL is reachable.";
+  return Object.assign(new Error(message), { code: "API_UNAVAILABLE", retryable: true });
 }
 
 const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
 const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
+const inFlightGetRequests = new Map();
 
 export function getApiUrl(path) {
   return `${API_BASE_URL}${path}`;
@@ -63,7 +67,7 @@ function removeApiTokens() {
   sessionStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
-async function send(path, { method = "GET", body, accessToken, responseType } = {}) {
+async function send(path, { method = "GET", body, accessToken, responseType, signal } = {}) {
   const headers = { Accept: "application/json" };
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
@@ -79,6 +83,7 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
       method,
       headers,
       body: requestBody,
+      signal,
     });
   } catch (error) {
     if (error instanceof TypeError) {
@@ -86,7 +91,10 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
     }
     throw error;
   }
-  if (response.status >= 500) throw Object.assign(unavailable(response.status), { status: response.status });
+  return readResponse(response, responseType);
+}
+
+async function readResponse(response, responseType) {
   if (response.status === 204) return null;
   if (response.ok && responseType === "blob") return response.blob();
 
@@ -100,26 +108,123 @@ async function send(path, { method = "GET", body, accessToken, responseType } = 
     ? parsedPayload
     : repairMojibakeData(parsedPayload);
   if (!response.ok) {
-    const message = Array.isArray(payload?.message)
+    const apiMessage = Array.isArray(payload?.message)
       ? payload.message.join(" ")
       : payload?.message || payload?.detail || `Request failed (${response.status}).`;
+    const safeServerMessage =
+      response.status === 503
+      && payload?.code === "DATABASE_UNAVAILABLE"
+      && typeof payload.message === "string"
+        ? payload.message
+        : null;
+    const message = response.status >= 500
+      ? safeServerMessage || `DailyMrt service is temporarily unavailable (HTTP ${response.status}). Please retry.`
+      : apiMessage;
     const error = new Error(message);
     error.status = response.status;
+    if (response.status >= 500) {
+      error.code = "API_UNAVAILABLE";
+      error.retryable = true;
+    }
     throw error;
   }
   return payload;
 }
 
-export async function apiRequest(path, {
+function sendFormDataWithProgress(path, { method, body, accessToken, onUploadProgress }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method || "POST", `${API_BASE_URL}${path}`);
+    xhr.setRequestHeader("Accept", "application/json");
+    if (accessToken) xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    });
+    xhr.addEventListener("load", () => {
+      const response = {
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        headers: { get: (name) => xhr.getResponseHeader(name) },
+        json: async () => JSON.parse(xhr.responseText),
+        text: async () => xhr.responseText,
+        blob: async () => new Blob([xhr.response]),
+      };
+      Promise.resolve(readResponse(response)).then(resolve, reject);
+    });
+    xhr.addEventListener("error", () => {
+      reject(new Error(
+        `Cannot reach the DailyMrt API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
+      ));
+    });
+    xhr.addEventListener("abort", () => reject(new Error("The upload was cancelled.")));
+    xhr.send(body);
+  });
+}
+
+export function apiRequest(path, options = {}) {
+  const {
+    method,
+    body,
+    authenticated = false,
+    retry = true,
+    responseType,
+    onUploadProgress,
+    signal,
+  } = options;
+  const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+  const requestMethod = (method || "GET").toUpperCase();
+  if (
+    requestMethod === "GET"
+    && body === undefined
+    && !onUploadProgress
+    && !signal
+  ) {
+    const key = JSON.stringify([
+      path,
+      authenticated,
+      accessToken,
+      retry,
+      responseType,
+    ]);
+    const pending = inFlightGetRequests.get(key);
+    if (pending) return pending;
+    const request = requestApi(path, options, accessToken);
+    const trackedRequest = request.finally(() => {
+      if (inFlightGetRequests.get(key) === trackedRequest) {
+        inFlightGetRequests.delete(key);
+      }
+    });
+    inFlightGetRequests.set(key, trackedRequest);
+    return trackedRequest;
+  }
+  return requestApi(path, options, accessToken);
+}
+
+async function requestApi(path, {
   method,
   body,
   authenticated = false,
   retry = true,
   responseType,
-} = {}) {
-  const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+  onUploadProgress,
+  signal,
+} = {}, accessToken) {
   try {
-    return await send(path, { method, body, accessToken, responseType });
+    if (
+      typeof FormData !== "undefined"
+      && body instanceof FormData
+      && typeof onUploadProgress === "function"
+    ) {
+      return await sendFormDataWithProgress(path, {
+        method,
+        body,
+        accessToken,
+        onUploadProgress,
+      });
+    }
+    return await send(path, { method, body, accessToken, responseType, signal });
   } catch (error) {
     if (
       !(error instanceof Error)
@@ -137,13 +242,23 @@ export async function apiRequest(path, {
       const refreshed = await send("/auth/refresh", {
         method: "POST",
         body: { refreshToken: sessionStorage.getItem(REFRESH_TOKEN_KEY) },
+        signal,
       });
       writeTokens(refreshed);
     } catch (refreshError) {
+      if (signal?.aborted) throw refreshError;
       removeApiTokens();
       throw refreshError;
     }
-    return apiRequest(path, { method, body, authenticated, retry: false, responseType });
+    return apiRequest(path, {
+      method,
+      body,
+      authenticated,
+      retry: false,
+      responseType,
+      onUploadProgress,
+      signal,
+    });
   }
 }
 

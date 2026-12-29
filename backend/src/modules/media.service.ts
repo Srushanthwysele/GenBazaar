@@ -6,18 +6,23 @@ import {
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 
 export type ProductImageUpload = {
   buffer: Buffer;
   mimetype: string;
+  originalname: string;
   size: number;
 };
 
 const IMAGE_TYPES = {
-  jpeg: { extension: 'jpg', mimeType: 'image/jpeg' },
-  png: { extension: 'png', mimeType: 'image/png' },
-  webp: { extension: 'webp', mimeType: 'image/webp' },
+  jpeg: {
+    extension: 'jpg',
+    extensions: ['.jpg', '.jpeg'],
+    mimeType: 'image/jpeg',
+  },
+  png: { extension: 'png', extensions: ['.png'], mimeType: 'image/png' },
+  webp: { extension: 'webp', extensions: ['.webp'], mimeType: 'image/webp' },
 } as const;
 
 type ProductImageType = (typeof IMAGE_TYPES)[keyof typeof IMAGE_TYPES];
@@ -63,13 +68,16 @@ export class MediaService {
   async saveProductImages(userId: string, files: ProductImageUpload[]) {
     const validated = files.map((file) => {
       const type = detectProductImageType(file);
+      const fileExtension = extname(file.originalname).toLowerCase();
       if (
         !type ||
+        !type.extensions.some((extension) => extension === fileExtension) ||
+        file.size !== file.buffer.length ||
         file.buffer.length > 5 * 1024 * 1024 ||
         file.size > 5 * 1024 * 1024
       ) {
         throw new BadRequestException(
-          'Each upload must be a valid JPG, PNG or WEBP image under 5 MB.',
+          'Each upload must be a valid JPG, PNG or WEBP image with a matching file extension under 5 MB.',
         );
       }
       return { file, type };

@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Post,
@@ -59,6 +60,7 @@ export class MediaController {
   }
 
   @Get('products/:sellerId/:fileName')
+  @Header('Cross-Origin-Resource-Policy', 'cross-origin')
   async getProductImage(
     @Param('sellerId', new ParseUUIDPipe()) sellerId: string,
     @Param('fileName') fileName: string,

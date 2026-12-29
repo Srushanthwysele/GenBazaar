@@ -17,6 +17,9 @@ import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { AuthModule } from './auth.module';
 import type { AuthUser } from './auth/auth-user.interface';
 import {
+  BusinessActivationReviewDto,
+} from './dto/business-activation-review.dto';
+import {
   UpdateAdminCustomerStatusDto,
   UpdateAdminSellerDocumentDto,
   UpdateAdminSellerStatusDto,
@@ -55,7 +58,13 @@ export class AdminController {
     @Body() input: AdminProductStatusDto,
   ) {
     this.assertAdmin(user, ['super_admin', 'operations_admin']);
-    return this.adminService.updateProductStatus(productId, input.status, user);
+    return this.adminService.updateProductStatus(
+      productId,
+      input.status,
+      user,
+      input.reason,
+      input.expectedUpdatedAt,
+    );
   }
 
   @Get('orders')
@@ -100,6 +109,26 @@ export class AdminController {
     );
   }
 
+  @Get('business-activation-requests')
+  businessActivationRequests(@CurrentUser() user: AuthUser) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.listBusinessActivationRequests();
+  }
+
+  @Patch('businesses/:id/activation')
+  reviewBusinessActivation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) businessId: string,
+    @Body() input: BusinessActivationReviewDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'verification_admin']);
+    return this.adminService.reviewBusinessActivation(
+      businessId,
+      input,
+      user,
+    );
+  }
+
   @Get('sellers/:id/documents/:documentId')
   @Header('Cache-Control', 'private, no-store')
   sellerDocument(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) sellerId: string, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
@@ -127,7 +156,12 @@ export class AdminController {
     @Param('id', new ParseUUIDPipe()) sellerId: string,
     @Body() input: UpdateAdminSellerStatusDto,
   ) {
-    this.assertAdmin(user);
+    this.assertAdmin(
+      user,
+      ['approve', 'reject'].includes(input.action)
+        ? ['super_admin', 'verification_admin']
+        : undefined,
+    );
     return this.adminService.updateSellerStatus(sellerId, input, user);
   }
 

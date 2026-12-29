@@ -11,17 +11,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  BusinessStatus,
   FulfillmentMode,
   InventoryReservationStatus,
   OrderStatus,
   PaymentStatus,
   Prisma,
-  ProductStatus,
   ShoppingGroupMemberStatus,
   ShoppingGroupStatus,
-  UserStatus,
-  VerificationStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -29,6 +25,8 @@ import { DeliveryService } from './delivery.service';
 import { CheckoutQuoteDto, CreateCheckoutOrderDto } from './dto/checkout.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { InventoryReservationService } from './inventory-reservation.service';
+import { updateParentOrderStatus } from './parent-order-status';
+import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
 
 const PRODUCT_INCLUDE = {
   business: true,
@@ -163,7 +161,9 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   async quote(userId: string, input: CheckoutQuoteDto) {
-    return this.prisma.$transaction((tx) => this.buildQuote(tx, userId, input));
+    return this.prisma.$transaction((tx) =>
+      this.buildQuote(tx, userId, input),
+    );
   }
 
   async quoteGroup(userId: string, groupId: string, addressId: string) {
@@ -235,9 +235,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
             .div(100)
             .toDecimalPlaces(2)
         : new Prisma.Decimal(0);
-      const total = new Prisma.Decimal(quote.summary.subtotal)
-        .minus(discount)
-        .plus(quote.summary.deliveryFee);
+      const total = new Prisma.Decimal(quote.summary.total).minus(discount);
       return {
         subtotal: quote.summary.subtotal,
         discount: Number(discount),
@@ -379,9 +377,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
                 .div(100)
                 .toDecimalPlaces(2)
             : new Prisma.Decimal(0);
-          const total = new Prisma.Decimal(quote.summary.subtotal)
-            .minus(discount)
-            .plus(quote.summary.deliveryFee);
+          const total = new Prisma.Decimal(quote.summary.total).minus(discount);
           for (const line of quote.lines) {
             const reserved = await tx.$executeRaw(
               Prisma.sql`UPDATE "Inventory"
@@ -445,6 +441,22 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
                 ),
               },
             });
+            if (!groupOrder) {
+              await tx.orderItem.createMany({
+                data: lines.map((line) => ({
+                  orderId,
+                  sellerOrderId: sellerOrder.id,
+                  productId: line.product.id,
+                  variantId: line.variant?.id ?? null,
+                  productName: line.product.name,
+                  variantName: line.variant?.name ?? null,
+                  unitPrice: new Prisma.Decimal(line.unitPrice),
+                  quantity: line.quantity,
+                  lineTotal: new Prisma.Decimal(line.lineTotal),
+                })),
+              });
+              continue;
+            }
             for (const line of lines) {
               const orderItem = await tx.orderItem.create({
                 data: {
@@ -459,37 +471,35 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
                   lineTotal: new Prisma.Decimal(line.lineTotal),
                 },
               });
-              if (groupOrder) {
-                const groupItem = groupCartItems.find(
-                  (item) =>
-                    item.productId === line.product.id &&
-                    item.variantId === (line.variant?.id ?? null),
+              const groupItem = groupCartItems.find(
+                (item) =>
+                  item.productId === line.product.id &&
+                  item.variantId === (line.variant?.id ?? null),
+              );
+              if (!groupItem) {
+                throw new ConflictException(
+                  'The circle cart changed during checkout. Review it and try again.',
                 );
-                if (!groupItem) {
-                  throw new ConflictException(
-                    'The circle cart changed during checkout. Review it and try again.',
-                  );
-                }
-                const groupOrderItem = await tx.groupOrderItem.create({
-                  data: {
-                    groupOrderId: groupOrder.id,
-                    orderItemId: orderItem.id,
-                    productId: line.product.id,
-                    productName: line.product.name,
-                    variantName: line.variant?.name ?? null,
-                    unitPrice: new Prisma.Decimal(line.unitPrice),
-                    quantity: line.quantity,
-                    lineTotal: new Prisma.Decimal(line.lineTotal),
-                  },
-                });
-                await tx.groupOrderContribution.createMany({
-                  data: groupItem.contributions.map((contribution) => ({
-                    groupOrderItemId: groupOrderItem.id,
-                    userId: contribution.member.userId,
-                    quantity: contribution.quantity,
-                  })),
-                });
               }
+              const groupOrderItem = await tx.groupOrderItem.create({
+                data: {
+                  groupOrderId: groupOrder.id,
+                  orderItemId: orderItem.id,
+                  productId: line.product.id,
+                  productName: line.product.name,
+                  variantName: line.variant?.name ?? null,
+                  unitPrice: new Prisma.Decimal(line.unitPrice),
+                  quantity: line.quantity,
+                  lineTotal: new Prisma.Decimal(line.lineTotal),
+                },
+              });
+              await tx.groupOrderContribution.createMany({
+                data: groupItem.contributions.map((contribution) => ({
+                  groupOrderItemId: groupOrderItem.id,
+                  userId: contribution.member.userId,
+                  quantity: contribution.quantity,
+                })),
+              });
             }
           }
 
@@ -501,6 +511,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
               status: PaymentStatus.PENDING,
             },
           });
+
           if (groupOrder) {
             await tx.groupPayment.create({
               data: {
@@ -608,25 +619,11 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     const products = await tx.product.findMany({
       where: {
         id: { in: input.items.map((item) => item.productId) },
-        status: ProductStatus.APPROVED,
-        business: {
-          is: {
-            status: BusinessStatus.ACTIVE,
-            seller: {
-              is: {
-                verificationStatus: VerificationStatus.APPROVED,
-                user: { is: { status: UserStatus.ACTIVE } },
-              },
-            },
-          },
-        },
-        category: { is: { active: true } },
+        ...PUBLISHED_PRODUCT_FILTER,
       },
       include: PRODUCT_INCLUDE,
     });
-    const productById = new Map(
-      products.map((product) => [product.id, product]),
-    );
+    const productById = new Map(products.map((product) => [product.id, product]));
     const lines: CheckoutLine[] = input.items.map((item) => {
       const product = productById.get(item.productId);
       if (!product) {
@@ -635,8 +632,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
         );
       }
       const variant = item.variantId
-        ? (product.variants.find((entry) => entry.id === item.variantId) ??
-          null)
+        ? product.variants.find((entry) => entry.id === item.variantId) ?? null
         : null;
       if (item.variantId && !variant) {
         throw new UnprocessableEntityException(
@@ -752,7 +748,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       paymentStatus:
         order.payments[0]?.status === PaymentStatus.PENDING
           ? 'Pending - cash on delivery'
-          : (order.payments[0]?.status ?? order.paymentStatus),
+          : order.payments[0]?.status ?? order.paymentStatus,
       status: order.status,
       fulfilmentStatus: order.status.toLowerCase(),
       statusHistory: [
@@ -856,19 +852,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     const products = await this.prisma.product.findMany({
       where: {
         id: { in: productIds },
-        status: ProductStatus.APPROVED,
-        business: {
-          is: {
-            status: BusinessStatus.ACTIVE,
-            seller: {
-              is: {
-                verificationStatus: VerificationStatus.APPROVED,
-                user: { is: { status: UserStatus.ACTIVE } },
-              },
-            },
-          },
-        },
-        category: { is: { active: true } },
+        ...PUBLISHED_PRODUCT_FILTER,
       },
       select: {
         id: true,
@@ -1054,7 +1038,11 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async cancelCheckout(userId: string, orderId: string) {
+  async cancelCheckout(
+    userId: string,
+    orderId: string,
+    reason = 'Customer cancelled before payment was verified.',
+  ) {
     await this.reservations.expireReservations();
     const order = await this.prisma.order.findFirst({
       where: {
@@ -1074,8 +1062,47 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     if (order.status === OrderStatus.CANCELLED) {
       return { orderId, status: 'cancelled', idempotent: true };
     }
+    if (
+      order.status !== OrderStatus.PLACED ||
+      order.paymentStatus !== PaymentStatus.PENDING
+    ) {
+      throw new ConflictException(
+        'Only an unpaid order with an active reservation can be cancelled here.',
+      );
+    }
+
+    const cancellationReason = reason.trim();
+    if (!cancellationReason) {
+      throw new BadRequestException('A cancellation reason is required.');
+    }
+    let idempotent = false;
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE
+      `);
+      const current = await tx.order.findFirst({
+        where: {
+          id: orderId,
+          customer: { is: { userId } },
+        },
+        select: { status: true, paymentStatus: true },
+      });
+      if (!current) {
+        throw new NotFoundException('Order not found.');
+      }
+      if (current.status === OrderStatus.CANCELLED) {
+        idempotent = true;
+        return;
+      }
+      if (
+        current.status !== OrderStatus.PLACED ||
+        current.paymentStatus !== PaymentStatus.PENDING
+      ) {
+        throw new ConflictException(
+          'Only an unpaid order with an active reservation can be cancelled here.',
+        );
+      }
       await this.reservations.releaseInTransaction(
         tx,
         orderId,
@@ -1083,16 +1110,26 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       );
       await tx.order.update({
         where: { id: orderId },
-        data: {
-          status: OrderStatus.CANCELLED,
-          paymentStatus: PaymentStatus.FAILED,
-        },
+        data: { paymentStatus: PaymentStatus.FAILED },
       });
+      await tx.sellerOrder.updateMany({
+        where: { orderId },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      await updateParentOrderStatus(tx, orderId);
       await tx.payment.updateMany({
         where: { orderId, status: PaymentStatus.PENDING },
         data: { status: PaymentStatus.FAILED },
       });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          action: 'Customer cancelled pending checkout',
+          record: orderId,
+          details: cancellationReason,
+        },
+      });
     });
-    return { orderId, status: 'cancelled' };
+    return { orderId, status: 'cancelled', ...(idempotent ? { idempotent } : {}) };
   }
 }

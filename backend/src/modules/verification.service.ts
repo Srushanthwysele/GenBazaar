@@ -103,6 +103,13 @@ function publicStatus(status: VerificationStatus): string {
   return status.toLowerCase();
 }
 
+function isSerializationConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2034'
+  );
+}
+
 function documentResponse(
   document: {
     id: string;
@@ -131,7 +138,10 @@ function documentResponse(
     mimeType: document.mimeType,
     fileSize: document.fileSize,
     version: document.version,
-    status: publicStatus(document.status),
+    status:
+      document.status === VerificationStatus.DRAFT
+        ? 'draft'
+        : publicStatus(document.status),
     required: requiredTypes.has(document.type),
     reason: document.reason,
     reviewerId: document.reviewedBy,
@@ -169,11 +179,13 @@ export class VerificationService {
         name: seller.user.name,
         email: seller.user.email,
         phone: seller.user.phone,
+        accountStatus: seller.user.status?.toLowerCase() ?? 'not_submitted',
         sellerType: seller.sellerType,
       },
       business: {
         id: business.id,
         name: business.name,
+        status: business.status?.toLowerCase() ?? 'not_submitted',
       },
       requirements,
       documents: business.documents.map((document) =>
@@ -263,7 +275,7 @@ export class VerificationService {
   }
 
   async submitSellerVerification(userId: string) {
-    return this.prisma.$transaction(
+    const submit = () => this.prisma.$transaction(
       async (tx) => {
         const seller = await tx.sellerProfile.findUnique({
           where: { userId },
@@ -289,6 +301,11 @@ export class VerificationService {
         const business = seller.businesses[0];
         if (!business) {
           throw new NotFoundException('Seller business profile was not found.');
+        }
+        if (seller.verificationStatus === VerificationStatus.APPROVED) {
+          throw new ConflictException(
+            'Seller verification is already approved.',
+          );
         }
         const openSubmission = await tx.sellerVerificationSubmission.findFirst({
           where: {
@@ -321,6 +338,18 @@ export class VerificationService {
           }
         }
         const missing = requiredTypes.filter((type) => {
+          const documents = allDocuments.filter(
+            (document) => document.type === type,
+          );
+          if (MULTIPLE_DOCUMENT_TYPES.has(type)) {
+            return !documents.some(
+              (document) =>
+                document.status === VerificationStatus.DRAFT ||
+                document.status === VerificationStatus.APPROVED ||
+                (document.status === VerificationStatus.PENDING &&
+                  Boolean(document.submissionId)),
+            );
+          }
           const document = latestByType.get(type);
           return (
             !document ||
@@ -340,9 +369,10 @@ export class VerificationService {
           seller.verificationStatus === VerificationStatus.CHANGES_REQUESTED;
         if (
           requiresCorrection &&
-          !requiredTypes.some(
-            (type) =>
-              latestByType.get(type)?.status === VerificationStatus.DRAFT,
+          !allDocuments.some(
+            (document) =>
+              requiredTypes.includes(document.type) &&
+              document.status === VerificationStatus.DRAFT,
           )
         ) {
           throw new BadRequestException(
@@ -351,13 +381,19 @@ export class VerificationService {
         }
 
         const unusableLegacyDocuments = requiredTypes.filter((type) => {
-          const document = latestByType.get(type);
-          return (
-            document?.status === VerificationStatus.APPROVED &&
-            (!document.mimeType ||
-              !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|jpg|png)$/i.test(
-                document.fileUrl,
-              ))
+          const latestDocument = latestByType.get(type);
+          const documents = MULTIPLE_DOCUMENT_TYPES.has(type)
+            ? allDocuments.filter((document) => document.type === type)
+            : latestDocument
+              ? [latestDocument]
+              : [];
+          return documents.some(
+            (document) =>
+              document.status === VerificationStatus.APPROVED &&
+              (!document.mimeType ||
+                !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|jpg|png)$/i.test(
+                  document.fileUrl,
+                )),
           );
         });
         if (unusableLegacyDocuments.length) {
@@ -377,7 +413,14 @@ export class VerificationService {
           select: { id: true, submittedAt: true },
         });
         const documentIdsToSubmit = [
-          ...[...latestByType.values()]
+          ...[
+            ...[...latestByType.values()].filter(
+              (document) => !MULTIPLE_DOCUMENT_TYPES.has(document.type),
+            ),
+            ...allDocuments.filter((document) =>
+              MULTIPLE_DOCUMENT_TYPES.has(document.type),
+            ),
+          ]
             .filter(
               (document) =>
                 document.status === VerificationStatus.DRAFT ||
@@ -432,6 +475,12 @@ export class VerificationService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    try {
+      return await submit();
+    } catch (error) {
+      if (!isSerializationConflict(error)) throw error;
+      return submit();
+    }
   }
 
   async getSellerDocumentMetadata(userId: string, documentId: string) {
@@ -567,6 +616,7 @@ export class VerificationService {
         requirements: submission.requiredDocumentTypes.map((type) => ({
           type,
           label: DOCUMENT_LABELS[type] ?? type,
+          multiple: MULTIPLE_DOCUMENT_TYPES.has(type),
         })),
         documents: (business?.documents ?? []).map((document) =>
           documentResponse(document, requiredTypes),
@@ -684,8 +734,12 @@ export class VerificationService {
         );
       }
       const reviewedAt = new Date();
-      await tx.businessDocument.update({
-        where: { id: document.id },
+      const updatedDocument = await tx.businessDocument.updateMany({
+        where: {
+          id: document.id,
+          submissionId: submission.id,
+          status: VerificationStatus.PENDING,
+        },
         data: {
           status: nextStatus,
           reason: reason || null,
@@ -694,19 +748,31 @@ export class VerificationService {
           reviewedAt,
         },
       });
+      if (updatedDocument.count !== 1) {
+        throw new ConflictException('Only pending documents can be reviewed.');
+      }
       if (
         nextStatus === VerificationStatus.REJECTED ||
         nextStatus === VerificationStatus.CHANGES_REQUESTED
       ) {
-        await tx.sellerVerificationSubmission.update({
-          where: { id: submission.id },
-          data: {
-            status: VerificationStatus.CHANGES_REQUESTED,
-            reason,
-            reviewedBy: actor.id,
-            reviewedAt,
-          },
-        });
+        const updatedSubmission =
+          await tx.sellerVerificationSubmission.updateMany({
+            where: {
+              id: submission.id,
+              status: VerificationStatus.PENDING,
+            },
+            data: {
+              status: VerificationStatus.CHANGES_REQUESTED,
+              reason,
+              reviewedBy: actor.id,
+              reviewedAt,
+            },
+          });
+        if (updatedSubmission.count !== 1) {
+          throw new ConflictException(
+            'This verification submission is no longer awaiting review.',
+          );
+        }
         await tx.sellerProfile.update({
           where: { id: document.business.seller.id },
           data: {
@@ -784,7 +850,7 @@ export class VerificationService {
             type: { in: submission.requiredDocumentTypes },
           },
           orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
-          select: { type: true, status: true },
+          select: { type: true, status: true, submissionId: true },
         });
         const latestByType = new Map<
           string,
@@ -795,10 +861,29 @@ export class VerificationService {
             latestByType.set(document.type, document);
           }
         }
-        const missing = submission.requiredDocumentTypes.filter(
-          (type) =>
-            latestByType.get(type)?.status !== VerificationStatus.APPROVED,
-        );
+        const missing = submission.requiredDocumentTypes.filter((type) => {
+          if (MULTIPLE_DOCUMENT_TYPES.has(type)) {
+            const submittedDocuments = latestDocuments.filter(
+              (document) =>
+                document.type === type &&
+                document.submissionId === submission.id,
+            );
+            const documentsToApprove = submittedDocuments.length
+              ? submittedDocuments
+              : latestDocuments.filter(
+                  (document) =>
+                    document.type === type &&
+                    document.status === VerificationStatus.APPROVED,
+                );
+            return (
+              !documentsToApprove.length ||
+              documentsToApprove.some(
+                (document) => document.status !== VerificationStatus.APPROVED,
+              )
+            );
+          }
+          return latestByType.get(type)?.status !== VerificationStatus.APPROVED;
+        });
         if (missing.length) {
           throw new BadRequestException(
             `Approve every current required document first: ${missing.map((type) => DOCUMENT_LABELS[type] ?? type).join(', ')}.`,
@@ -820,15 +905,24 @@ export class VerificationService {
           reviewedAt,
         },
       });
-      await tx.sellerVerificationSubmission.update({
-        where: { id: submission.id },
-        data: {
-          status: nextStatus,
-          reason: reason || null,
-          reviewedBy: actor.id,
-          reviewedAt,
-        },
-      });
+      const updatedSubmission =
+        await tx.sellerVerificationSubmission.updateMany({
+          where: {
+            id: submission.id,
+            status: VerificationStatus.PENDING,
+          },
+          data: {
+            status: nextStatus,
+            reason: reason || null,
+            reviewedBy: actor.id,
+            reviewedAt,
+          },
+        });
+      if (updatedSubmission.count !== 1) {
+        throw new ConflictException(
+          'This verification submission has already been reviewed.',
+        );
+      }
       await tx.sellerProfile.update({
         where: { id: submission.seller.id },
         data: {
@@ -857,7 +951,15 @@ export class VerificationService {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            status: true,
+          },
+        },
         businesses: {
           orderBy: { createdAt: 'asc' },
           take: 1,

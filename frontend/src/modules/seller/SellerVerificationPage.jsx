@@ -35,6 +35,17 @@ const STATUS_LABELS = {
   rejected: "Rejected",
   suspended: "Suspended",
 };
+const ACCOUNT_STATUS_LABELS = {
+  active: "Active",
+  suspended: "Suspended",
+  inactive: "Inactive",
+};
+const BUSINESS_STATUS_LABELS = {
+  draft: "Draft",
+  active: "Active",
+  inactive: "Inactive",
+  suspended: "Suspended",
+};
 const ACCEPTED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -96,35 +107,58 @@ export default function SellerVerificationPage() {
     };
   }, [load]);
 
+  const documentsByType = useMemo(() => {
+    const grouped = new Map();
+    for (const document of data?.documents || []) {
+      const documents = grouped.get(document.type) || [];
+      documents.push(document);
+      grouped.set(document.type, documents);
+    }
+    for (const documents of grouped.values()) {
+      documents.sort((left, right) => right.version - left.version);
+    }
+    return grouped;
+  }, [data?.documents]);
   const latestDocuments = useMemo(() => {
     const latest = new Map();
-    for (const document of data?.documents || []) {
-      const existing = latest.get(document.type);
-      if (!existing || document.version > existing.version)
-        latest.set(document.type, document);
+    for (const [type, documents] of documentsByType) {
+      if (documents.length) latest.set(type, documents[0]);
     }
     return latest;
-  }, [data?.documents]);
-
+  }, [documentsByType]);
   const requiredComplete = useMemo(() => {
     const required = (data?.requirements || []).filter((item) => item.required);
     return (
       required.length > 0 &&
       required.every((item) => {
-        const status = latestDocuments.get(item.type)?.status;
-        return (
-          status === "draft" || status === "pending" || status === "approved"
+        const documents = documentsByType.get(item.type) || [];
+        if (!item.multiple) {
+          const document = documents[0];
+          return (
+            document?.status === "draft" ||
+            document?.status === "approved" ||
+            (document?.status === "pending" && Boolean(document.submissionId))
+          );
+        }
+        return documents.some(
+          (document) =>
+            document.status === "draft" ||
+            document.status === "approved" ||
+            (document.status === "pending" && Boolean(document.submissionId)),
         );
       })
     );
-  }, [data?.requirements, latestDocuments]);
+  }, [data?.requirements, documentsByType]);
   const hasCorrection = useMemo(
     () =>
       (data?.requirements || []).some(
         (item) =>
-          item.required && latestDocuments.get(item.type)?.status === "draft",
+          item.required &&
+          (documentsByType.get(item.type) || []).some(
+            (document) => document.status === "draft",
+          ),
       ),
-    [data?.requirements, latestDocuments],
+    [data?.requirements, documentsByType],
   );
 
   async function uploadDocument(requirement, event) {
@@ -138,8 +172,15 @@ export default function SellerVerificationPage() {
       setError("Choose a PDF, JPG or PNG file no larger than 5 MB.");
       return;
     }
-    const latest = latestDocuments.get(requirement.type);
-    if (latest?.status === "pending") {
+    const typeDocuments = documentsByType.get(requirement.type) || [];
+    const latest = typeDocuments[0];
+    const rejectedDocument = typeDocuments.find((document) =>
+      ["rejected", "changes_requested"].includes(document.status),
+    );
+    if (
+      latest?.status === "pending" &&
+      (!requirement.multiple || data.status === "pending")
+    ) {
       setError("This document is already under review and cannot be changed.");
       return;
     }
@@ -155,12 +196,8 @@ export default function SellerVerificationPage() {
     setNotice("");
     try {
       for (const [index, file] of files.entries()) {
-        if (
-          index === 0 &&
-          latest &&
-          ["rejected", "changes_requested"].includes(latest.status)
-        ) {
-          await replaceSellerVerificationDocument(latest.id, file);
+        if (index === 0 && rejectedDocument) {
+          await replaceSellerVerificationDocument(rejectedDocument.id, file);
         } else {
           await uploadSellerVerificationDocument(requirement.type, file);
         }
@@ -274,6 +311,20 @@ export default function SellerVerificationPage() {
             <span>Status</span>
             <strong>{statusLabel}</strong>
           </div>
+          <div className="seller-verification-status-row">
+            <span>Seller account</span>
+            <strong>
+              {ACCOUNT_STATUS_LABELS[data.seller?.accountStatus] ||
+                "Status unavailable"}
+            </strong>
+          </div>
+          <div className="seller-verification-status-row">
+            <span>Business</span>
+            <strong>
+              {BUSINESS_STATUS_LABELS[data.business?.status] ||
+                "Status unavailable"}
+            </strong>
+          </div>
         </div>
         <div className="seller-verification-shield" aria-hidden="true">
           <ShieldCheck size={58} strokeWidth={1.7} />
@@ -353,10 +404,18 @@ export default function SellerVerificationPage() {
           <div className="seller-verification-document-grid">
             {data.requirements.map((requirement) => {
               const document = latestDocuments.get(requirement.type);
-              const rejected = ["rejected", "changes_requested"].includes(
-                document?.status,
+              const typeDocuments =
+                documentsByType.get(requirement.type) || [];
+              const rejected = typeDocuments.some((item) =>
+                ["rejected", "changes_requested"].includes(item.status),
               );
-              const previewUrl = previews[document?.id];
+              const canUpload =
+                canEdit &&
+                (!typeDocuments.length ||
+                  rejected ||
+                  typeDocuments.some((item) => item.status === "draft") ||
+                  (["rejected", "changes_requested"].includes(status) &&
+                    typeDocuments.some((item) => item.status === "approved")));
               return (
                 <article
                   className="seller-verification-document-card"
@@ -386,58 +445,61 @@ export default function SellerVerificationPage() {
                       {documentStatusLabel(document?.status)}
                     </strong>
                   </div>
-                  {document?.reason && (
-                    <p className="seller-verification-reason">
-                      {document.reason}
-                    </p>
-                  )}
-                  {document && (
-                    <div className="seller-verification-file-preview">
-                      <div>
-                        <span>
-                          <FileText size={24} />
-                        </span>
-                        <div>
-                          <strong>{document.originalFilename}</strong>
-                          <small>
-                            Version {document.version}
-                            {document.fileSize
-                              ? ` · ${Math.ceil(document.fileSize / 1024)} KB`
-                              : ""}
-                            {document.reviewedAt
-                              ? ` · Reviewed ${new Date(document.reviewedAt).toLocaleString()}`
-                              : ""}
-                          </small>
+                  {typeDocuments.map((uploadedDocument) => {
+                    const previewUrl = previews[uploadedDocument.id];
+                    return (
+                      <div key={uploadedDocument.id}>
+                        {uploadedDocument.reason && (
+                          <p className="seller-verification-reason">
+                            {uploadedDocument.reason}
+                          </p>
+                        )}
+                        <div className="seller-verification-file-preview">
+                          <div>
+                            <span>
+                              <FileText size={24} />
+                            </span>
+                            <div>
+                              <strong>
+                                {uploadedDocument.originalFilename}
+                              </strong>
+                              <small>
+                                {documentStatusLabel(uploadedDocument.status)} ·
+                                Version {uploadedDocument.version}
+                                {uploadedDocument.fileSize
+                                  ? ` · ${Math.ceil(uploadedDocument.fileSize / 1024)} KB`
+                                  : ""}
+                                {uploadedDocument.reviewedAt
+                                  ? ` · Reviewed ${new Date(uploadedDocument.reviewedAt).toLocaleString()}`
+                                  : ""}
+                              </small>
+                            </div>
+                          </div>
+                          <div>
+                            {previewUrl ? (
+                              <a
+                                href={previewUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <Eye size={15} />
+                                Open private document
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => loadPreview(uploadedDocument)}
+                              >
+                                <Eye size={15} />
+                                View
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
-                      <div>
-                        {previewUrl ? (
-                          <a
-                            href={previewUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <Eye size={15} />
-                            Open private document
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => loadPreview(document)}
-                          >
-                            <Eye size={15} />
-                            View
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {canEdit &&
-                    (!document ||
-                      rejected ||
-                      document.status === "draft" ||
-                      (["rejected", "changes_requested"].includes(status) &&
-                        document.status === "approved")) && (
+                    );
+                  })}
+                  {canUpload && (
                       <label className="seller-verification-upload">
                         <Upload size={23} />
                         <strong>
@@ -507,6 +569,7 @@ export default function SellerVerificationPage() {
             saving ||
             loading ||
             isPending ||
+            status === "approved" ||
             status === "suspended" ||
             !requiredComplete ||
             (["changes_requested", "rejected"].includes(status) &&
@@ -515,7 +578,9 @@ export default function SellerVerificationPage() {
         >
           {saving
             ? "Saving…"
-            : status === "changes_requested" || status === "rejected"
+            : status === "approved"
+              ? "Verification approved"
+              : status === "changes_requested" || status === "rejected"
               ? "Resubmit for review"
               : "Submit for Admin review"}
         </Button>

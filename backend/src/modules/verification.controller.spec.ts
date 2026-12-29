@@ -9,17 +9,19 @@ import {
 describe('Verification controllers', () => {
   let sellerController: SellerVerificationController;
   let adminController: AdminVerificationController;
+  const verification = {
+    getSellerStatus: jest.fn(),
+    listAdminSubmissions: jest.fn(),
+  };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SellerVerificationController, AdminVerificationController],
       providers: [
         {
           provide: VerificationService,
-          useValue: {
-            getSellerStatus: jest.fn(),
-            listAdminSubmissions: jest.fn(),
-          },
+          useValue: verification,
         },
       ],
     }).compile();
@@ -48,6 +50,35 @@ describe('Verification controllers', () => {
         role: 'admin',
         adminRole: 'operations_admin',
         status: 'active',
+      }),
+    ).toThrow(ForbiddenException);
+  });
+
+  it.each(['super_admin', 'verification_admin'])(
+    'allows %s to list verification submissions',
+    async (adminRole) => {
+      await adminController.submissions({
+        id: 'admin-1',
+        name: 'Authorized Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        adminRole,
+        status: 'active',
+      });
+
+      expect(verification.listAdminSubmissions).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('rejects inactive verification Admin accounts', () => {
+    expect(() =>
+      adminController.submissions({
+        id: 'admin-1',
+        name: 'Inactive Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        adminRole: 'verification_admin',
+        status: 'inactive',
       }),
     ).toThrow(ForbiddenException);
   });

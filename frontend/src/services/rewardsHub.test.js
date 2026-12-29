@@ -54,7 +54,8 @@ test("expires claimed vouchers from their configured validity window", () => {
   assert.throws(() => markCustomerDemoVoucherUsed("customer-a", "DMV-GROCERY50", "order-1", afterExpiry), /already been used or has expired/);
 });
 
-test("includes revealed scratch coins and coupons in Rewards Hub history without duplicates", () => {
+test("includes revealed scratch coins and coupons in Rewards Hub history without duplicates", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 12) });
   installStorage();
   const customerId = "scratch-rewards-customer";
   const firstDay = new Date("2026-12-18T12:00:00");

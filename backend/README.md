@@ -31,6 +31,8 @@ Swagger: `http://localhost:3000/docs`
 
 Health: `http://localhost:3000/api/v1/health`
 
+For Supabase projects on IPv4-only development networks, configure `DATABASE_URL` with the project's Session Pooler connection string from the Supabase Connect panel. The direct `db.<project>.supabase.co` endpoint can resolve to IPv6 only; the API health endpoint returns HTTP 503 when PostgreSQL is unreachable. Keep the connection string and password in the backend environment only.
+
 ## Tests
 
 ```powershell
@@ -89,8 +91,9 @@ The operation preserves the customer profile tombstone and order, payment, refun
 - Customer profile details and delivery addresses are stored in PostgreSQL; email changes require a verified email code.
 - Seller My Products listing, creation, editing, approval-aware activation, archival, and product-image upload use authenticated backend APIs. Seller stock changes reuse the reservation-aware inventory service.
 - Seller verification and Admin document review use authenticated APIs. Private document files are stored under `SELLER_DOCUMENT_STORAGE_DIR` (default: `backend/private/seller-documents`), outside the public directory; production deployments must configure a persistent private volume and backups.
-- The additive seller verification migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the verification APIs before it is applied.
-- The additive seller product migration is prepared but not applied. Apply it only after approval and against the intended database; do not deploy the new API before it is applied.
+- Seller product images are stored under `PRODUCT_IMAGE_STORAGE_DIR` (default: `backend/public/product-images`). Docker Compose uses the persistent `product-images` volume at `/app/private/product-images`; include it in backups. A multi-replica deployment needs a durable shared filesystem mounted at the same path for every replica. The local Compose volume is not shared across hosts.
+- Seller verification requires the core schema, `20261218120000_seller_verification_application`, and `20261222160000_seller_verification_documents`. The separate `20261223120000_seller_business_profile` migration adds business fields and is applied later by timestamp. Verify migration status only against the explicitly approved target; do not infer live status from repository files or apply migrations to production without database-owner approval.
+- Seller product management requires `20261222120000_seller_product_management`. Verify migration status only against the explicitly approved target; do not infer external database state from repository files or apply migrations to production without explicit database-owner approval.
 - Other marketplace services remain scaffolded and are not yet integrated.
 
 ### DailyMrt Shopping Circles
