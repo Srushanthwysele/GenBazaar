@@ -20,12 +20,16 @@ const API_BASE_URL = resolveApiBaseUrl(
 
 function unavailable(cause) {
   if (import.meta.env?.DEV) console.error("DailyMrt API unavailable", API_BASE_URL, cause);
-  return Object.assign(new Error("Service temporarily unavailable. Please try again later."), { code: "API_UNAVAILABLE" });
+  const message = cause === "Missing or invalid API configuration"
+    ? "DailyMrt API is not configured. Set VITE_API_BASE_URL and restart the frontend."
+    : "Cannot reach the DailyMrt API. Check that the backend is running and the API URL is reachable.";
+  return Object.assign(new Error(message), { code: "API_UNAVAILABLE", retryable: true });
 }
 
 const SESSION_KEY = "genbazaar:demo-session";
 const ACCESS_TOKEN_KEY = "genbazaar:access-token";
 const REFRESH_TOKEN_KEY = "genbazaar:refresh-token";
+const inFlightGetRequests = new Map();
 
 export function getApiUrl(path) {
   return `${API_BASE_URL}${path}`;
@@ -91,9 +95,6 @@ async function send(path, { method = "GET", body, accessToken, responseType, sig
 }
 
 async function readResponse(response, responseType) {
-  if (response.status >= 500) {
-    throw Object.assign(unavailable(response.status), { status: response.status });
-  }
   if (response.status === 204) return null;
   if (response.ok && responseType === "blob") return response.blob();
 
@@ -107,11 +108,24 @@ async function readResponse(response, responseType) {
     ? parsedPayload
     : repairMojibakeData(parsedPayload);
   if (!response.ok) {
-    const message = Array.isArray(payload?.message)
+    const apiMessage = Array.isArray(payload?.message)
       ? payload.message.join(" ")
       : payload?.message || payload?.detail || `Request failed (${response.status}).`;
+    const safeServerMessage =
+      response.status === 503
+      && payload?.code === "DATABASE_UNAVAILABLE"
+      && typeof payload.message === "string"
+        ? payload.message
+        : null;
+    const message = response.status >= 500
+      ? safeServerMessage || `DailyMrt service is temporarily unavailable (HTTP ${response.status}). Please retry.`
+      : apiMessage;
     const error = new Error(message);
     error.status = response.status;
+    if (response.status >= 500) {
+      error.code = "API_UNAVAILABLE";
+      error.retryable = true;
+    }
     throw error;
   }
   return payload;
@@ -141,7 +155,7 @@ function sendFormDataWithProgress(path, { method, body, accessToken, onUploadPro
     });
     xhr.addEventListener("error", () => {
       reject(new Error(
-        `Cannot reach the GenBazaar API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
+        `Cannot reach the DailyMrt API at ${API_BASE_URL}. Check that the backend is running and its CORS_ORIGINS allows this frontend.`,
       ));
     });
     xhr.addEventListener("abort", () => reject(new Error("The upload was cancelled.")));
@@ -149,7 +163,46 @@ function sendFormDataWithProgress(path, { method, body, accessToken, onUploadPro
   });
 }
 
-export async function apiRequest(path, {
+export function apiRequest(path, options = {}) {
+  const {
+    method,
+    body,
+    authenticated = false,
+    retry = true,
+    responseType,
+    onUploadProgress,
+    signal,
+  } = options;
+  const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+  const requestMethod = (method || "GET").toUpperCase();
+  if (
+    requestMethod === "GET"
+    && body === undefined
+    && !onUploadProgress
+    && !signal
+  ) {
+    const key = JSON.stringify([
+      path,
+      authenticated,
+      accessToken,
+      retry,
+      responseType,
+    ]);
+    const pending = inFlightGetRequests.get(key);
+    if (pending) return pending;
+    const request = requestApi(path, options, accessToken);
+    const trackedRequest = request.finally(() => {
+      if (inFlightGetRequests.get(key) === trackedRequest) {
+        inFlightGetRequests.delete(key);
+      }
+    });
+    inFlightGetRequests.set(key, trackedRequest);
+    return trackedRequest;
+  }
+  return requestApi(path, options, accessToken);
+}
+
+async function requestApi(path, {
   method,
   body,
   authenticated = false,
@@ -157,8 +210,7 @@ export async function apiRequest(path, {
   responseType,
   onUploadProgress,
   signal,
-} = {}) {
-  const accessToken = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+} = {}, accessToken) {
   try {
     if (
       typeof FormData !== "undefined"

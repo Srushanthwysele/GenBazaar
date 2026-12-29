@@ -12,6 +12,7 @@ export class PrismaService
     super({
       adapter: new PrismaPg({
         connectionString: config.getOrThrow<string>('DATABASE_URL'),
+        connectionTimeoutMillis: 5_000,
       }),
     });
   }

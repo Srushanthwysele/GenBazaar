@@ -1,10 +1,18 @@
-import { Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Logger,
+  Module,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../database/prisma.service';
 
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
+  private readonly logger = new Logger(HealthController.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
@@ -16,7 +24,11 @@ export class HealthController {
         service: 'localkart-backend',
         database: 'connected',
       };
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        'Database health check failed.',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw new ServiceUnavailableException({
         status: 'unhealthy',
         service: 'localkart-backend',

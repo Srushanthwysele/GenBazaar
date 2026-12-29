@@ -1,4 +1,4 @@
-/* Desktop-only final navbar layout. Loaded after the shared styles. */
+/* Desktop keeps the original single-row navigation layout. */
 @media (min-width: 701px) {
   .navbar .nav-inner {
     display: flex;
@@ -11,7 +11,7 @@
     width: auto;
     min-width: 0;
     max-width: none;
-    gap: clamp(5px, .45vw, 8px);
+    gap: clamp(5px, .3vw, 6px);
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -25,17 +25,33 @@
   .navbar .nav-category-link {
     flex: 0 0 auto;
     gap: 4px;
-    font-size: clamp(11px, .75vw, 13px);
+    font-size: 16px;
+    font-weight: 600;
     letter-spacing: .015em;
   }
 
-  .navbar .nav-category-link[data-nav-label="MORE"] {
-    position: sticky;
+  .navbar .nav-category-label {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .navbar .nav-category-label::after {
+    position: absolute;
     right: 0;
-    z-index: 1;
-    padding-inline: 8px;
-    background: #4B5C39;
-    box-shadow: -8px 0 10px rgba(32, 43, 26, .24);
+    bottom: -5px;
+    left: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: #E59A65;
+    content: "";
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform .18s ease;
+    pointer-events: none;
+  }
+
+  .navbar .nav-category-link:is(:hover, :focus-visible, .is-active, .is-current) .nav-category-label::after {
+    transform: scaleX(1);
   }
 
   .navbar .nav-search,
@@ -47,6 +63,234 @@
     min-width: 220px;
     max-width: 380px;
     margin: 0;
+  }
+}
+
+@media (min-width: 1051px) {
+  .navbar:not(.delivery-picker-host) {
+    box-sizing: border-box;
+    height: 72px;
+    min-height: 72px;
+  }
+
+  .navbar .nav-inner {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    justify-content: flex-start;
+    gap: 7.2px;
+    padding-inline: 21.6px;
+  }
+
+  .navbar .brand-navbar {
+    box-sizing: border-box;
+    width: 112.5px;
+    height: 31.5px;
+    flex: 0 0 112.5px;
+    gap: 6.3px;
+    padding: 1.8px 5.4px;
+  }
+
+  .navbar .brand-golden-mark {
+    width: 22.5px;
+    height: 22.5px;
+  }
+
+  .navbar .brand-navbar .brand-word {
+    font-size: 14.4px;
+  }
+
+  .navbar .nav-categories {
+    flex: 0 0 auto;
+    width: max-content;
+    min-width: 0;
+    max-width: none;
+    gap: 10.8px;
+    margin-inline-start: 6.3px;
+    overflow: visible;
+  }
+
+  .navbar .nav-category-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    gap: 3.6px;
+    font-size: 14.4px;
+    font-weight: 600;
+  }
+
+  .navbar .nav-category-link[data-nav-label="HEALTH & WELLNESS"] {
+    white-space: nowrap;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex: 1 1 clamp(270px, 21.6vw, 342px);
+    width: clamp(270px, 21.6vw, 342px);
+    height: 43.2px;
+    min-height: 43.2px;
+    box-sizing: border-box;
+    min-width: 198px;
+    max-width: 486px;
+    margin: 0;
+    gap: 3.6px;
+    padding: 0 5.4px 0 10.8px;
+    border-radius: 10.8px;
+  }
+
+  .navbar .nav-search input {
+    font-size: 12.6px;
+  }
+
+  .navbar .nav-search svg {
+    width: 18.9px;
+    height: 18.9px;
+  }
+
+  .navbar .nav-search :is(.nav-mic-button, .nav-photo-button) {
+    width: 27.9px;
+    height: 32.4px;
+    flex: 0 0 27.9px;
+  }
+
+  .navbar .nav-search .search-submit {
+    width: 32.4px;
+    height: 32.4px;
+  }
+
+  .navbar .nav-right-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    min-width: max-content;
+    gap: 21.6px;
+    margin-left: auto;
+  }
+
+  .navbar .nav-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 21.6px;
+    margin-left: 0;
+  }
+
+  .navbar .nav-actions .nav-action {
+    box-sizing: border-box;
+    flex: 0 0 46.8px;
+    width: 46.8px;
+    min-width: 46.8px;
+    font-size: 10.8px;
+  }
+
+  .navbar .nav-actions > .profile-menu {
+    box-sizing: border-box;
+    flex: 0 0 46.8px;
+    width: 46.8px;
+  }
+
+  .navbar .nav-actions .profile-menu-trigger {
+    font-size: 10.8px;
+  }
+
+  .navbar .nav-actions .nav-action > svg,
+  .navbar .nav-actions .nav-action-icon > svg {
+    flex: 0 0 21.6px;
+    width: 21.6px;
+    height: 21.6px;
+  }
+
+  .navbar .nav-actions .nav-action-icon i {
+    top: -3.6px;
+    right: -4.5px;
+    min-width: 13.5px;
+    height: 13.5px;
+    padding: 0 2.7px;
+    font-size: 8.1px;
+  }
+
+  .navbar .nav-right-controls .delivery-control {
+    flex: 0 0 auto;
+  }
+
+  .navbar .delivery-location-trigger {
+    min-height: 39.6px;
+    gap: 5.4px;
+    padding: 2.7px 3.6px;
+  }
+
+  .navbar .delivery-location-trigger > svg:first-child {
+    width: 14.4px;
+    height: 14.4px;
+  }
+
+  .navbar .delivery-location-trigger small {
+    font-size: 9px;
+  }
+
+  .navbar .delivery-location-trigger strong {
+    font-size: 10.8px;
+  }
+}
+
+@media (min-width: 1051px) and (max-width: 1415px) {
+  .navbar .nav-category-link[data-nav-label="BEAUTY"],
+  .navbar .nav-category-link[data-nav-label="ELECTRONICS"] {
+    display: none;
+  }
+}
+
+@media (min-width: 1051px) and (max-width: 1440px) {
+  .navbar .nav-categories {
+    gap: 10.8px;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex-basis: clamp(162px, 21.6vw, 342px);
+    width: clamp(162px, 21.6vw, 342px);
+    min-width: 162px;
+  }
+}
+
+@media (min-width: 1051px) and (max-width: 1320px) {
+  .navbar .nav-categories {
+    gap: 9.9px;
+    margin-inline-start: 5.4px;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex-basis: clamp(144px, 19.44vw, 285px);
+    width: clamp(144px, 19.44vw, 285px);
+    min-width: 144px;
+  }
+}
+
+@media (min-width: 1051px) and (max-width: 1188px) {
+  .navbar .nav-category-link[data-nav-label="KIDS"] {
+    display: none;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex-basis: clamp(126px, 18vw, 198px);
+    width: clamp(126px, 18vw, 198px);
+    min-width: 126px;
+  }
+}
+
+@media (min-width: 1051px) and (max-width: 1061px) {
+  .navbar .nav-category-link[data-nav-label="HOME"],
+  .navbar .nav-category-link[data-nav-label="GROCERY"] {
+    display: none;
+  }
+
+  .navbar .nav-search,
+  .navbar .nav-search.has-autocomplete {
+    flex-basis: 126px;
+    width: 126px;
+    min-width: 126px;
   }
 }
 
@@ -65,6 +309,12 @@
   .navbar .nav-categories + .nav-search {
     /* The existing row gap supplies the other 8-12px. */
     margin-inline-start: 8px;
+  }
+}
+
+@media (min-width: 1051px) {
+  .navbar .nav-categories + .nav-search {
+    margin-inline-start: 4px;
   }
 }
 

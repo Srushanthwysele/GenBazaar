@@ -472,7 +472,7 @@
 
 @media (min-width: 701px) {
   .mega-menu-overlay--more {
-    inset: 82px 0 0;
+    inset: 72px 0 0;
     z-index: 31;
     align-items: flex-start;
     background: rgba(22, 27, 20, .18);
@@ -495,7 +495,7 @@
   .more-menu-shortcuts {
     background: #fff;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) 40px;
     align-items: stretch;
     gap: 8px;
     padding: 6px 8px;
@@ -667,5 +667,11 @@
 
   .more-menu-content .mega-menu-subcategory li a {
     overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 1051px) {
+  .mega-menu-overlay--navigation {
+    inset: 72px 0 0;
   }
 }

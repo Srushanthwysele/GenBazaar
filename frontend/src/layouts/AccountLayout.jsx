@@ -41,6 +41,12 @@ function AccountSidebar({ user, name, email, profilePhoto, onSignOut, IconCompon
   const activeLabel = ACCOUNT_NAV_GROUPS.flatMap((group) => group.items).find(([id]) => id === activeId)?.[1]
     || (activeId === "overview" ? "Account Overview" : "Account menu");
 
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 820px)").matches && menuRef.current) {
+      menuRef.current.open = false;
+    }
+  }, [pathname, hash]);
+
   function isActive(id) {
     return activeId === id;
   }

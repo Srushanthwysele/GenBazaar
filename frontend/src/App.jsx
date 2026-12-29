@@ -1,12 +1,12 @@
 import VisualResults from "./modules/customer/components/VisualResults";
 import ImageSearch from "./modules/customer/components/ImageSearch";
 import { mobileQuery } from "./modules/customer/mobileDiscovery";
-import { useMobileFashion } from "./modules/customer/components/MobileFashionDiscovery";
+import { useCompactDesktopNavigation, useMobileFashion, useNarrowDesktopNavigation } from "./modules/customer/components/MobileFashionDiscovery";
 import { productSizes, productColors, validSize, validColor, itemStock, getNextCartQuantity, changeVariant } from "./modules/customer/productSizes";
 import { SizeButtons, ColorButtons, SizeDialog, sizeMessage, colorMessage } from "./modules/customer/components/ProductSizes";
 import { initialProductColor, productImageViews, productVariantKey, selectedProductVariant } from "./modules/customer/productVariants";
 import ProductGallery from "./components/product/ProductGallery";
-import { Component, createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -68,6 +68,7 @@ import {
   Truck,
   Upload,
   UserRound,
+  UsersRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -154,6 +155,7 @@ import CategoryLandingPage from "./modules/customer/components/CategoryLandingPa
 import SubcategoryProductGrid from "./modules/customer/components/SubcategoryProductGrid";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
 import TrackOrder from "./modules/customer/pages/TrackOrder";
+import ShoppingCircles from "./modules/customer/pages/ShoppingCircles";
 import CustomerOrdersPage from "./modules/customer/pages/CustomerOrdersPage";
 import SellerOrdersPortal from "./modules/seller/SellerOrdersPortal";
 import ScratchAndWinPage, { MyRewardsSection } from "./modules/customer/pages/ScratchAndWin";
@@ -1282,14 +1284,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
   const profileCloseTimerRef = useRef(null);
   const navCategoryRef = useRef(null);
   const navTriggerRefs = useRef({});
+  const navOpenTimerRef = useRef(null);
   const navCloseTimerRef = useRef(null);
   const hoverOpenedNavigationRef = useRef("");
   const profileOpenedAtRef = useRef(0);
   const profilePointerTypeRef = useRef("");
   const [activeNavigation, setActiveNavigation] = useState("");
+  const activeNavigationRef = useRef("");
+  useLayoutEffect(() => {
+    activeNavigationRef.current = activeNavigation;
+  }, [activeNavigation]);
   const navigate = useNavigate();
   const location = useLocation();
   const compactSearch = useMobileFashion();
+  const compactDesktopNavigation = useCompactDesktopNavigation();
+  const narrowDesktopNavigation = useNarrowDesktopNavigation();
   const displayedSearch = useRef("");
   useEffect(() => {
     if (location.pathname === "/shop") {
@@ -1323,7 +1332,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       }),
     })),
   ];
-  const desktopMore = activeNavigation === "MORE" && window.innerWidth > 700;
+  const desktopMore = activeNavigation === "MORE" && !compactSearch;
   const moreMegaMenuGroups = (() => {
     const groups = [];
     const includedSubcategoryKeys = new Set();
@@ -1338,6 +1347,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       groups.push({ ...source, name: name || source.name, subcategories });
     };
     addGroup("electronics", ["mobiles"], "Mobiles");
+    if (compactDesktopNavigation) {
+      addGroup("electronics");
+      addGroup("beauty-personal-care");
+    }
     addGroup("home-kitchen-furniture", ["kitchenware"], "Kitchen");
     addGroup("jewellery-accessories");
     addGroup("books-stationery-learning");
@@ -1346,6 +1359,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     addGroup("automotive");
     addGroup("mens-fashion", ["mens-bags"], "Bags & Luggage");
     addGroup("home-kitchen-furniture", ["pet-supplies"], "Pet Supplies");
+    if (narrowDesktopNavigation) {
+      addGroup("home-kitchen-furniture");
+      addGroup("grocery-food-nutrition");
+    }
     for (const groupId of CATEGORY_NAVIGATION.find((item) => item.label === "MORE")?.groupIds || []) {
       addGroup(groupId);
     }
@@ -1448,14 +1465,36 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             ? buildCategoryBrowseUrl(activeNavigationItem.groupIds)
             : "";
   useEffect(() => () => window.clearTimeout(profileCloseTimerRef.current), []);
-  useEffect(() => () => window.clearTimeout(navCloseTimerRef.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(navOpenTimerRef.current);
+    window.clearTimeout(navCloseTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    function handleNavigationKeyDown(event) {
+      if (event.key !== "Escape") return;
+      const navigationToFocus = activeNavigationRef.current;
+      if (!navigationToFocus && navOpenTimerRef.current === null) return;
+      event.preventDefault();
+      clearCategoryNavigationTimers();
+      hoverOpenedNavigationRef.current = "";
+      setActiveNavigation((current) => current ? "" : current);
+      if (navigationToFocus) navTriggerRefs.current[navigationToFocus]?.focus();
+    }
+
+    document.addEventListener("keydown", handleNavigationKeyDown);
+    return () => document.removeEventListener("keydown", handleNavigationKeyDown);
+  }, []);
 
   useEffect(() => {
     setProfileOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
+    window.clearTimeout(navOpenTimerRef.current);
     window.clearTimeout(navCloseTimerRef.current);
+    navOpenTimerRef.current = null;
+    navCloseTimerRef.current = null;
     hoverOpenedNavigationRef.current = "";
     setActiveNavigation("");
   }, [location.pathname, location.search, location.key]);
@@ -1466,56 +1505,90 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     function handleOutsidePointerDown(event) {
       const target = event.target instanceof Element ? event.target : null;
       if (target && (navCategoryRef.current?.contains(target) ||
-        target.closest(".mega-menu-overlay--navigation, .mega-menu-panel--more"))) return;
-      setActiveNavigation("");
-    }
-
-    function handleNavigationKeyDown(event) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
+        target.closest(".mega-menu-overlay, .mobile-category-navigation"))) return;
+      window.clearTimeout(navOpenTimerRef.current);
       window.clearTimeout(navCloseTimerRef.current);
+      navOpenTimerRef.current = null;
+      navCloseTimerRef.current = null;
+      hoverOpenedNavigationRef.current = "";
       setActiveNavigation("");
-      navTriggerRefs.current[activeNavigation]?.focus();
     }
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
-    document.addEventListener("keydown", handleNavigationKeyDown);
     return () => {
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
-      document.removeEventListener("keydown", handleNavigationKeyDown);
     };
   }, [activeNavigation]);
 
-  function openCategoryNavigation(item, byHover = false) {
+  function clearCategoryNavigationTimers() {
+    window.clearTimeout(navOpenTimerRef.current);
     window.clearTimeout(navCloseTimerRef.current);
-    hoverOpenedNavigationRef.current = byHover ? item.label : "";
-    setActiveNavigation(item.label);
+    navOpenTimerRef.current = null;
+    navCloseTimerRef.current = null;
+  }
+
+  function closeCategoryNavigation() {
+    clearCategoryNavigationTimers();
+    hoverOpenedNavigationRef.current = "";
+    setActiveNavigation((current) => current ? "" : current);
+  }
+
+  function cancelCategoryNavigationClose() {
+    window.clearTimeout(navCloseTimerRef.current);
+    navCloseTimerRef.current = null;
+  }
+
+  function handleCategoryNavigationPointerEnter(event) {
+    if (event.target === event.currentTarget &&
+      event.currentTarget.classList.contains("mega-menu-overlay")) {
+      scheduleCloseCategoryNavigation();
+      return;
+    }
+    cancelCategoryNavigationClose();
+  }
+
+  function openCategoryNavigation(item, byHover = false) {
+    clearCategoryNavigationTimers();
+    if (activeNavigation === item.label) return;
+    if (!byHover) {
+      hoverOpenedNavigationRef.current = "";
+      setActiveNavigation((current) => current === item.label ? current : item.label);
+      return;
+    }
+    navOpenTimerRef.current = window.setTimeout(() => {
+      navOpenTimerRef.current = null;
+      hoverOpenedNavigationRef.current = item.label;
+      setActiveNavigation((current) => current === item.label ? current : item.label);
+    }, 100);
   }
 
   function toggleCategoryNavigation(item) {
-    window.clearTimeout(navCloseTimerRef.current);
-    if (activeNavigation === item.label) {
-      if (hoverOpenedNavigationRef.current === item.label) {
-        hoverOpenedNavigationRef.current = "";
-        return;
-      }
-      setActiveNavigation("");
+    clearCategoryNavigationTimers();
+    if (activeNavigation === item.label && hoverOpenedNavigationRef.current === item.label) {
+      hoverOpenedNavigationRef.current = "";
       return;
     }
     hoverOpenedNavigationRef.current = "";
-    setActiveNavigation(item.label);
+    setActiveNavigation((current) => current === item.label ? "" : item.label);
   }
 
-  function scheduleCloseCategoryNavigation() {
+  function scheduleCloseCategoryNavigation(event) {
+    const nextTarget = event?.relatedTarget;
+    if (nextTarget instanceof Element &&
+      navCategoryRef.current?.parentElement?.contains(nextTarget) &&
+      !nextTarget.closest(".mega-menu-overlay")) {
+      window.clearTimeout(navOpenTimerRef.current);
+      navOpenTimerRef.current = null;
+    }
     window.clearTimeout(navCloseTimerRef.current);
-    if (desktopMore) return;
     navCloseTimerRef.current = window.setTimeout(() => {
+      navCloseTimerRef.current = null;
       hoverOpenedNavigationRef.current = "";
-      setActiveNavigation("");
-    }, 180);
+      setActiveNavigation((current) => current ? "" : current);
+    }, 200);
   }
 
-  function handleCategoryNavigationKeyDown(event, item, index) {
+  function handleCategoryNavigationKeyDown(event, item) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       openCategoryNavigation(item);
@@ -1525,8 +1598,13 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
       const direction = event.key === "ArrowRight" ? 1 : -1;
-      const nextIndex = (index + direction + DESKTOP_CATEGORY_NAVIGATION.length) % DESKTOP_CATEGORY_NAVIGATION.length;
-      navTriggerRefs.current[DESKTOP_CATEGORY_NAVIGATION[nextIndex].label]?.focus();
+      const visibleItems = DESKTOP_CATEGORY_NAVIGATION.filter((navigationItem) => (
+        navTriggerRefs.current[navigationItem.label]?.getClientRects().length
+      ));
+      const currentIndex = visibleItems.findIndex((navigationItem) => navigationItem.label === item.label);
+      if (currentIndex < 0 || !visibleItems.length) return;
+      const nextIndex = (currentIndex + direction + visibleItems.length) % visibleItems.length;
+      navTriggerRefs.current[visibleItems[nextIndex].label]?.focus();
     }
   }
 
@@ -1534,8 +1612,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     if (!landingRoute) {
       if (item.categoryId) {
         const category = categories.find((entry) => entry.id === item.categoryId);
-        window.clearTimeout(navCloseTimerRef.current);
-        setActiveNavigation("");
+        closeCategoryNavigation();
         navigate(`/shop?category=${encodeURIComponent(category?.name || item.label)}`);
         window.scrollTo({ top: 0, behavior: "auto" });
         return;
@@ -1543,8 +1620,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       toggleCategoryNavigation(item);
       return;
     }
-    window.clearTimeout(navCloseTimerRef.current);
-    setActiveNavigation("");
+    closeCategoryNavigation();
     navigate(landingRoute);
     window.scrollTo({ top: 0, behavior: "auto" });
   }
@@ -2109,10 +2185,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           className="nav-categories"
           aria-label="Shop categories"
           ref={navCategoryRef}
-          onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
+          onPointerEnter={cancelCategoryNavigationClose}
           onPointerLeave={scheduleCloseCategoryNavigation}
         >
-          {DESKTOP_CATEGORY_NAVIGATION.map((item, index) => {
+          {DESKTOP_CATEGORY_NAVIGATION.map((item) => {
             const landingRoute = item.route || CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
             return (
             <button
@@ -2131,9 +2207,10 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
               onClick={() => {
                 navigateToCategoryLanding(item, landingRoute);
               }}
-              onKeyDown={(event) => handleCategoryNavigationKeyDown(event, item, index)}
+              onKeyDown={(event) => handleCategoryNavigationKeyDown(event, item)}
             >
-              {item.label}{item.label === "MORE" && <Icon name="chevron" size={13} />}
+              <span className="nav-category-label">{item.label}</span>
+              {item.label === "MORE" && <Icon name="chevron" size={13} />}
             </button>
             );
           })}
@@ -2300,6 +2377,17 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           {deliveryNotice && <div className="delivery-success" role="status"><Icon name="check" size={16} />{deliveryNotice}</div>}
         </div></div>
         <nav className="nav-actions" aria-label="Your account and shopping">
+          <Link className="mobile-notifications" aria-label="Notifications"
+            to={user?.role === "customer" ? "/account#notifications" : "/login/customer"}>
+            <Bell size={20} strokeWidth={1.8} />
+          </Link>
+          <NavLink
+            className={({ isActive }) => `nav-action shopping-circles-nav${isActive ? " is-active" : ""}`}
+            to={user?.role === "customer" ? "/shopping-circles" : "/login/customer"}
+            aria-label="Shopping Circles"
+          >
+            <UsersRound size={20} strokeWidth={1.8} /><span>Circles</span>
+          </NavLink>
           <div
             className="profile-menu"
             ref={profileRef}
@@ -2452,22 +2540,21 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           <Link to="/categories">All categories</Link>
           {CATEGORY_NAVIGATION.map((item) => {
             const landingRoute = item.route || CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[item.label];
-            return (
-            <button
-              type="button"
-              key={item.label}
-              data-nav-label={item.label}
-              aria-expanded={activeNavigation === item.label}
-              aria-controls="category-mega-menu-panel"
-              aria-current={location.pathname === landingRoute ? "page" : undefined}
-              className={location.pathname === landingRoute ? "is-current" : ""}
-              onClick={() => {
-                navigateToCategoryLanding(item, landingRoute);
-              }}
-            >
-              {item.label}
-            </button>
-            );
+            return <span className="mobile-category-item" key={item.label}>
+              {landingRoute && <Link to={landingRoute} aria-current={location.pathname === landingRoute ? "page" : undefined}>
+                {item.label}
+              </Link>}
+              <button type="button" aria-label={`Browse ${item.label} subcategories`}
+                aria-haspopup="dialog" aria-expanded={activeNavigation === item.label}
+                aria-controls="category-mega-menu-panel"
+                onClick={() => {
+                  setSearchOpen(false);
+                  setDeliveryOpen(false);
+                  toggleCategoryNavigation(item);
+                }}>
+                {!landingRoute && item.label}<Icon name="chevron" size={14} />
+              </button>
+            </span>;
           })}
         </nav>
         {activeNavigation && !pickerOnly && (
@@ -2475,7 +2562,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             panelId="category-mega-menu-panel"
             heading={activeNavigation === "WOMEN" ? "Women's Fashion" : activeNavigation}
             departmentHeading={activeNavigation === "HEALTH & WELLNESS" ? HEALTHCARE_CATEGORY_NAME : ""}
-            variant={desktopMore ? "more" : "navigation"}
+            variant={compactSearch ? "category" : desktopMore ? "more" : "navigation"}
             shortcutLinks={activeNavigation === "MORE" ? [
               { href: "/rewards", label: "Rewards Hub", description: "Coins, vouchers, gifts, referrals and exclusive offers" },
               { href: "/scratch-and-win", label: "Scratch & Win", description: "Reveal today's surprise" },
@@ -2490,8 +2577,8 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
             products={catalogueProducts}
             viewAllHref={activeNavigationViewAllHref}
             viewAllLabel={activeNavigation === "HEALTH & WELLNESS" ? "View All Health & Wellness Products" : undefined}
-            onClose={() => setActiveNavigation("")}
-            onPointerEnter={() => window.clearTimeout(navCloseTimerRef.current)}
+            onClose={closeCategoryNavigation}
+            onPointerEnter={handleCategoryNavigationPointerEnter}
             onPointerLeave={scheduleCloseCategoryNavigation}
             landingRoute={activeNavigation === "WOMEN" ? CATEGORY_LANDING_ROUTE_BY_NAV_LABEL.WOMEN : undefined}
           />
@@ -3800,12 +3887,14 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
           <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change location" : "Choose your location"}</button>
         </section>
         <div className="quantity-row"><span>Quantity</span><div><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div></div>
+        <div className="product-purchase-actions">
         {isPurchaseRestricted
             ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Unavailable</button>
           : isOutOfStock
           ? <button type="button" className="cart-quantity-add detail-cart-control" disabled>Out of stock</button>
           : <CartQuantityControl product={variant} maxQuantity={limit} quantity={cartItem?.quantity || 0} onAdd={handleProductCartChange} className="detail-cart-control" sourceElement={galleryRef.current?.querySelector(".product-gallery-main img")} />}
         {!isPurchaseRestricted && !isOutOfStock && <button type="button" className="button size-buy-now" onClick={buyNow}>Buy Now</button>}
+        </div>
         <Link className="store-link" to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>View {product.seller} store <Icon name="arrow" /></Link>
       </div>
       <ProductRecommendations
@@ -6957,6 +7046,18 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
     setPopover("");
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen && !popover) return;
+    const dismiss = event => {
+      if (event.key === "Escape") {
+        closeNavigation();
+        setPopover("");
+      }
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [mobileMenuOpen, popover]);
+
   function closeNavigation() {
     setMobileMenuOpen(false);
     setShopOpen(false);
@@ -6964,6 +7065,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
   }
 
   function togglePopover(nextPopover) {
+    closeNavigation();
     setPopover((current) => current === nextPopover ? "" : nextPopover);
   }
 
@@ -6973,7 +7075,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
         <div className="seller-sticky-shell">
           <header className="seller-header">
             <div className="seller-header-brand">
-              <button type="button" className="seller-menu-button" aria-label={mobileMenuOpen ? "Close seller menu" : "Open seller menu"} aria-controls="seller-primary-navigation" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}>
+              <button type="button" className="seller-menu-button" aria-label={mobileMenuOpen ? "Close seller menu" : "Open seller menu"} aria-controls="seller-primary-navigation" aria-expanded={mobileMenuOpen} onClick={() => { setPopover(""); setMobileMenuOpen((open) => !open); }}>
                 {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
               </button>
               <Logo className="seller-header-logo" to="/seller" ariaLabel="DailyMrt Seller Hub dashboard" />
@@ -7021,6 +7123,9 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
             </div>
             <NavLink to="/seller/products" onClick={closeNavigation} className={({ isActive }) => `seller-top-nav-link${isActive ? " is-active" : ""}`}>
               <Package size={19} /><span>{sellerNavLabels.products}</span>
+            </NavLink>
+            <NavLink to="/seller/products/new" onClick={closeNavigation} className="seller-top-nav-link seller-compact-add">
+              <PackagePlus size={19} /><span>Add Product</span>
             </NavLink>
             <NavLink to="/seller/inventory" onClick={closeNavigation} className={({ isActive }) => `seller-top-nav-link${isActive ? " is-active" : ""}`}>
               <Boxes size={19} /><span>{sellerNavLabels.stock}</span>
@@ -7089,7 +7194,7 @@ function SellerWorkspace({ title, subtitle, children, user, onSignOut }) {
         <NavLink to="/seller/products" className={({ isActive }) => `seller-mobile-nav-link${isActive ? " is-active" : ""}`}><Package size={20} /><span>{sellerNavLabels.products}</span></NavLink>
         <NavLink to="/seller/orders" className={({ isActive }) => `seller-mobile-nav-link${isActive ? " is-active" : ""}`}><ClipboardList size={20} /><span>{sellerNavLabels.orders}</span></NavLink>
         <NavLink to="/seller/money" className={({ isActive }) => `seller-mobile-nav-link${isActive ? " is-active" : ""}`}><Wallet size={20} /><span>{sellerNavLabels.money}</span></NavLink>
-        <button type="button" className="seller-mobile-nav-link" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}><MoreHorizontal size={20} /><span>{sellerNavLabels.more}</span></button>
+        <button type="button" className="seller-mobile-nav-link" aria-expanded={mobileMenuOpen} onClick={() => { setPopover(""); setMobileMenuOpen((open) => !open); }}><MoreHorizontal size={20} /><span>{sellerNavLabels.more}</span></button>
       </nav>
     </main>
   );
@@ -10687,10 +10792,6 @@ export default function App() {
   const wishlistCount = wishlistEntries.length;
   const { products: catalogueProducts, isDemoFallback } = resolveCatalogueDisplay(catalogueState, allProducts, true);
   const catalogueStatus = isDemoFallback ? "demo" : catalogueState.status;
-  const showCatalogueNotice = isDemoFallback && (
-    location.pathname === "/" || CATEGORY_LANDING_PAGES.some(page => page.route === location.pathname)
-    || /^\/(shop|categories|health-wellness|businesses|business|product|virtual-try-on|image-search|cart|wishlist)(\/|$)/.test(location.pathname)
-  );
   const displayCategories = categories;
   const persistenceErrors = [cartStorageError, savedItemsStorageError, ordersStorageError, wishlistStorageError, wishlistApiError].filter(Boolean);
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
@@ -10698,7 +10799,7 @@ export default function App() {
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
   const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
-  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !isCheckoutFlowPage && !menuOpen;
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !menuOpen;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
@@ -10735,11 +10836,6 @@ export default function App() {
           addToCart({ ...pendingSize.product, selectedOption, selectedColor }, pendingSize.quantity, null, { onAdded: pendingSize.onAdded });
         }} />}
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
-      {showCatalogueNotice && (
-        <p className="featured-demo-note catalogue-demo-notice" role="status">
-          Showing the DailyMrt demo catalogue exclusively. Products, prices and sellers are samples.
-        </p>
-      )}
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} catalogueDemoFallback={isDemoFallback} />} />
@@ -10779,6 +10875,17 @@ export default function App() {
           <Route path="/product/:id" element={<ProductDetails catalogueProducts={catalogueProducts} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
           <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
           <Route path="/cart" element={<Cart catalogueProducts={catalogueProducts} cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
+          <Route path="/shopping-circles" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to use Shopping Circles.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/create" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to use Shopping Circles.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/join" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to join a shopping circle.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/discover" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to discover shopping circles.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/orders" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view group orders.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/savings" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view group savings.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/:groupId" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view this shopping circle.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/:groupId/cart" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view this shared cart.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/:groupId/polls" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view circle polls.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/:groupId/deals" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view circle deals.", returnTo: location.pathname }} />} />
+          <Route path="/shopping-circles/:groupId/checkout" element={authState.user?.role === "customer" ? <ShoppingCircles user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to check out a circle order.", returnTo: location.pathname }} />} />
           <Route path="/wishlist" element={<Wishlist catalogueProducts={catalogueProducts} wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
             ? <Checkout cart={cart.filter((item) => item.selected !== false)} setCart={setCart} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} onUpdateCartItem={updateServerCartQuantity} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
@@ -10821,7 +10928,7 @@ export default function App() {
       </CartQuantityContext.Provider>
       {isMarketplacePortal && <Footer />}
       {showMobileBottomNav && <div className="mobile-bottom-nav-spacer" aria-hidden="true" />}
-      {showMobileBottomNav && <MobileNavigation cartCount={cartCount} user={authState.user} />}
+      {showMobileBottomNav && <MobileNavigation cartCount={cartCount} wishlistCount={wishlistCount} user={authState.user} />}
     </>
     </MarketplaceDemoContext.Provider>
   );

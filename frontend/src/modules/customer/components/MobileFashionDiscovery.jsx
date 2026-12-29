@@ -6,13 +6,38 @@ import { formatCurrency } from "../../../services/cartPricing";
 import "./MobileFashionDiscovery.css";
 
 const media = "(max-width: 900px)";
-function subscribe(listener) {
-  const query = window.matchMedia(media);
+const compactDesktopNavigationMedia = "(min-width: 1051px) and (max-width: 1648px)";
+const narrowDesktopNavigationMedia = "(min-width: 1051px) and (max-width: 1179px)";
+function subscribeToMedia(mediaQuery, listener) {
+  const query = window.matchMedia(mediaQuery);
   query.addEventListener("change", listener);
   return () => query.removeEventListener("change", listener);
 }
+function subscribe(listener) {
+  return subscribeToMedia(media, listener);
+}
+function subscribeCompactDesktopNavigation(listener) {
+  return subscribeToMedia(compactDesktopNavigationMedia, listener);
+}
+function subscribeNarrowDesktopNavigation(listener) {
+  return subscribeToMedia(narrowDesktopNavigationMedia, listener);
+}
 export function useMobileFashion() {
   return useSyncExternalStore(subscribe, () => window.matchMedia(media).matches, () => false);
+}
+export function useCompactDesktopNavigation() {
+  return useSyncExternalStore(
+    subscribeCompactDesktopNavigation,
+    () => window.matchMedia(compactDesktopNavigationMedia).matches,
+    () => false,
+  );
+}
+export function useNarrowDesktopNavigation() {
+  return useSyncExternalStore(
+    subscribeNarrowDesktopNavigation,
+    () => window.matchMedia(narrowDesktopNavigationMedia).matches,
+    () => false,
+  );
 }
 
 const quick = [
