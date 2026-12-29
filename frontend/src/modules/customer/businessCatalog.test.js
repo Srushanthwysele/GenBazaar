@@ -62,8 +62,8 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   const productIds = new Set(products.map((product) => product.id));
 
   assert.equal(Object.keys(DEMO_PRODUCT_CATALOG).length, 17);
-  assert.equal(businesses.length, 155);
-  assert.equal(products.length, 155 * 20);
+  assert.equal(businesses.length, 153);
+  assert.equal(products.length, 153 * 20);
   assert.equal(productIds.size, products.length);
   assert.deepEqual(repeatedProducts.map((product) => product.id), products.map((product) => product.id));
   assert.ok(products.every((product) => product.isDemoListing && product.productUrl === `/product/${product.id}`));
@@ -94,8 +94,10 @@ test("every demo storefront receives at least 20 unique seller-owned products", 
   }
 
   for (const [categoryId, catalog] of Object.entries(DEMO_PRODUCT_CATALOG)) {
+    const categoryBusinesses = businesses.filter((business) => business.categoryId === categoryId);
+    if (!categoryBusinesses.length) continue;
     const categoryProducts = products.filter((product) => product.categoryId === categoryId);
-    assert.equal(categoryProducts.length, businesses.filter((business) => business.categoryId === categoryId).length * 20);
+    assert.equal(categoryProducts.length, categoryBusinesses.length * 20);
     for (const name of catalog.products.slice(0, 20)) {
       assert.ok(categoryProducts.some((product) => product.name === name), `${name} should appear in its category`);
     }

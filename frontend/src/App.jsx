@@ -2,7 +2,7 @@ import VisualResults from "./modules/customer/components/VisualResults";
 import ImageSearch from "./modules/customer/components/ImageSearch";
 import { mobileQuery } from "./modules/customer/mobileDiscovery";
 import { useMobileFashion } from "./modules/customer/components/MobileFashionDiscovery";
-import { productSizes, productColors, validSize, validColor, itemStock, changeVariant } from "./modules/customer/productSizes";
+import { productSizes, productColors, validSize, validColor, itemStock, getNextCartQuantity, changeVariant } from "./modules/customer/productSizes";
 import { SizeButtons, ColorButtons, SizeDialog, sizeMessage, colorMessage } from "./modules/customer/components/ProductSizes";
 import { initialProductColor, productImageViews, productVariantKey, selectedProductVariant } from "./modules/customer/productVariants";
 import ProductGallery from "./components/product/ProductGallery";
@@ -151,6 +151,7 @@ import { MarketplaceDemoContext } from "./marketplaceContext";
 import { categoryCounts, resolveCatalogueDisplay } from "./services/catalogueDisplay";
 import MegaMenu from "./modules/customer/components/MegaMenu";
 import CategoryLandingPage from "./modules/customer/components/CategoryLandingPage";
+import SubcategoryProductGrid from "./modules/customer/components/SubcategoryProductGrid";
 import HelpCenterExperience from "./modules/customer/pages/HelpCenterExperience";
 import TrackOrder from "./modules/customer/pages/TrackOrder";
 import CustomerOrdersPage from "./modules/customer/pages/CustomerOrdersPage";
@@ -211,6 +212,7 @@ import {
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
   HANDMADE_PRODUCTS,
   HANDMADE_SUBCATEGORY_ROUTE,
+  getCategoryLandingRoute,
 } from "./modules/customer/categoryLandingPages";
 import { HEALTHCARE_CATEGORY_ID, HEALTHCARE_CATEGORY_NAME, HEALTHCARE_MEGA_MENU_SECTIONS, HEALTHCARE_SUBCATEGORIES } from "./modules/customer/healthcareCatalog";
 import {
@@ -307,7 +309,6 @@ const categories = [
   { id: "automotive", name: "Automotive", image: "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: "jewellery-accessories", name: "Jewellery & Accessories", image: "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=700&q=85", requiresFssai: false },
   { id: HEALTHCARE_CATEGORY_ID, name: HEALTHCARE_CATEGORY_NAME, image: HEALTHCARE_SUBCATEGORIES[3].image, requiresFssai: false, requiresHealthcareReview: true, subcategories: HEALTHCARE_SUBCATEGORIES.map(({ name }) => name) },
-  { id: "local-handmade-products", name: "Local & Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", requiresFssai: false },
   { id: "handmade-products", name: "Handmade Products", image: "/images/business-categories/local-handmade-products.jpg", route: "/handmade-products", requiresFssai: false },
 ];
 const demoCategories = categories.map((category) => ({
@@ -316,7 +317,8 @@ const demoCategories = categories.map((category) => ({
 }));
 
 function getCategoryHref(category) {
-  if (category?.id === HEALTHCARE_CATEGORY_ID || category?.name === HEALTHCARE_CATEGORY_NAME) return "/health-wellness";
+  const landingRoute = getCategoryLandingRoute(category?.id);
+  if (landingRoute) return landingRoute;
   if (category?.route) return category.route;
   return category?.id ? `/shop?categoryId=${encodeURIComponent(category.id)}` : "/shop";
 }
@@ -1431,6 +1433,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
 
   const activeNavigationItem = CATEGORY_NAVIGATION.find((item) => item.label === activeNavigation);
   const activeNavigationRoute = activeNavigationItem?.route
+    || CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[activeNavigation]
     || (!activeNavigationItem?.groupIds?.length ? CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[activeNavigation] : "");
   const activeNavigationCategory = categories.find((item) => item.id === activeNavigationItem?.categoryId);
   const activeNavigationViewAllHref = activeNavigation === "HEALTH & WELLNESS"
@@ -2532,7 +2535,7 @@ function Drawer({ open, onClose }) {
 }
 
 function CategoryCard({ category }) {
-  const href = category.route || `/shop?categoryId=${encodeURIComponent(category.id)}`;
+  const href = getCategoryHref(category);
   return (
     <Link className="category-card" to={href}>
       <span className="category-photo-wrap">{category.image ? <img src={category.image} alt="" loading="lazy" /> : <CategoryIllustration categoryId={category.id} />}</span>
@@ -3249,7 +3252,9 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
             : catalogueStatus === "error" && !allProducts.length ? <CatalogueError />
               : !allProducts.length && !searchTerm && !category && !browseGroup ? <EmptyCatalogue demo={catalogueStatus === "demo"} />
                 : visible.length > 0 ? <>
-            <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>
+            {browseSubcategoryId || (category === HEALTHCARE_CATEGORY_NAME && selectedSubcategory !== "all")
+              ? <SubcategoryProductGrid products={visibleProducts} />
+              : <div className="shop-product-grid">{visibleProducts.map((product) => <FeaturedProductCard key={product.id} product={product} businesses={businesses} onAdd={onAdd} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />)}</div>}
             {visibleCount < visible.length && <button type="button" className="featured-view-more" onClick={() => setVisibleCount((count) => count + 24)}>View more products</button>}
           </> : !categoryProducts.length && !searchTerm ? <>
             <EmptyCatalogue demo={catalogueStatus === "demo"} />
@@ -3908,7 +3913,12 @@ function OrderBreakdown({ summary, priceLabel, authoritative = false }) {
     convenienceFee: "Helps maintain a safe and reliable checkout experience.",
   };
   const rows = authoritative
-    ? [{ label: "Items subtotal", value: formatCurrency(safeSummary.price) }]
+    ? [
+        { label: "Selling Price", value: formatCurrency(safeSummary.subtotal ?? safeSummary.price) },
+        { label: "Quantity", value: String(safeSummary.itemCount ?? 1) },
+        { label: "Fees", value: "FREE" },
+        { label: "Discounts", value: `−${formatCurrency(safeSummary.discount)}` },
+      ]
     : [
         { label: priceLabel || "Total MRP", value: formatCurrency(safeSummary.price) },
         { label: "Product discount", value: `−${formatCurrency(safeSummary.discount)}` },
@@ -3976,13 +3986,18 @@ function DeliveryPincode({ variant = "summary" }) {
 }
 
 function makeAuthoritativeCartSummary(cart) {
-  const subtotal = cart.reduce(
-    (sum, item) => sum + Number(item.price) * item.quantity,
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const price = cart.reduce((sum, item) => sum + Number(item.originalPrice ?? item.price) * item.quantity, 0);
+  const subtotal = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const discount = cart.reduce(
+    (sum, item) => sum + Math.max(0, Number(item.originalPrice ?? item.price) - Number(item.price)) * item.quantity,
     0,
   );
   return {
-    price: subtotal,
-    discount: 0,
+    itemCount,
+    price,
+    subtotal,
+    discount,
     couponDiscount: 0,
     deliveryDiscount: 0,
     deliveryFee: 0,
@@ -3990,11 +4005,57 @@ function makeAuthoritativeCartSummary(cart) {
     handlingFee: 0,
     convenienceFee: 0,
     total: subtotal,
-    savings: 0,
+    savings: discount,
   };
 }
 
-function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true, summaryOverride = null, authoritativeSummary = null }) {
+function CheckoutProductDetails({ cart, onQuantityChange }) {
+  return <section className="checkout-product-details" aria-labelledby="checkout-product-details-heading">
+    <h2 id="checkout-product-details-heading">Product Details</h2>
+    <div className="checkout-product-list">
+      {cart.map((item) => {
+        const originalPrice = Number(item.originalPrice ?? item.price);
+        const sellingPrice = Number(item.price);
+        const discount = originalPrice > sellingPrice
+          ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
+          : 0;
+        const stock = itemStock(item);
+        const rating = Number(item.rating);
+        const ratingCount = Number(item.ratingCount);
+        return <article className="checkout-product-card" key={productVariantKey(item)}>
+          <div className="checkout-product-image">
+            <ProductThumbnail product={item} placeholderClassName="checkout-product-image-placeholder" />
+          </div>
+          <div className="checkout-product-main">
+            <h3>{item.name}</h3>
+            <p className="checkout-product-variant">{cartVariantLabel(item) || "Standard"}</p>
+            {Number.isFinite(rating) && rating > 0 && <p className="checkout-product-rating">
+              <span aria-label={`${rating.toFixed(1)} out of 5 stars`}>★</span>
+              <strong>{rating.toFixed(1)}</strong>
+              {ratingCount > 0 && <span>({new Intl.NumberFormat("en-IN").format(ratingCount)} reviews)</span>}
+            </p>}
+            <div className="checkout-product-prices">
+              <strong>{formatCurrency(sellingPrice)}</strong>
+              {originalPrice > sellingPrice && <del>{formatCurrency(originalPrice)}</del>}
+              {discount > 0 && <span>{discount}% off</span>}
+            </div>
+          </div>
+          <div className="checkout-product-quantity">
+            <span>Quantity</span>
+            <div className="checkout-item-quantity">
+              <button type="button" aria-label={`Decrease quantity for ${item.name}`} disabled={item.quantity <= 1} onClick={() => onQuantityChange(item, -1)}>−</button>
+              <b aria-live="polite">{item.quantity}</b>
+              <button type="button" aria-label={`Increase quantity for ${item.name}`} disabled={item.quantity >= 10 || stock <= item.quantity} onClick={() => onQuantityChange(item, 1)}>+</button>
+            </div>
+            <small>Up to 10 pieces</small>
+          </div>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocation = true, summaryOverride = null, authoritativeSummary = null, enableQuantityControls = false, onQuantityChange, continueLabel = "", onContinue, continueDisabled = false }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const couponSupported = !isBackendSession();
   const summary = summaryOverride || authoritativeSummary || calculateCartSummary(
@@ -4004,13 +4065,6 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
     user?.id,
   );
   return <aside className="order-summary checkout-order-summary">
-    {showDeliveryLocation && cart.some(item => item.selectedOption || item.selectedColor) && <section className="checkout-variants">
-      <h2>Order items</h2>
-      {cart.map(item => <p key={productVariantKey(item)}>
-        <strong>{item.name}</strong>
-        <span>{cartVariantLabel(item)}{cartVariantLabel(item) ? " · " : ""}Qty {item.quantity}</span>
-      </p>)}
-    </section>}
     {!authoritativeSummary && <section className="checkout-offers">
       <h2>Offers & coupons</h2>
       <CouponEntry cart={cart} couponCode={couponSupported ? couponCode : ""} setCouponCode={setCouponCode} user={user} deliveryLocation={deliveryLocation} supported={couponSupported} />
@@ -4019,6 +4073,7 @@ function OrderSummary({ cart, couponCode, setCouponCode, user, showDeliveryLocat
       <h2>Price details</h2>
       <OrderBreakdown summary={summary} priceLabel="Total MRP" authoritative={Boolean(authoritativeSummary)} />
     </section>
+    {onContinue && <div className="checkout-summary-action"><button type="button" className="button primary wide" disabled={continueDisabled} onClick={onContinue}>{continueLabel || "Continue"}</button></div>}
     {showDeliveryLocation && <DeliveryPincode />}
   </aside>;
 }
@@ -4447,7 +4502,8 @@ function Wishlist({ catalogueProducts, wishlist, wishlistEntries, setWishlistEnt
   );
 }
 
-function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, onStepChange, draft, setDraft }) {
+function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, step, onStepChange, draft, setDraft, onQuantityChange }) {
+  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   const savedDraft = draft?.ownerId === user?.id ? draft : null;
   const [addresses, setAddresses] = useState(Array.isArray(user?.addresses) ? user.addresses : []);
   const [addressesLoading, setAddressesLoading] = useState(false);
@@ -4462,6 +4518,7 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
   const [loadingQuote, setLoadingQuote] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("CASH_ON_DELIVERY");
+  const [deliveryMethod, setDeliveryMethod] = useState("seller");
   const [checkoutError, setCheckoutError] = useState("");
   const isLiveAccount = isBackendSession() && user?.role === "customer";
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId);
@@ -4542,9 +4599,14 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
     setCheckoutError("");
     try {
       const saved = await saveCustomerAddress(addressInput);
-      setAddresses((current) => addressInput.id
-        ? current.map((address) => address.id === saved.id ? saved : address)
-        : [...current, saved]);
+      setAddresses((current) => {
+        const normalized = addressInput.id
+          ? current.map((address) => address.id === saved.id ? saved : address)
+          : [...current, saved];
+        return saved.isDefault
+          ? normalized.map((address) => ({ ...address, isDefault: address.id === saved.id }))
+          : normalized;
+      });
       setSelectedAddressId(saved.id);
       setEditingAddress(null);
       setAddressFormOpen(false);
@@ -4612,6 +4674,12 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
     }
   }
 
+  function changeQuantity(item, quantity) {
+    onQuantityChange(item, quantity);
+    setQuote(null);
+    if (step === "Payment") onStepChange("Address");
+  }
+
   async function submitOrder() {
     if (placingOrder || !quote || !selectedAddress || !codOption?.available) return;
     setPlacingOrder(true);
@@ -4644,6 +4712,7 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
     } finally {
       setPlacingOrder(false);
     }
+
   }
 
   if (!cart.length) return <main className="inner-page"><div className="empty-state"><span className="eyebrow">No items selected</span><h1>Select items for checkout</h1><p>Choose at least one item in your cart to continue.</p><Link className="button primary" to="/cart">Return to your cart</Link></div></main>;
@@ -4672,15 +4741,9 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
     <div className="checkout-layout">
       <section className="checkout-step-panel">
         {step === "Address" ? <>
-          <section className="checkout-contact">
-            <h2>Contact details</h2>
-            <div className="checkout-contact-fields">
-                <label htmlFor="checkout-recipient-name">Full name<input id="checkout-recipient-name" autoComplete="name" value={recipientName} onChange={(event) => setRecipientName(event.target.value)} required aria-invalid={recipientName.length > 0 && recipientName.trim().length < 2} /></label>
-                <label htmlFor="checkout-recipient-phone">Mobile number<input id="checkout-recipient-phone" type="tel" inputMode="tel" autoComplete="tel" value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} required aria-describedby="checkout-phone-help" aria-invalid={recipientPhone.length > 0 && !/^[6-9]\d{9}$/.test(normalizedPhone)} /><small id="checkout-phone-help">Use a valid Indian mobile number, with or without +91.</small></label>
-            </div>
-          </section>
+          <CheckoutProductDetails cart={cart} onQuantityChange={changeQuantity} />
           <section className="checkout-addresses">
-            <div className="checkout-section-heading"><div><h2>Delivery address</h2><p>Select a saved address or add a new one.</p></div><button type="button" className="button secondary" disabled={!isLiveAccount} onClick={() => { setEditingAddress(null); setAddressFormOpen((open) => !open); }}>Add address</button></div>
+            <div className="checkout-section-heading"><h2>Delivery address</h2><div className="checkout-address-heading-actions"><button type="button" className="cart-text-action" disabled={!isLiveAccount} onClick={() => setAddressFormOpen(false)}>Change</button><button type="button" className="button secondary" disabled={!isLiveAccount} onClick={() => { setEditingAddress(null); setAddressFormOpen((open) => !open); }}>Add address</button></div></div>
             {!isLiveAccount && <p className="checkout-stock-warning" role="status">Real order placement requires an account connected to the checkout service. Demo accounts cannot place orders.</p>}
             {addressesLoading && <p role="status">Loading saved addresses…</p>}
             {!addressesLoading && addresses.length === 0 && <p className="checkout-address-empty">No saved addresses yet. Add one to continue.</p>}
@@ -4707,8 +4770,27 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
               <label className="checkout-default-address"><input type="checkbox" name="isDefault" defaultChecked={Boolean(editingAddress?.isDefault)} />Make this my default address</label>
               <div className="checkout-address-form-actions"><button type="submit" className="button primary" disabled={!isLiveAccount || addressSaving}>{addressSaving ? "Saving…" : "Save address"}</button><button type="button" className="button secondary" onClick={() => { setAddressFormOpen(false); setEditingAddress(null); }}>Cancel</button></div>
             </form>}
+            <div className="checkout-location-row">
+              <div><span>PIN code</span><strong>{deliveryLocation?.pinCode || selectedAddress?.pinCode || "Choose location"}</strong></div>
+              <button type="button" className="cart-text-action" onClick={requestDeliveryPicker}>Change delivery location</button>
+            </div>
           </section>
-          <div className="checkout-step-actions"><Link className="button secondary" to="/cart">Back to bag</Link><button type="button" className="button primary checkout-sticky-button" disabled={loadingQuote || addressesLoading || !selectedAddress || outOfStock || unsupportedDemoItems.length > 0} onClick={continueToPayment}>{loadingQuote ? "Checking order…" : "Continue to payment"}</button></div>
+          <section className="checkout-delivery-options" aria-labelledby="checkout-delivery-options-heading">
+            <h2 id="checkout-delivery-options-heading">Delivery options</h2>
+            <label className={`checkout-delivery-option${deliveryMethod === "seller" ? " is-selected" : ""}`}>
+              <input type="radio" name="checkout-delivery-method" value="seller" checked={deliveryMethod === "seller"} onChange={() => setDeliveryMethod("seller")} />
+              <span><strong>{options?.delivery?.estimatedDate
+                ? `Delivery by ${new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date(options.delivery.estimatedDate))}`
+                : "Seller delivery"}</strong><small>{options?.delivery?.fee ? `${formatCurrency(options.delivery.fee)} delivery` : "Free delivery"}</small></span>
+              <b>{options?.delivery?.fee ? formatCurrency(options.delivery.fee) : "Free"}</b>
+            </label>
+            <label className={`checkout-delivery-option${deliveryMethod === "pickup" ? " is-selected" : ""}`}>
+              <input type="radio" name="checkout-delivery-method" value="pickup" checked={deliveryMethod === "pickup"} onChange={() => setDeliveryMethod("pickup")} />
+              <span><strong>Customer pickup</strong><small>Collect from the seller location</small></span>
+              <b>Free</b>
+            </label>
+          </section>
+          <div className="checkout-step-actions"><Link className="button secondary" to="/cart">Back to bag</Link></div>
         </> : <>
           <section className="checkout-payment">
             <h2>Payment method</h2>
@@ -4726,7 +4808,19 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
         {unsupportedDemoItems.length > 0 && step === "Address" && <p className="checkout-stock-warning" role="alert">Demo gift cards and demo catalogue products cannot be ordered. Remove them from your cart to continue.</p>}
         {step === "Payment" && !codOption?.available && !checkoutError && <p className="checkout-stock-warning" role="status">{codOption?.reason || "No payment method is currently available for this address."}</p>}
       </section>
-      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} showDeliveryLocation={false} summaryOverride={step === "Payment" ? quote?.summary : null} />
+      <OrderSummary
+        cart={cart}
+        couponCode={couponCode}
+        setCouponCode={setCouponCode}
+        user={user}
+        showDeliveryLocation={false}
+        summaryOverride={step === "Payment" ? quote?.summary : null}
+        enableQuantityControls
+        onQuantityChange={changeQuantity}
+        continueLabel={step === "Address" ? "Continue" : ""}
+        onContinue={step === "Address" ? continueToPayment : undefined}
+        continueDisabled={loadingQuote || addressesLoading || !selectedAddress || outOfStock || unsupportedDemoItems.length > 0}
+      />
     </div>
   </main>;
 }
@@ -4734,6 +4828,8 @@ function AccountCheckout({ cart, user, couponCode, setCouponCode, onPlaceOrder, 
 function Checkout(props) {
   const [flow, setFlow] = useState(null);
   const [selectedCartType, setSelectedCartType] = useState("");
+  const checkoutCartRef = useRef(props.cart);
+  checkoutCartRef.current = props.cart;
   const isApiCustomer = Boolean(props.isApiCustomer);
   const demoItems = props.cart.filter((item) => !isDatabaseProductId(item.id));
   const databaseItems = props.cart.filter((item) => isDatabaseProductId(item.id));
@@ -4747,6 +4843,22 @@ function Checkout(props) {
     && props.cartSyncStatus === "ready"
     && checkoutCart.length > 0
     && checkoutCart.every((item) => item.cartItemId);
+
+  function changeCheckoutQuantity(item, delta) {
+    const key = productVariantKey(item);
+    const currentItem = checkoutCartRef.current.find((entry) => productVariantKey(entry) === key) || item;
+    const nextQuantity = getNextCartQuantity(currentItem, delta);
+    if (nextQuantity === currentItem.quantity) return;
+    checkoutCartRef.current = checkoutCartRef.current.map((entry) =>
+      productVariantKey(entry) === key ? { ...entry, quantity: nextQuantity } : entry
+    );
+    props.setCart((items) => items.map((entry) =>
+      productVariantKey(entry) === key ? { ...entry, quantity: nextQuantity } : entry
+    ));
+    if (item.cartItemId) {
+      void props.onUpdateCartItem(item, nextQuantity);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -4769,7 +4881,7 @@ function Checkout(props) {
 
   if (flow === "choose") return <main className="inner-page"><div className="empty-state"><span className="eyebrow">Separate checkout</span><h1>Choose which items to check out</h1><p>Demo items are confirmed locally only. Database items continue through the existing real checkout.</p><div className="checkout-step-actions"><button type="button" className="button primary" onClick={() => setSelectedCartType("demo")}>Check out {demoItems.length} demo item{demoItems.length === 1 ? "" : "s"}</button><button type="button" className="button secondary" onClick={() => setSelectedCartType("database")}>Check out {databaseItems.length} database item{databaseItems.length === 1 ? "" : "s"}</button><Link className="text-link" to="/cart">Return to cart</Link></div></div></main>;
   if (!flow) return <main className="inner-page checkout" role="status"><p>Checking checkout availability…</p></main>;
-  const checkoutProps = { ...props, cart: checkoutCart, isDemoCheckout, isPersistentCart };
+  const checkoutProps = { ...props, cart: checkoutCart, isDemoCheckout, isPersistentCart, onQuantityChange: changeCheckoutQuantity };
   if (flow === "reservation") return <ReservationCheckout {...checkoutProps} />;
   return <AccountCheckout {...checkoutProps} />;
 }
@@ -4790,6 +4902,7 @@ function ReservationCheckout({
   cartSyncError,
   onRefreshCustomerCart,
   isDemoCheckout = false,
+  onQuantityChange,
 }) {
   const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
   const onRefreshAvailabilityRef = useRef(onRefreshAvailability);
@@ -4842,7 +4955,7 @@ function ReservationCheckout({
   return <main className="inner-page checkout">
     <div className="page-heading"><div><span className="eyebrow">{isDemoCheckout ? "Demo checkout" : "Checkout"}</span><h1>Delivery details</h1></div></div>
     <div className="checkout-layout">
-      <form onSubmit={async (event) => {
+      <form id="reservation-checkout-form" onSubmit={async (event) => {
         event.preventDefault();
         setCheckoutError("");
         const formData = new FormData(event.currentTarget);
@@ -4961,19 +5074,28 @@ function ReservationCheckout({
           ],
         });
       }}>
-        <label htmlFor="checkout-full-name">Full name<input id="checkout-full-name" name="fullName" required autoComplete="name" defaultValue={user.name} /></label>
-        <label htmlFor="checkout-mobile">Mobile number<input id="checkout-mobile" name="mobile" required type="tel" autoComplete="tel" defaultValue={user.phoneNumber} /></label>
-        <label htmlFor="checkout-address">Delivery address<textarea id="checkout-address" name="address" required autoComplete="street-address" defaultValue={formattedAddress} placeholder="House, street and area" /></label>
-        <div className="checkout-location-fields">
-          <label htmlFor="checkout-city">City<input id="checkout-city" name="city" autoComplete="address-level2" value={deliveryLocation?.city || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery city" /></label>
-          <label htmlFor="checkout-pincode">PIN code<input id="checkout-pincode" name="pincode" autoComplete="postal-code" value={deliveryLocation?.pinCode || ""} readOnly placeholder="Choose your location" onClick={requestDeliveryPicker} onKeyDown={handleLocationKeyDown} aria-haspopup="dialog" aria-label="Choose delivery PIN code" /></label>
-        </div>
-        <button type="button" className="cart-text-action checkout-location-action" onClick={requestDeliveryPicker}>{deliveryLocation ? "Change delivery location" : "Choose delivery location"}</button>
-        <fieldset><legend>Delivery option</legend>
-          <label><input type="radio" name="deliveryOption" value="seller" defaultChecked /> Seller delivery</label>
-          <label><input type="radio" name="deliveryOption" value="pickup" /> Customer pickup</label>
-        </fieldset>
-        <button className="button primary wide" type="submit" disabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || restrictedDemoItem || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}>{submitting ? "Reserving stock…" : isDemoCheckout ? "Simulate demo order" : "Place order"}</button>
+        <CheckoutProductDetails cart={cart} onQuantityChange={onQuantityChange} />
+        <input type="hidden" name="fullName" value={user.name} />
+        <input type="hidden" name="mobile" value={user.phoneNumber || ""} />
+        <input type="hidden" name="address" value={formattedAddress} />
+        <input type="hidden" name="city" value={deliveryLocation?.city || firstAddress?.city || ""} />
+        <input type="hidden" name="pincode" value={deliveryLocation?.pinCode || firstAddress?.pinCode || ""} />
+        <section className="checkout-addresses" aria-labelledby="checkout-reservation-address-heading">
+          <div className="checkout-section-heading"><h2 id="checkout-reservation-address-heading">Delivery address</h2><Link className="cart-text-action" to="/addresses">Change</Link></div>
+          <article className="checkout-address-card is-selected">
+            <label>
+              <input type="radio" name="checkout-address" defaultChecked />
+              <span>
+                <b>{firstAddress?.label || "Home"}</b>
+                {firstAddress?.isDefault && <small>Default</small>}
+                <span>{user.name}{firstAddress?.house ? ` · ${firstAddress.house}` : ""}</span>
+                <span>{firstAddress?.street || "House, street and area"}{firstAddress?.landmark ? ` · Near ${firstAddress.landmark}` : ""}</span>
+                <span>{firstAddress ? `${firstAddress.city}, ${firstAddress.state} ${firstAddress.pinCode}` : `${deliveryLocation?.city || ""}, ${deliveryLocation?.pinCode || ""}`}</span>
+                <span>{user.phoneNumber || "Mobile number not provided"}</span>
+              </span>
+            </label>
+          </article>
+        </section>
         {isApiCustomer && databaseItems.length > 0 && !isPersistentCart && <p className="checkout-stock-warning" role={cartSyncError ? "alert" : "status"}>{cartSyncError || (cartSyncStatus === "loading" ? "Loading your saved cart…" : "Your cart must finish syncing before checkout.")}</p>}
         {mixedCartTypes && <p className="checkout-stock-warning" role="alert">Choose database products or demo products separately to continue checkout.</p>}
         {checkoutError && <p className="checkout-stock-warning" role="alert">{checkoutError} <Link to="/cart">Return to cart to update quantities.</Link></p>}
@@ -4986,7 +5108,18 @@ function ReservationCheckout({
         {!deliveryLocation && <p className="checkout-stock-warning" role="alert">Choose a delivery location before placing your order.</p>}
         <p className="payment-note">{isDemoCheckout ? "Demo only: no real order, payment, or inventory reservation will be created." : "Payment gateway not configured. This order flow uses a confirmation placeholder."}</p>
       </form>
-      <OrderSummary cart={cart} couponCode={couponCode} setCouponCode={setCouponCode} user={user} authoritativeSummary={isPersistentCart ? makeAuthoritativeCartSummary(cart) : null} />
+      <OrderSummary
+        cart={cart}
+        couponCode={couponCode}
+        setCouponCode={setCouponCode}
+        user={user}
+        authoritativeSummary={isPersistentCart ? makeAuthoritativeCartSummary(cart) : null}
+        enableQuantityControls
+        onQuantityChange={onQuantityChange}
+        continueLabel="Continue"
+        onContinue={() => document.querySelector("#reservation-checkout-form")?.requestSubmit()}
+        continueDisabled={submitting || outOfStock || insufficientQuantity || checkingAvailability || invalidPrescription || demoGiftCardInCart || restrictedDemoItem || mixedCartTypes || databaseCheckoutWithoutApiSession || !deliveryLocation || (isApiCustomer && databaseItems.length > 0 && !isPersistentCart)}
+      />
     </div>
   </main>;
 }
@@ -9885,6 +10018,8 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [guestCart, setGuestCart, cartStorageError] = usePersistentArray(CART_STORAGE_KEY, "your cart");
   const [backendCart, setBackendCart] = useState({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
+  const backendCartRef = useRef(backendCart);
+  const serverCartQuantityQueueRef = useRef(Promise.resolve());
   const [sizeRequests, setSizeRequests] = useState([]);
   const [cartSyncStatus, setCartSyncStatus] = useState("idle");
   const [cartApiError, setCartApiError] = useState("");
@@ -10108,6 +10243,7 @@ export default function App() {
 
   function applyCustomerCart(response) {
     const updatedCart = cartFromApi(response);
+    backendCartRef.current = updatedCart;
     setBackendCart((current) => {
       const currentVersion = current.updatedAt ? new Date(current.updatedAt).getTime() : -1;
       const nextVersion = updatedCart.updatedAt ? new Date(updatedCart.updatedAt).getTime() : -1;
@@ -10138,23 +10274,41 @@ export default function App() {
   }
 
   async function updateServerCartQuantity(item, quantity) {
-    if (!backendCart.updatedAt || !item.cartItemId) {
+    if (!backendCartRef.current.updatedAt || !item.cartItemId) {
       showActionToast("Your cart is still syncing. Please try again.");
       return false;
     }
-    try {
-      applyCustomerCart(await updateCustomerCartItem(
-        item.cartItemId,
-        quantity,
-        backendCart.updatedAt,
-      ));
-      return true;
-    } catch (error) {
-      setCartApiError(error instanceof Error ? error.message : "Could not update your cart.");
-      showActionToast(error instanceof Error ? error.message : "Could not update your cart.");
-      if (error?.status === 409) await refreshCustomerCart();
-      return false;
-    }
+    const request = serverCartQuantityQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          const latestCart = backendCartRef.current;
+          if (!latestCart.updatedAt) return false;
+          const response = await updateCustomerCartItem(
+            item.cartItemId,
+            quantity,
+            latestCart.updatedAt,
+          );
+          applyCustomerCart({
+            ...response,
+            items: Array.isArray(response?.items)
+              ? response.items.map((entry) =>
+                String(entry.id) === String(item.cartItemId)
+                  ? { ...entry, quantity }
+                  : entry
+              )
+              : response?.items,
+          });
+          return true;
+        } catch (error) {
+          setCartApiError(error instanceof Error ? error.message : "Could not update your cart.");
+          showActionToast(error instanceof Error ? error.message : "Could not update your cart.");
+          if (error?.status === 409) await refreshCustomerCart();
+          return false;
+        }
+      });
+    serverCartQuantityQueueRef.current = request;
+    return request;
   }
 
   async function removeServerCartItems(items) {
@@ -10596,6 +10750,13 @@ export default function App() {
               element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
             />
           ))}
+          {CATEGORY_LANDING_PAGES.filter((page) => page.subcategoryRoute).map((page) => (
+            <Route
+              key={page.subcategoryRoute}
+              path={page.subcategoryRoute}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
+            />
+          ))}
           <Route
             path={HANDMADE_SUBCATEGORY_ROUTE}
             element={<CategoryLandingPage config={CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products")} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
@@ -10620,7 +10781,7 @@ export default function App() {
           <Route path="/cart" element={<Cart catalogueProducts={catalogueProducts} cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
           <Route path="/wishlist" element={<Wishlist catalogueProducts={catalogueProducts} wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
-            ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
+            ? <Checkout cart={cart.filter((item) => item.selected !== false)} setCart={setCart} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} onUpdateCartItem={updateServerCartQuantity} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
           <Route path="/order-confirmation/:orderId" element={authState.user?.role === "customer"
             ? <OrderConfirmation orders={orders.filter((order) => order.customerId === authState.user.id)} onCancelOrder={cancelOrder} />

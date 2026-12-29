@@ -84,6 +84,15 @@ export function itemStock(item) {
   return capacities.length ? Math.max(0, Math.min(...capacities.map(Number))) : 10;
 }
 
+export function getNextCartQuantity(item, delta) {
+  const currentQuantity = Math.max(1, Number(item?.quantity) || 1);
+  const stock = itemStock(item);
+  const nextQuantity = currentQuantity + Number(delta);
+  return stock > 0
+    ? Math.max(1, Math.min(10, stock, nextQuantity))
+    : Math.max(1, Math.min(10, nextQuantity));
+}
+
 export function changeVariant(items, item, selectedOption, selectedColor = item.selectedColor || "") {
   const colorChanged = selectedColor !== (item.selectedColor || "");
   const sizes = productSizes({ ...item, selectedColor });

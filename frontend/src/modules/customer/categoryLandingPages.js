@@ -1,10 +1,19 @@
-import { buildCategoryBrowseUrl } from "./categoryNavigation.js";
+import {
+  buildCategoryBrowseUrl,
+  buildCategorySubcategoryRouteKey,
+  getCategoryGroupForCanonicalCategory,
+} from "./categoryNavigation.js";
 import { MEN_FASHION_LANDING } from "./menFashionLanding.js";
 
 export const HANDMADE_SUBCATEGORY_ROUTE = "/handmade-products/:subcategory";
 
 export function buildHandmadeSubcategoryUrl(subcategoryId) {
   return `/handmade-products/${encodeURIComponent(subcategoryId)}`;
+}
+
+export function buildCategorySubcategoryUrl(route, item) {
+  const routeKey = item.routeKey || item.subcategoryId || item.name;
+  return `${route}/${encodeURIComponent(routeKey)}`;
 }
 
 const imagePath = (folder, filename) => `/images/categories/${folder}/${filename}.webp`;
@@ -17,6 +26,7 @@ function card(folder, name, filename, source, groupId, subcategoryId, filter, al
     alt,
     groupId,
     subcategoryId,
+    routeKey: buildCategorySubcategoryRouteKey(subcategoryId, name),
     ...(filter ? { filter } : {}),
   };
 }
@@ -32,10 +42,51 @@ const DEMO_CATEGORY_IMAGES = {
   "gaming-virtual-reality": "/images/categories/electronics/gaming-accessories.webp",
 };
 
+const CATEGORY_CARD_IMAGE_OVERRIDES = {
+  Shirts: "/images/products/fashion-women/womens-casual-top.webp",
+  Jeans: "/images/products/fashion-women/co-ord-set.webp",
+  Trousers: "/images/products/fashion-women/palazzo-pants.webp",
+  Nightwear: "/images/categories/women/hero-2.webp",
+  Lingerie: "/images/categories/women/hero-3.webp",
+  Sportswear: "/images/categories/women/hero-banner.webp",
+  Handbags: "/images/categories/women/handbags.webp",
+  "Sling Bags": "/images/products/jewellery-accessories/sling-bag.webp",
+  Sunglasses: "/images/products/jewellery-accessories/sunglasses.webp",
+  "Girls Ethnic Wear": "/images/products/kids-baby/girls-party-frock.webp",
+  Diapers: "/images/products/kids-baby/baby-diaper-bag.webp",
+  Bedsheets: "/images/categories/home/beds.webp",
+  "Bath Towels": "/images/categories/home/hero-2.webp",
+  "Bathroom Accessories": "/images/categories/home/hero-3.webp",
+  Foundation: "/images/products/beauty-personal-care/compact-powder.webp",
+  Perfumes: "/images/categories/beauty/natural-cosmetics.webp",
+  Deodorants: "/images/categories/beauty/bath-body.webp",
+  "Shaving Essentials": "/images/categories/beauty/hero-2.webp",
+  "Bakery Products": "/images/categories/grocery/homemade-sweets.webp",
+  Chocolates: "/images/categories/grocery/traditional-snacks.webp",
+  "Fresh Food": "/images/categories/grocery/hero-2.webp",
+  "Desktop Computers": "/images/categories/electronics/monitors.webp",
+  Printers: "/images/categories/electronics/hero-banner.webp",
+  Refrigerators: "/images/categories/electronics/kitchen-appliances.webp",
+  "Washing Machines": "/images/categories/electronics/home-appliances.webp",
+  "Air Conditioners": "/images/categories/electronics/hero-2.webp",
+  "Mobile Cases": "/images/categories/electronics/usb-cables.webp",
+  "Gaming Consoles": "/images/categories/electronics/hero-banner.webp",
+  "VR Devices": "/images/categories/electronics/hero-3.webp",
+  "Open-Box Electronics": "/images/categories/electronics/feature-phones.webp",
+};
+
 function categoryCard(name, groupId, subcategoryId) {
-  const image = DEMO_CATEGORY_IMAGES[groupId];
+  const image = CATEGORY_CARD_IMAGE_OVERRIDES[name] || DEMO_CATEGORY_IMAGES[groupId];
   if (!image) throw new Error(`Missing demo category image for group: ${groupId}`);
-  return { name, groupId, subcategoryId, image, alt: `${name} collection`, filter: name };
+  return {
+    name,
+    groupId,
+    subcategoryId,
+    routeKey: buildCategorySubcategoryRouteKey(subcategoryId, name),
+    image,
+    alt: `${name} collection`,
+    filter: name,
+  };
 }
 
 function handmadeProduct(name, image, price, subcategoryId) {
@@ -94,6 +145,7 @@ function hero(folder, { eyebrow, title, subtitle, description }, sources, action
 }
 
 function landingPage({
+  categoryId,
   folder,
   route,
   navLabel,
@@ -111,8 +163,10 @@ function landingPage({
 }) {
   const viewAllHref = buildCategoryBrowseUrl(browseGroupIds);
   return {
+    categoryId,
     folder,
     route,
+    subcategoryRoute: kind === "handmade" ? undefined : `${route}/:subcategory`,
     navLabel,
     title,
     groupId,
@@ -123,7 +177,7 @@ function landingPage({
     collectionHeading,
     viewAllHref,
     viewAllLabel,
-    ...(kind ? { kind } : {}),
+    kind: kind || "subcategory",
   };
 }
 
@@ -488,9 +542,113 @@ export const HANDMADE_PRODUCTS = handmadeSections.flatMap((section) =>
   section.items.flatMap((item) => item.products)
 );
 
+const DYNAMIC_CATEGORY_DEFINITIONS = [
+  { categoryId: "mobiles", title: "Mobiles", navLabel: "MOBILES", folder: "mobiles" },
+  { categoryId: "kitchen", title: "Kitchen", navLabel: "KITCHEN", folder: "kitchen" },
+  { categoryId: "books-stationery", title: "Books & Stationery", navLabel: "BOOKS", folder: "books" },
+  { categoryId: "toys-games", title: "Toys & Games", navLabel: "TOYS", folder: "toys" },
+  { categoryId: "automotive", title: "Automotive", navLabel: "AUTOMOTIVE", folder: "automotive" },
+  { categoryId: "jewellery-accessories", title: "Jewellery & Accessories", navLabel: "JEWELLERY", folder: "jewellery" },
+];
+
+const SUBCATEGORY_IMAGE_OVERRIDES = {
+  mobiles: "/images/products/mobiles/samsung-galaxy-smartphone.webp",
+  accessories: "/images/products/mobile-power-bank.jpg",
+  kitchenware: "/images/products/kitchen/pressure-cooker.webp",
+  books: "/images/products/books-stationery/academic-books.webp",
+  "exam-preparation": "/images/products/books-stationery/exam-preparation-books.webp",
+  stationery: "/images/products/books-stationery/notebooks.webp",
+  "e-learning": "/images/products/books-stationery/tech-programming-books.webp",
+  "kids-toys": "/images/products/toys-games/educational-toys.webp",
+  "vehicle-accessories": "/images/products/automotive/car-phone-holder.webp",
+  "riding-gear": "/images/products/automotive/riding-gloves.webp",
+  "car-care": "/images/products/automotive/car-cleaning-kit.webp",
+  lubricants: "/images/products/automotive/engine-oil.webp",
+  jewellery: "/images/products/jewellery-accessories/necklace-set.webp",
+  "hair-accessories": "/images/products/jewellery-accessories/hair-accessories.webp",
+  "mens-footwear-all": "/images/products/footwear/mens-sports-shoes.webp",
+  "womens-footwear-all": "/images/products/footwear/womens-running-shoes.webp",
+  "kids-footwear-all": "/images/products/footwear/kids-shoes.webp",
+  "sports-equipment": "/images/products/sports-fitness/cricket-kit.webp",
+  exercise: "/images/products/sports-fitness/dumbbell-set.webp",
+  yoga: "/images/products/sports-fitness/yoga-mat.webp",
+  camping: "/images/products/sports-fitness/sports-water-bottle.webp",
+  "outdoor-recreation": "/images/products/sports-fitness/football.webp",
+};
+
+function createSubcategoryItems(categoryId, groupId, fallbackImage) {
+  const group = getCategoryGroupForCanonicalCategory(categoryId);
+  if (!group || group.id !== groupId) throw new Error(`Missing category group for ${categoryId}`);
+  return group.subcategories
+    .filter((item) => item.categoryIds.includes(categoryId))
+    .map((item) => {
+      const overrideImage = SUBCATEGORY_IMAGE_OVERRIDES[item.id];
+      return {
+        name: item.name,
+        routeKey: item.id,
+        subcategoryId: item.id,
+        image: overrideImage || fallbackImage,
+        fallbackImage,
+        preferMatchingImage: !overrideImage,
+        allowEmpty: Boolean(overrideImage),
+        alt: `${item.name} collection`,
+      };
+    });
+}
+
+function dynamicCategoryLandingPage(definition) {
+  const group = getCategoryGroupForCanonicalCategory(definition.categoryId);
+  if (!group) throw new Error(`Missing category group for ${definition.categoryId}`);
+
+  const fallbackImage = `/images/business-categories/${definition.categoryId}.jpg`;
+  const route = `/category/${definition.categoryId}`;
+  const items = createSubcategoryItems(definition.categoryId, group.id, fallbackImage);
+  const viewAllHref = `/shop?category=${encodeURIComponent(definition.title)}`;
+  const heroImages = [0, 1, 2].map((index) => ({
+    src: fallbackImage,
+    alt: `${definition.title} collection`,
+    className: ["is-primary", "is-secondary", "is-tertiary"][index],
+  }));
+
+  return {
+    categoryId: definition.categoryId,
+    folder: definition.folder,
+    route,
+    subcategoryRoute: `${route}/:subcategory`,
+    navLabel: definition.navLabel,
+    title: definition.title,
+    groupId: group.id,
+    browseGroupIds: [group.id],
+    productGroupIds: [group.id],
+    hero: {
+      eyebrow: "Explore local favourites",
+      title: `Discover ${definition.title}`,
+      subtitle: "Browse relevant subcategories.",
+      description: `Explore ${definition.title.toLocaleLowerCase()} products from local businesses.`,
+      actionLabel: "View All Products",
+      actionHref: viewAllHref,
+      images: heroImages,
+    },
+    sections: [{
+      id: `${definition.categoryId}-subcategories`,
+      eyebrow: "Browse by subcategory",
+      title: `Shop ${definition.title}`,
+      groupId: group.id,
+      items,
+    }],
+    collectionHeading: `Popular ${definition.title}`,
+    viewAllHref,
+    viewAllLabel: `View All ${definition.title} Products`,
+    kind: "subcategory",
+  };
+}
+
+const DYNAMIC_CATEGORY_LANDING_PAGES = DYNAMIC_CATEGORY_DEFINITIONS.map(dynamicCategoryLandingPage);
+
 export const CATEGORY_LANDING_PAGES = [
   MEN_FASHION_LANDING,
   landingPage({
+    categoryId: "handmade-products",
     folder: "handmade",
     route: "/handmade-products",
     navLabel: "HANDMADE",
@@ -519,6 +677,7 @@ export const CATEGORY_LANDING_PAGES = [
     kind: "handmade",
   }),
   landingPage({
+    categoryId: "fashion-women",
     folder: "women",
     route: "/women",
     navLabel: "WOMEN",
@@ -540,6 +699,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Women's Products",
   }),
   landingPage({
+    categoryId: "kids-baby",
     folder: "kids",
     route: "/kids",
     navLabel: "KIDS",
@@ -561,6 +721,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Kids, Baby & Toys",
   }),
   landingPage({
+    categoryId: "home-furniture",
     folder: "home",
     route: "/home-living",
     navLabel: "HOME",
@@ -582,6 +743,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Home Products",
   }),
   landingPage({
+    categoryId: "beauty-personal-care",
     folder: "beauty",
     route: "/beauty",
     navLabel: "BEAUTY",
@@ -603,6 +765,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Beauty Products",
   }),
   landingPage({
+    categoryId: "grocery-essentials",
     folder: "grocery",
     route: "/grocery",
     navLabel: "GROCERY",
@@ -625,6 +788,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Grocery Products",
   }),
   landingPage({
+    categoryId: "electronics",
     folder: "electronics",
     route: "/electronics",
     navLabel: "ELECTRONICS",
@@ -647,6 +811,7 @@ export const CATEGORY_LANDING_PAGES = [
     viewAllLabel: "View All Electronics Products",
   }),
   landingPage({
+    categoryId: "footwear",
     folder: "men",
     route: "/footwear",
     navLabel: "FOOTWEAR",
@@ -669,10 +834,17 @@ export const CATEGORY_LANDING_PAGES = [
       "/images/products/footwear/mens-casual-sneakers.webp",
       "/images/products/footwear/mens-formal-shoes.webp",
     ],
-    sections: [],
+    sections: [{
+      id: "footwear-subcategories",
+      eyebrow: "Browse by subcategory",
+      title: "Shop Footwear",
+      groupId: "footwear",
+      items: createSubcategoryItems("footwear", "footwear", "/images/business-categories/footwear.jpg"),
+    }],
     viewAllLabel: "Explore All Footwear",
   }),
   landingPage({
+    categoryId: "sports-fitness",
     folder: "kids",
     route: "/sports",
     navLabel: "SPORTS",
@@ -690,12 +862,24 @@ export const CATEGORY_LANDING_PAGES = [
       { path: "sports-fitness/badminton-set.webp", alt: "Badminton set" },
       { path: "sports-fitness/yoga-mat.webp", alt: "Yoga mat" },
     ],
-    sections: [],
+    sections: [{
+      id: "sports-subcategories",
+      eyebrow: "Browse by subcategory",
+      title: "Shop Sports & Fitness",
+      groupId: "sports-fitness-outdoors",
+      items: createSubcategoryItems("sports-fitness", "sports-fitness-outdoors", "/images/business-categories/sports-fitness.jpg"),
+    }],
     viewAllLabel: "Explore All Sports & Fitness Products",
   }),
+  ...DYNAMIC_CATEGORY_LANDING_PAGES,
 ];
 
 export const CATEGORY_LANDING_ROUTE_BY_NAV_LABEL = Object.fromEntries(
   CATEGORY_LANDING_PAGES.map((page) => [page.navLabel, page.route])
 );
 CATEGORY_LANDING_ROUTE_BY_NAV_LABEL["HEALTH & WELLNESS"] = "/health-wellness";
+
+export function getCategoryLandingRoute(categoryId) {
+  if (categoryId === "health-wellness") return "/health-wellness";
+  return CATEGORY_LANDING_PAGES.find((page) => page.categoryId === categoryId)?.route || null;
+}

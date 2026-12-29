@@ -26,7 +26,7 @@
 .category-shopping-card:hover { transform: translateY(-4px); border-color: #d3d9c8; box-shadow: 0 12px 25px rgba(38,51,33,.13); }
 .category-shopping-card:focus-visible, .category-product-card:focus-visible { outline: 3px solid rgba(229,154,101,.8); outline-offset: 3px; }
 .category-shopping-image { display: block; aspect-ratio: 3 / 4; overflow: hidden; background: #edece5; }
-.category-shopping-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .38s ease; }
+.category-shopping-image img { width: 100%; height: 100%; object-fit: contain; transition: transform .38s ease; }
 .category-shopping-card:hover .category-shopping-image img { transform: scale(1.055); }
 .category-shopping-card.is-unavailable { box-shadow: none; }
 .category-shopping-card.is-unavailable .category-shopping-copy > span { color: #777a6e; }

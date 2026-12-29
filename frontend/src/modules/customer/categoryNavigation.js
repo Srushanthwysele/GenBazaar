@@ -564,6 +564,14 @@ export function buildCategoryBrowseUrl(groupId, subcategoryId, productType) {
   return `/shop?${params.toString()}`;
 }
 
+export function buildCategorySubcategoryRouteKey(subcategoryId, name) {
+  const slug = String(name || "")
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `${subcategoryId}-${slug}`;
+}
+
 export function getCanonicalCategoryIds() {
   return [...new Set(CATEGORY_GROUPS.flatMap((item) => item.categoryIds))];
 }

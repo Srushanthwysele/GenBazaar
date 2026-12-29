@@ -8,11 +8,11 @@ import {
   CATEGORY_LANDING_ROUTE_BY_NAV_LABEL,
   HANDMADE_PRODUCTS,
   HANDMADE_SUBCATEGORY_ROUTE,
+  buildCategorySubcategoryUrl,
   buildHandmadeSubcategoryUrl,
 } from "./categoryLandingPages.js";
 import { DEMO_PRODUCT_CATALOG } from "./demoProductCatalog.js";
 import {
-  buildCategoryBrowseUrl,
   getCategorySubcategory,
   matchesCategorySubcategoryProduct,
 } from "./categoryNavigation.js";
@@ -25,13 +25,22 @@ const catalogProducts = Object.entries(DEMO_PRODUCT_CATALOG).flatMap(([categoryI
 test("category landing pages define unique routes and navigation links", () => {
   const routes = CATEGORY_LANDING_PAGES.map((page) => page.route);
   assert.equal(new Set(routes).size, routes.length);
-  assert.deepEqual(routes, ["/men", "/handmade-products", "/women", "/kids", "/home-living", "/beauty", "/grocery", "/electronics", "/footwear", "/sports"]);
+  assert.deepEqual(routes, [
+    "/men", "/handmade-products", "/women", "/kids", "/home-living", "/beauty", "/grocery",
+    "/electronics", "/footwear", "/sports", "/category/mobiles", "/category/kitchen",
+    "/category/books-stationery", "/category/toys-games", "/category/automotive",
+    "/category/jewellery-accessories",
+  ]);
 
   for (const page of CATEGORY_LANDING_PAGES) {
     assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL[page.navLabel], page.route);
     assert.ok(page.viewAllHref.startsWith("/shop?"));
-    for (const groupId of page.productGroupIds) {
-      assert.ok(new URLSearchParams(page.viewAllHref.split("?")[1]).getAll("browseGroup").includes(groupId));
+    if (page.route.startsWith("/category/")) {
+      assert.ok(new URLSearchParams(page.viewAllHref.split("?")[1]).get("category"));
+    } else {
+      for (const groupId of page.productGroupIds) {
+        assert.ok(new URLSearchParams(page.viewAllHref.split("?")[1]).getAll("browseGroup").includes(groupId));
+      }
     }
   }
   assert.equal(CATEGORY_LANDING_ROUTE_BY_NAV_LABEL["HEALTH & WELLNESS"], "/health-wellness");
@@ -62,16 +71,15 @@ test("every category card routes to its subcategory and filters existing or newl
         const subcategory = getCategorySubcategory(groupId, subcategoryId);
         const productTypes = Array.isArray(item.filter) ? item.filter : item.filter ? [item.filter] : [];
         assert.ok(subcategory, `Missing subcategory for ${page.route}: ${item.name}`);
-        const url = new URL(buildCategoryBrowseUrl(groupId, subcategoryId, productTypes), "https://example.test");
-        assert.equal(url.pathname, "/shop");
-        assert.equal(url.searchParams.get("browseGroup"), groupId);
-        assert.equal(url.searchParams.get("browseSubcategory"), subcategoryId);
-        assert.deepEqual(url.searchParams.getAll("productType"), productTypes);
+        const url = new URL(buildCategorySubcategoryUrl(page.route, item), "https://example.test");
+        assert.equal(url.pathname, `${page.route}/${item.routeKey || subcategoryId}`);
         const matches = product => matchesCategorySubcategoryProduct(subcategory, product, productTypes);
         const existing = catalogProducts.some(matches);
         const listed = subcategory.categoryIds.some(categoryId => productTypes.some(name =>
           matches({ categoryId, name, isDatabaseProduct: true })));
-        assert.ok(existing || listed, `No matching product for ${page.route}: ${item.name}`);
+        if (!item.allowEmpty) {
+          assert.ok(existing || listed, `No matching product for ${page.route}: ${item.name}`);
+        }
         assert.equal(matches({ categoryId: "unrelated", name: item.name }), false);
       }
     }

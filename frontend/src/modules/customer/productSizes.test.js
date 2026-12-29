@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeVariant, itemStock, productColors, productSizes, validColor, validSize } from "./productSizes.js";
+import { changeVariant, getNextCartQuantity, itemStock, productColors, productSizes, validColor, validSize } from "./productSizes.js";
 import { createFashionMetadata } from "./fashionCatalogueMetadata.js";
 
 const shirt = {
@@ -15,6 +15,16 @@ test("a default is not a selection and unavailable sizes cannot be purchased", (
   assert.equal(validSize(sizes, "M"), true);
   assert.equal(itemStock({ ...shirt, selectedOption: "M" }), 2);
   assert.equal(itemStock({ ...shirt, selectedOption: "L" }), 6);
+});
+
+test("checkout quantity changes increment once and never fall below one", () => {
+  const product = { ...shirt, selectedOption: "M", quantity: 1 };
+  assert.equal(getNextCartQuantity(product, 1), 2);
+  assert.equal(getNextCartQuantity({ ...product, quantity: 2 }, 1), 2);
+  assert.equal(getNextCartQuantity({ name: "Lamp", stock: 10, quantity: 5 }, -1), 4);
+  assert.equal(getNextCartQuantity({ name: "Lamp", stock: 10, quantity: 10 }, 1), 10);
+  assert.equal(getNextCartQuantity({ name: "Lamp", stock: 20, quantity: 9 }, 1), 10);
+  assert.equal(getNextCartQuantity(product, -1), 1);
 });
 
 test("cart changes merge identical variants without exceeding size stock", () => {
