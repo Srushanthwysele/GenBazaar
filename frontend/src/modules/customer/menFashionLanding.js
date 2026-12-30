@@ -1,4 +1,4 @@
-import { buildCategoryBrowseUrl } from "./categoryNavigation.js";
+import { buildCategoryBrowseUrl, buildCategorySubcategoryRouteKey } from "./categoryNavigation.js";
 
 const menFashionConfig = {
   groupId: "mens-fashion",
@@ -94,11 +94,14 @@ function categoryAssetPath(sourcePath) {
 export const MEN_FASHION_LANDING = {
   ...menFashionConfig,
   route: "/men",
+  subcategoryRoute: "/men/:subcategory",
   navLabel: "MEN",
+  categoryId: "fashion-men",
   browseGroupIds: ["mens-fashion"],
   productGroupIds: ["mens-fashion"],
   viewAllHref: buildCategoryBrowseUrl(["mens-fashion"]),
   viewAllLabel: "View All Men's Products",
+  kind: "subcategory",
   collectionHeading: "Popular Men's Products",
   hero: {
     ...menFashionConfig.hero,
@@ -112,6 +115,7 @@ export const MEN_FASHION_LANDING = {
     ...section,
     items: section.items.map((item) => ({
       ...item,
+      routeKey: buildCategorySubcategoryRouteKey(item.subcategoryId || section.id, item.name),
       sourceImage: item.image,
       image: categoryAssetPath(item.image),
     })),
