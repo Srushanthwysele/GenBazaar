@@ -137,9 +137,36 @@ const brandShowcaseRows = [
 ];
 
 const looks = [
-  { title: "The evening silhouette", label: "LOOK 01 / FORMAL", tone: "wine" },
-  { title: "A study in ivory", label: "LOOK 02 / COUTURE", tone: "stone" },
-  { title: "Heritage, reimagined", label: "LOOK 03 / INDIA", tone: "saffron" },
+  {
+    title: "The evening silhouette",
+    label: "LOOK 01 / FORMAL",
+    tone: "wine",
+    images: [
+      { src: "/images/elite/shop-the-look/formal 13.jpg", position: "50% 43%", alt: "Couple in matching beige and navy formal evening coats" },
+      { src: "/images/elite/shop-the-look/formal 12.jpg", position: "50% 48%", alt: "Couple in coordinated black formal evening outfits" },
+      { src: "/images/elite/shop-the-look/formal 3.jpg", position: "50% 38%", alt: "Couple in dark tailored eveningwear" },
+    ],
+  },
+  {
+    title: "A study in ivory",
+    label: "LOOK 02 / COUTURE",
+    tone: "stone",
+    images: [
+      { src: "/images/elite/shop-the-look/couture 2.jpg", position: "50% 24%", alt: "Couple in a luxury evening couture setting" },
+      { src: "/images/elite/shop-the-look/coture.jpg", position: "50% 22%", alt: "Couple in sculpted black and ivory couture" },
+      { src: "/images/elite/shop-the-look/couture additional.jpg", position: "50% 20%", alt: "Couple in burgundy and midnight couture eveningwear" },
+    ],
+  },
+  {
+    title: "Heritage, reimagined",
+    label: "LOOK 03 / INDIA",
+    tone: "saffron",
+    images: [
+      { src: "/images/elite/shop-the-look/indain 2.jpg", position: "50% 42%", alt: "Indian couple in a sherwani and embroidered red bridal lehenga" },
+      { src: "/images/elite/shop-the-look/indian additional.jpg", position: "50% 43%", alt: "Indian bride and groom in ivory and red wedding couture" },
+      { src: "/images/elite/shop-the-look/indian 4.avif", position: "50% 36%", alt: "Indian bride in a richly embroidered red lehenga beside her groom in an ivory sherwani" },
+    ],
+  },
 ];
 
 const films = [
@@ -153,20 +180,6 @@ const films = [
 
 const availableFilms = films.filter((film) => Boolean(film.src));
 const campaignSlides = [
-  {
-    id: "royal-couture",
-    campaign: "ROYAL HERITAGE",
-    image: "/images/elite/campaigns/elite-royal-couture.webp",
-    alt: "Indian bride in an embroidered ivory and gold lehenga in a palace",
-    headline: "Royalty, Reimagined.",
-    headlineLines: ["Royalty,", "Reimagined."],
-    description: "Celebrating Indian heritage through exceptional craftsmanship and timeless couture.",
-    action: "Discover Couture",
-    href: "/elite/collections/royal-heritage",
-    position: "52% top",
-    tabletPosition: "52% 8%",
-    mobilePosition: "52% 4%",
-  },
   {
     id: "timepieces",
     campaign: "TIMELESS TREASURES",
@@ -466,7 +479,6 @@ function EliteHeader({ cartCount, wishlistCount, drawerOpen, setDrawerOpen, scro
         <Link className="elite-icon-action" to="/cart" aria-label={`Shopping bag, ${cartCount} items`}>
           <ShoppingBag size={19} />{cartCount > 0 && <span className="elite-action-count">{cartCount}</span>}
         </Link>
-        <Link className="elite-back-link" to="/">Back to DailyMrt</Link>
         <button type="button" className="elite-menu-button" aria-label="Open Elite menu" aria-expanded={drawerOpen} onClick={openDrawer}><Menu size={22} /></button>
       </div>
       {searchOpen && (
@@ -640,7 +652,7 @@ function FashionHero() {
   return (
     <section className="elite-hero" aria-label="DailyMrt Elite campaign">
       <div
-        className="elite-hero-stage"
+        className={`elite-hero-stage${activeSlide.id === "royal-couture" ? " is-royal-heritage" : ""}`}
         role="region"
         aria-roledescription="carousel"
         aria-label={`${activeSlide.campaign}, slide ${activeIndex + 1} of ${campaignSlides.length}`}
@@ -701,7 +713,7 @@ function FashionHero() {
             ))}
           </h1>
           <p>{activeSlide.description}</p>
-          <Link className="elite-button elite-button-gold" to={activeSlide.href}>
+          <Link className={`elite-button ${activeSlide.id === "royal-couture" ? "elite-button-royal" : "elite-button-gold"}`} to={activeSlide.href}>
             {activeSlide.action}<ArrowRight size={16} />
           </Link>
           <button
@@ -893,6 +905,186 @@ function CategoriesSection() {
   );
 }
 
+function ShopTheLookCard({ look, index }) {
+  const [activeImage, setActiveImage] = useState(0);
+  const [isVisible, setIsVisible] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+  const artRef = useRef(null);
+  const intervalRef = useRef(null);
+  const isThirdCard = index === 2;
+
+  useEffect(() => {
+    look.images.forEach(({ src }) => {
+      const image = new Image();
+      image.src = src;
+    });
+  }, [look.images]);
+
+  useEffect(() => () => {
+    if (artRef.current?.__lookRaf) {
+      cancelAnimationFrame(artRef.current.__lookRaf);
+    }
+  }, []);
+
+  useEffect(() => {
+    const art = artRef.current;
+    if (!art || typeof IntersectionObserver === "undefined") return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsVisible(entry.isIntersecting);
+    }, { threshold: 0.15 });
+
+    observer.observe(art);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || !isVisible || (isThirdCard && isPaused)) {
+      if (intervalRef.current) window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+      return undefined;
+    }
+
+    intervalRef.current = window.setInterval(() => {
+      setActiveImage((current) => (current + 1) % look.images.length);
+    }, 2000);
+
+    return () => {
+      if (intervalRef.current) window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    };
+  }, [isThirdCard, isPaused, isVisible, look.images.length]);
+
+  const moveThirdImage = (direction) => {
+    if (!isThirdCard) return;
+    setActiveImage((current) => (
+      (current + direction + look.images.length) % look.images.length
+    ));
+  };
+
+  const handleLookPointerMove = (event) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const art = event.currentTarget;
+    const rect = art.getBoundingClientRect();
+    const isDesktop = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const isTablet = window.matchMedia("(hover: none) and (pointer: coarse) and (min-width: 761px)").matches;
+
+    if (!isDesktop && !isTablet) return;
+    if (event.pointerType === "touch" && !isTablet) return;
+
+    const x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+    const y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    const limit = isDesktop ? 1 : 0.42;
+
+    if (art.__lookRaf) cancelAnimationFrame(art.__lookRaf);
+    art.__lookRaf = requestAnimationFrame(() => {
+      art.style.setProperty("--look-rx", `${(-y * 8 * limit).toFixed(2)}deg`);
+      art.style.setProperty("--look-ry", `${(x * 10 * limit).toFixed(2)}deg`);
+      art.style.setProperty("--look-x", `${(x * 5 * limit).toFixed(2)}px`);
+      art.style.setProperty("--look-y", `${(y * 4 * limit).toFixed(2)}px`);
+      art.style.setProperty("--look-z", isDesktop ? "14px" : "6px");
+      art.style.setProperty("--look-scale", isDesktop ? "1.025" : "1.012");
+      art.style.setProperty("--look-light-x", `${((x + 1) * 50).toFixed(2)}%`);
+      art.style.setProperty("--look-light-y", `${((y + 1) * 50).toFixed(2)}%`);
+      art.classList.add("is-tracking");
+    });
+  };
+
+  const resetLook = (event) => {
+    const art = event.currentTarget;
+    if (art.__lookRaf) cancelAnimationFrame(art.__lookRaf);
+    art.classList.remove("is-tracking");
+    art.style.setProperty("--look-rx", "0deg");
+    art.style.setProperty("--look-ry", "0deg");
+    art.style.setProperty("--look-x", "0px");
+    art.style.setProperty("--look-y", "0px");
+    art.style.setProperty("--look-z", "0px");
+    art.style.setProperty("--look-scale", "1");
+    art.style.setProperty("--look-light-x", "50%");
+    art.style.setProperty("--look-light-y", "50%");
+  };
+
+  return (
+    <article className={`elite-look-card tone-${look.tone}`} key={look.title}>
+      <div
+        ref={artRef}
+        className="elite-look-art"
+        onPointerMove={handleLookPointerMove}
+        onPointerLeave={resetLook}
+        onPointerCancel={resetLook}
+        onMouseEnter={isThirdCard ? () => setIsPaused(true) : undefined}
+        onMouseLeave={isThirdCard ? () => setIsPaused(false) : undefined}
+      >
+        <div className="elite-look-image-wrap">
+          {look.images.map((image, imageIndex) => (
+            <img
+              key={image.src}
+              src={image.src}
+              alt={imageIndex === activeImage ? image.alt : ""}
+              aria-hidden={imageIndex === activeImage ? undefined : "true"}
+              className={imageIndex === activeImage ? "is-active" : ""}
+              style={{ objectPosition: image.position }}
+              loading="eager"
+              decoding="async"
+            />
+          ))}
+        </div>
+        {isThirdCard && (
+          <>
+            <button
+              type="button"
+              className="elite-look-slider-arrow elite-look-slider-arrow--previous"
+              onClick={(event) => {
+                event.stopPropagation();
+                moveThirdImage(-1);
+              }}
+              aria-label="Previous India look"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              className="elite-look-slider-arrow elite-look-slider-arrow--next"
+              onClick={(event) => {
+                event.stopPropagation();
+                moveThirdImage(1);
+              }}
+              aria-label="Next India look"
+            >
+              <ChevronRight size={18} />
+            </button>
+            <div className="elite-look-slider-indicators" aria-label="India look slides">
+              {look.images.map((image, imageIndex) => (
+                <button
+                  type="button"
+                  key={image.src}
+                  className={imageIndex === activeImage ? "is-active" : ""}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setActiveImage(imageIndex);
+                  }}
+                  aria-label={`Show India look ${imageIndex + 1}`}
+                  aria-current={imageIndex === activeImage ? "true" : undefined}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        <span className="elite-look-reflection" aria-hidden="true" />
+        <span>{look.label}</span>
+        <b>{String(index + 1).padStart(2, "0")}</b>
+        <i>THE<br />LOOK</i>
+      </div>
+      <div className="elite-look-caption">
+        <div><small>{look.label}</small><h3>{look.title}</h3></div>
+        <span className="elite-look-unavailable"><Eye size={14} /> Concept only · no verified product links</span>
+      </div>
+    </article>
+  );
+}
+
 function ShopTheLook() {
   return (
     <section className="elite-look-section elite-reveal">
@@ -902,17 +1094,7 @@ function ShopTheLook() {
       </div>
       <div className="elite-look-grid">
         {looks.map((look, index) => (
-          <article className={`elite-look-card tone-${look.tone}`} key={look.title}>
-            <div className="elite-look-art">
-              <span>{look.label}</span>
-              <b>{String(index + 1).padStart(2, "0")}</b>
-              <i>THE<br />LOOK</i>
-            </div>
-            <div className="elite-look-caption">
-              <div><small>{look.label}</small><h3>{look.title}</h3></div>
-              <span className="elite-look-unavailable"><Eye size={14} /> Concept only · no verified product links</span>
-            </div>
-          </article>
+          <ShopTheLookCard look={look} index={index} key={look.title} />
         ))}
       </div>
     </section>
@@ -983,17 +1165,28 @@ function FilmCard({ film }) {
 function EditorialCollection({ collection }) {
   return (
     <section className={`elite-feature-collection tone-${collection.tone} elite-reveal`}>
-      <div className="elite-feature-art">
-        <span>{collection.label}</span>
-        <b>R<br />H</b>
-        <small>ROYAL<br />HERITAGE</small>
-      </div>
+      {collection.id === "royal-heritage" ? (
+        <div className="elite-feature-art elite-feature-art--royal">
+          <img
+            src="/images/elite/campaigns/royal-heritage-couture-editorial.png"
+            alt="Indian male model in a black embroidered outfit and female model in a burgundy couture gown"
+            loading="eager"
+            decoding="async"
+          />
+        </div>
+      ) : (
+        <div className="elite-feature-art">
+          <span>{collection.label}</span>
+          <b>R<br />H</b>
+          <small>ROYAL<br />HERITAGE</small>
+        </div>
+      )}
       <div className="elite-feature-copy">
         <span className="elite-eyebrow">INDIA / COUTURE / CRAFT</span>
         <h2>{collection.title}</h2>
         <p>{collection.note}</p>
         <span className="elite-concept-label">A STUDY IN INDIAN COUTURE</span>
-        <Link className="elite-button elite-button-light" to={`/elite/collections/${collection.id}`}>Explore the collection <ArrowRight size={16} /></Link>
+        <Link className={`elite-button ${collection.id === "royal-heritage" ? "elite-button-royal" : "elite-button-light"}`} to={`/elite/collections/${collection.id}`}>Explore the collection <ArrowRight size={16} /></Link>
       </div>
     </section>
   );
