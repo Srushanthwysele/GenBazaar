@@ -1,0 +1,74 @@
+.brand-discovery-page { padding-bottom: 48px; }
+.brand-discovery-heading { margin: 0 0 24px; }
+.brand-discovery-heading h1 { margin: 5px 0 8px; color: var(--deep-olive); }
+.brand-discovery-heading > p { max-width: 760px; color: var(--muted); line-height: 1.6; }
+.brand-discovery-heading > .brand-demo-notice { margin: 12px 0; padding: 11px 14px; border: 1px solid #dfe4d2; border-radius: 10px; background: #f4f5ee; color: #435137; font-size: 13px; }
+.brand-directory-search { display: flex; align-items: center; gap: 10px; max-width: 460px; min-height: 46px; margin-top: 20px; padding: 0 13px; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--olive); }
+.brand-directory-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); font: inherit; }
+.brand-directory-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 18px; }
+.brand-directory-controls .brand-directory-search { flex: 1 1 280px; margin-top: 0; }
+.brand-directory-controls > label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.brand-directory-controls select { min-width: 150px; min-height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; }
+.brand-directory-controls > .button { min-height: 42px; }
+.brand-directory-letters { display: flex; gap: 5px; margin-top: 12px; overflow-x: auto; padding: 2px 0 5px; scrollbar-width: thin; }
+.brand-directory-letters button { min-width: 32px; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.brand-directory-letters button.is-active { border-color: var(--olive); background: #edf0e3; color: var(--deep-olive); }
+.brand-directory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.brand-directory-card { display: flex; min-width: 0; align-items: center; gap: 13px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; transition: border-color .18s ease, transform .18s ease; }
+.brand-directory-card:hover { border-color: var(--olive); transform: translateY(-2px); }
+.brand-directory-card img, .brand-directory-image-placeholder { display: grid; width: 62px; height: 62px; flex: 0 0 62px; place-items: center; border-radius: 10px; background: var(--cream); color: var(--deep-olive); font-size: 24px; font-weight: 800; object-fit: cover; }
+.brand-directory-card span:last-child { display: grid; gap: 4px; min-width: 0; }
+.brand-directory-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-directory-card small { color: var(--muted); font-size: 12px; }
+.brand-category-tiles { display: flex; gap: 12px; margin: 20px 0; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 1px 9px; scrollbar-width: thin; }
+.brand-category-tiles button { display: grid; flex: 0 0 94px; justify-items: center; gap: 7px; padding: 4px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--deep-olive); font: inherit; font-size: 11px; font-weight: 700; text-align: center; cursor: pointer; }
+.brand-category-tiles button.is-active { border-color: var(--olive); background: #edf0e3; }
+.brand-category-tiles img { width: 72px; height: 72px; border: 1px solid #e6e8df; border-radius: 50%; background: #f7f5eb; object-fit: cover; }
+.brand-discovery-results-layout { display: grid; grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); align-items: start; gap: 20px; }
+.brand-discovery-filter-column { min-width: 0; }
+.brand-discovery-result-list { min-width: 0; }
+.brand-discovery-filter-column .search-facets { margin: 0; }
+.brand-discovery-filter-column .search-facets-sidebar > details { border: 0; background: transparent; }
+.brand-discovery-filter-column .search-facets-sidebar > details > summary { display: none; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facets-controls { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 0; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facet-group { overflow: visible; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facet-group > summary { min-height: 39px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facet-options { max-height: 210px; overflow-y: auto; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facets-controls > label { padding: 1px 2px; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facet-search { grid-column: auto; }
+.brand-discovery-filter-column .search-facets-sidebar .search-facet-chips { display: flex; flex-wrap: wrap; }
+.brand-discovery-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+.brand-discovery-toolbar p { color: var(--muted); font-size: 13px; }
+.brand-discovery-toolbar label { display: flex; align-items: center; gap: 8px; color: var(--deep-olive); font-size: 12px; font-weight: 700; }
+.brand-discovery-toolbar select { min-height: 38px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.brand-discovery-products { margin-top: 12px; }
+.brand-load-more { display: block; min-width: 180px; margin: 24px auto 0; }
+.brand-discovery-empty { display: grid; justify-items: center; gap: 8px; padding: clamp(32px, 7vw, 72px) 20px; border: 1px dashed #d4d8c8; border-radius: 16px; background: #fffdf8; text-align: center; }
+.brand-discovery-empty h2 { margin: 0; color: var(--deep-olive); }
+.brand-discovery-empty p { max-width: 560px; margin: 0 0 12px; color: var(--muted); line-height: 1.6; }
+@media (max-width: 600px) {
+  .brand-directory-grid { display: flex; gap: 9px; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 1px 9px; scrollbar-width: thin; }
+  .brand-directory-card { flex: 0 0 220px; }
+  .brand-directory-card { gap: 8px; padding: 8px; }
+  .brand-directory-card img, .brand-directory-image-placeholder { width: 44px; height: 44px; flex-basis: 44px; }
+  .brand-directory-card strong { font-size: 12px; }
+  .brand-directory-card small { font-size: 10px; }
+  .brand-directory-controls { align-items: stretch; }
+  .brand-directory-controls .brand-directory-search { flex-basis: 100%; }
+  .brand-directory-controls > label { flex: 1 1 135px; }
+  .brand-directory-controls select { width: 100%; min-width: 0; min-height: 38px; }
+  .brand-directory-controls > .button { min-height: 38px; }
+  .brand-discovery-toolbar { align-items: flex-start; }
+  .brand-discovery-toolbar label { gap: 5px; font-size: 11px; }
+  .brand-discovery-toolbar select { max-width: 160px; }
+  .brand-discovery-results-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .brand-discovery-filter-column .search-facets-sidebar > details { border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .brand-discovery-filter-column .search-facets-sidebar > details > summary { display: flex; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facets-controls { display: flex; gap: 7px; overflow-x: auto; overscroll-behavior-x: contain; padding: 0 9px 10px; scrollbar-width: thin; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facet-group { position: relative; flex: 0 0 auto; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facet-group > summary { min-height: 34px; padding: 0 9px; border-radius: 999px; white-space: nowrap; font-size: 11px; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facet-options { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 180px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: 0 8px 24px #2430191c; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facets-controls > label { flex: 0 0 125px; align-self: stretch; font-size: 10px; }
+  .brand-discovery-filter-column .search-facets-sidebar .search-facets-controls > label input,
+  .brand-discovery-filter-column .search-facets-sidebar .search-facets-controls > label select { min-height: 34px; }
+}

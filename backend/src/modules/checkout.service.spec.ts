@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
@@ -6,9 +6,11 @@ import { PrismaService } from '../database/prisma.service';
 import { CheckoutService } from './checkout.service';
 import { DeliveryService } from './delivery.service';
 import { InventoryReservationService } from './inventory-reservation.service';
+import { EliteAccessService } from './elite-access.service';
 
 describe('CheckoutService', () => {
   let service: CheckoutService;
+  let canAccessElite: jest.Mock;
   let configValues: Record<string, string>;
   let transaction: {
     customerProfile: { findUnique: jest.Mock };
@@ -47,6 +49,7 @@ describe('CheckoutService', () => {
         variants: [],
       }]) },
     };
+    canAccessElite = jest.fn().mockResolvedValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -68,6 +71,12 @@ describe('CheckoutService', () => {
             expireReservations: jest.fn().mockResolvedValue(0),
             reserveInTransaction: jest.fn().mockResolvedValue(undefined),
             releaseInTransaction: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: EliteAccessService,
+          useValue: {
+            canAccess: canAccessElite,
           },
         },
       ],
@@ -121,6 +130,25 @@ describe('CheckoutService', () => {
       addressId: 'address-1',
       items: [{ productId: 'product-1', quantity: 5 }],
     })).rejects.toThrow('Only 4 of Local product are available.');
+  });
+
+  it('rejects checkout of Luxury products when Elite access is restricted', async () => {
+    canAccessElite.mockResolvedValue(false);
+    transaction.product.findMany.mockResolvedValue([{
+      id: 'product-1',
+      name: 'Luxury product',
+      price: '12.50',
+      sellerMetadata: { collectionTier: 'LUXURY' },
+      business: { name: 'Local seller', slug: 'local-seller', sellerId: 'seller-1' },
+      images: [],
+      inventory: { id: 'inventory-1', quantity: 5, reserved: 1 },
+      variants: [],
+    }]);
+
+    await expect(service.quote('user-1', {
+      addressId: 'address-1',
+      items: [{ productId: 'product-1', quantity: 1 }],
+    })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('does not claim delivery serviceability without configured PIN codes', () => {
@@ -254,6 +282,10 @@ describe('CheckoutService', () => {
           { provide: InventoryReservationService, useValue: reservations },
           { provide: DeliveryService, useValue: {} },
           { provide: ConfigService, useValue: { get: jest.fn(() => 900) } },
+          {
+            provide: EliteAccessService,
+            useValue: { canAccess: jest.fn().mockResolvedValue(true) },
+          },
         ],
       }).compile();
 

@@ -61,8 +61,10 @@ import {
   updateAdminCategory,
   updateAdminCategoryStatus,
   updateAdminCustomerStatus,
+  updateAdminEliteMembership,
   reviewAdminBusinessActivation,
   updateAdminProductStatus,
+  updateAdminProductCollectionTier,
   updateAdminSellerStatus,
 } from "./adminApi";
 import { registerDemoUser, signInDevelopmentSuperAdmin } from "../../services/demoAuth";
@@ -503,6 +505,7 @@ function CustomerManagement({ actor, run, revision }) {
   const [customerDetails, setCustomerDetails] = useState(null);
   const [reactivateCustomer, setReactivateCustomer] = useState(null);
   const pageSize = 10;
+  const canManageEliteMembership = ["super_admin", "operations_admin"].includes(actor?.adminRole);
 
   useEffect(() => {
     if (!loading && !error && (live ? records.length || records.length === 0 : customers.length >= 0)) {
@@ -663,7 +666,7 @@ function CustomerManagement({ actor, run, revision }) {
         {!sortedCustomers.length ? <div className="admin-customer-empty"><span><Users /></span><h3>{customers.length ? "No matching customers" : "No customers found"}</h3><p>{customers.length ? "Try changing or clearing your search and filters." : "No authorized customer records are currently available."}</p>{customers.length > 0 && <button type="button" className="admin-secondary-button" onClick={clearFilters}>Clear Filters</button>}</div> : <>
           <div className="admin-customer-table-wrap">
             <table className="admin-customer-table">
-              <thead><tr><th>Customer</th><th>Customer ID</th><th>Email</th><th>Mobile</th><th>City</th><th>Registered</th><th>Orders</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Customer</th><th>Customer ID</th><th>Email</th><th>Mobile</th><th>City</th><th>Registered</th><th>Orders</th><th>Elite membership</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>{pagedCustomers.map((customer) => {
                 const status = normalizeStatus(customer.status);
                 const blocked = ["suspended", "blocked", "inactive"].includes(status);
@@ -675,6 +678,22 @@ function CustomerManagement({ actor, run, revision }) {
                   <td>{customer.city || "Not Available"}</td>
                   <td>{formatDate(customer.registeredAt)}</td>
                   <td>{Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "Not Available"}</td>
+                  <td>{live
+                    ? <select
+                      aria-label={`Elite membership status for ${customer.name}`}
+                      value={customer.eliteMembershipStatus || "NOT_ENROLLED"}
+                      disabled={!canManageEliteMembership}
+                      onChange={(event) => run(
+                        () => updateAdminEliteMembership(customer.id, event.target.value),
+                        () => setRetryRevision((value) => value + 1),
+                      )}
+                    >
+                      {customer.eliteMembershipStatus === "PENDING_APPROVAL" && <option value="PENDING_APPROVAL" disabled>Pending approval</option>}
+                      <option value="NOT_ENROLLED">Not enrolled</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="SUSPENDED">Suspended</option>
+                    </select>
+                    : "Unavailable in demo records"}</td>
                   <td><span className={`admin-account-status ${blocked ? "blocked" : "active"}`}><i />{blocked ? "Blocked" : "Active"}</span></td>
                   <td className="admin-customer-action-cell"><button className="admin-customer-menu-button" type="button" aria-label={`Actions for ${customer.name}`} aria-expanded={actionMenuId === customer.id} onClick={() => setActionMenuId((value) => value === customer.id ? "" : customer.id)}><MoreVertical /></button>
                     {actionMenuId === customer.id && <div className="admin-customer-action-menu" role="menu">
@@ -697,7 +716,7 @@ function CustomerManagement({ actor, run, revision }) {
               <button className="admin-customer-mobile-person" type="button" onClick={() => setCustomerDetails(customer)}><span className="admin-customer-avatar">{initials(customer.name)}</span><span><b>{customer.name || "Unnamed customer"}</b><small>{customer.email || "Email not available"}</small></span></button>
               <div className="admin-customer-mobile-status"><span className={`admin-account-status ${blocked ? "blocked" : "active"}`}><i />{blocked ? "Blocked" : "Active"}</span><button type="button" aria-label={`Actions for ${customer.name}`} onClick={() => setActionMenuId((value) => value === customer.id ? "" : customer.id)}><MoreVertical /></button></div>
               {actionMenuId === customer.id && <div className="admin-customer-mobile-actions" role="menu"><button type="button" onClick={() => { setCustomerDetails(customer); setActionMenuId(""); }}>View Customer</button><Link to="/admin/orders" onClick={() => setActionMenuId("")}>View Orders</Link><Link to="/admin/complaints" onClick={() => setActionMenuId("")}>View Complaints</Link>{blocked ? <button type="button" onClick={() => { setReactivateCustomer(customer); setActionMenuId(""); }}>Unblock Account</button> : <button type="button" onClick={() => { setSuspendCustomer(customer); setSuspensionReason(""); setSuspensionNotes(""); setActionMenuId(""); }}>Block Account</button>}</div>}
-              <dl><div><dt>Customer ID</dt><dd>{customer.id || "Not Available"}</dd></div><div><dt>Mobile</dt><dd>{maskMobile(customer.mobile)}</dd></div><div><dt>City</dt><dd>{customer.city || "Not Available"}</dd></div><div><dt>Registered</dt><dd>{formatDate(customer.registeredAt)}</dd></div><div><dt>Orders</dt><dd>{Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "Not Available"}</dd></div></dl>
+              <dl><div><dt>Customer ID</dt><dd>{customer.id || "Not Available"}</dd></div><div><dt>Mobile</dt><dd>{maskMobile(customer.mobile)}</dd></div><div><dt>City</dt><dd>{customer.city || "Not Available"}</dd></div><div><dt>Registered</dt><dd>{formatDate(customer.registeredAt)}</dd></div><div><dt>Orders</dt><dd>{Number.isFinite(Number(customer.orders)) ? Number(customer.orders) : "Not Available"}</dd></div><div><dt>Elite membership</dt><dd>{live ? <select aria-label={`Elite membership status for ${customer.name}`} value={customer.eliteMembershipStatus || "NOT_ENROLLED"} disabled={!canManageEliteMembership} onChange={(event) => run(() => updateAdminEliteMembership(customer.id, event.target.value), () => setRetryRevision((value) => value + 1))}>{customer.eliteMembershipStatus === "PENDING_APPROVAL" && <option value="PENDING_APPROVAL" disabled>Pending approval</option>}<option value="NOT_ENROLLED">Not enrolled</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option></select> : "Unavailable in demo records"}</dd></div></dl>
             </article>;
           })}</div>
         </>}
@@ -1336,6 +1355,7 @@ function ProductModeration({ actor, run, revision }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reasons, setReasons] = useState({});
+  const [collectionTiers, setCollectionTiers] = useState({});
   useEffect(() => {
     if (!live) {
       setProducts(adminService.getProducts(actor));
@@ -1372,6 +1392,18 @@ function ProductModeration({ actor, run, revision }) {
       { label: "Category", key: "category" }, { label: "Price", render: (row) => formatCurrency(row.price) },
       { label: live ? "Product approval" : "Status", render: (row) => <Status value={row.status} /> },
       ...(live ? [
+        { label: "Collection tier", render: (row) => {
+          const currentTier = row.collectionTier || "STANDARD";
+          const selectedTier = collectionTiers[row.id] || currentTier;
+          return <div className="admin-collection-tier">
+            <select aria-label={`Collection tier for ${row.name}`} value={selectedTier} onChange={(event) => setCollectionTiers((current) => ({ ...current, [row.id]: event.target.value }))}>
+              <option value="STANDARD">Standard</option>
+              <option value="PREMIUM">Premium</option>
+              <option value="LUXURY">Luxe</option>
+            </select>
+            <Button variant="secondary" disabled={selectedTier === currentTier} onClick={() => run(() => updateAdminProductCollectionTier(row.id, selectedTier, row.updatedAt))}>Save</Button>
+          </div>;
+        } },
         { label: "Seller verification", render: (row) => <Status value={row.sellerVerificationStatus} /> },
         { label: "Seller account", render: (row) => <Status value={row.sellerAccountStatus} /> },
         { label: "Business", render: (row) => <Status value={row.businessStatus} /> },

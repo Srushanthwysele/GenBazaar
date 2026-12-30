@@ -22,6 +22,7 @@ import { DeactivateCustomerAccountDto } from './dto/deactivate-customer-account.
 import { DeleteCustomerAccountDto } from './dto/delete-customer-account.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
+import { CustomerShoppingPreferencesDto } from './dto/customer-shopping-preferences.dto';
 import { CustomersService } from './customers.service';
 
 @ApiTags('customers')
@@ -44,6 +45,31 @@ export class CustomersController {
   ) {
     this.assertCustomer(user);
     return this.customersService.updateProfile(user.id, input);
+  }
+
+  @Get('me/shopping-preferences')
+  shoppingPreferences(@CurrentUser() user: AuthUser) {
+    this.assertCustomer(user);
+    return this.customersService.getShoppingPreferences(user.id);
+  }
+
+  @Patch('me/shopping-preferences')
+  updateShoppingPreferences(
+    @CurrentUser() user: AuthUser,
+    @Body() input: CustomerShoppingPreferencesDto,
+  ) {
+    this.assertCustomer(user);
+    return this.customersService.updateShoppingPreferences(
+      user.id,
+      input.shoppingMode,
+    );
+  }
+
+  @Post('me/elite-membership')
+  @HttpCode(HttpStatus.OK)
+  activateEliteMembership(@CurrentUser() user: AuthUser) {
+    this.assertCustomer(user);
+    return this.customersService.activateEliteMembership(user.id);
   }
 
   @Patch('me/password')

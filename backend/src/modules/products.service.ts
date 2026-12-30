@@ -8,6 +8,10 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
+import {
+  EliteAccessService,
+  isLuxuryProductMetadata,
+} from './elite-access.service';
 
 const PRODUCT_INCLUDE = {
   category: { include: { parent: true } },
@@ -43,6 +47,7 @@ type ProductWithDetails = Prisma.ProductGetPayload<{
 
 type PublicSellerMetadata = {
   brand?: string | null;
+  collectionTier?: string | null;
   mrp?: number | null;
   productAttributes?: string | null;
   fashionAttributes?: Record<string, string> | null;
@@ -71,13 +76,20 @@ function toPublicProduct(product: ProductWithDetails) {
     !Array.isArray(product.sellerMetadata)
       ? (product.sellerMetadata as PublicSellerMetadata)
       : {};
+  const collectionTier =
+    metadata.collectionTier === 'PREMIUM' ||
+    metadata.collectionTier === 'LUXURY'
+      ? metadata.collectionTier
+      : 'STANDARD';
   return {
     id: product.id,
     name: product.name,
+    createdAt: product.createdAt.toISOString(),
     description: product.description,
     price,
     originalPrice: metadata.mrp ?? price,
     brand: metadata.brand ?? '',
+    collectionTier,
     productAttributes: metadata.productAttributes ?? '',
     fashionAttributes: metadata.fashionAttributes ?? {},
     seller: product.business.name,
@@ -130,6 +142,45 @@ function words(product: ProductWithDetails) {
   );
 }
 
+function searchTermFilter(term: string): Prisma.ProductWhereInput {
+  const tier = term.toLocaleLowerCase();
+  const matches: Prisma.ProductWhereInput[] = [
+    { name: { contains: term, mode: 'insensitive' } },
+    { description: { contains: term, mode: 'insensitive' } },
+    {
+      business: {
+        is: { name: { contains: term, mode: 'insensitive' } },
+      },
+    },
+    {
+      sellerMetadata: {
+        path: ['brand'],
+        string_contains: term,
+        mode: 'insensitive',
+      },
+    },
+    {
+      sellerMetadata: {
+        path: ['productAttributes'],
+        string_contains: term,
+        mode: 'insensitive',
+      },
+    },
+  ];
+
+  if (tier === 'premium') {
+    matches.push({
+      sellerMetadata: { path: ['collectionTier'], equals: 'PREMIUM' },
+    });
+  } else if (tier === 'luxe' || tier === 'luxury') {
+    matches.push({
+      sellerMetadata: { path: ['collectionTier'], equals: 'LUXURY' },
+    });
+  }
+
+  return { OR: matches };
+}
+
 function recommendationScore(
   product: ProductWithDetails,
   current: ProductWithDetails,
@@ -161,9 +212,16 @@ function recommendationScore(
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eliteAccess: EliteAccessService,
+  ) {}
 
-  async findAll(query: ProductQueryDto) {
+  async findAll(query: ProductQueryDto, userId?: string) {
+    const searchTerms = query.search
+      ?.trim()
+      .split(/\s+/)
+      .filter(Boolean);
     const where: Prisma.ProductWhereInput = {
       ...PUBLISHED_PRODUCT_FILTER,
       ...(query.category
@@ -187,33 +245,8 @@ export class ProductsService {
             },
           }
         : {}),
-      ...(query.search
-        ? {
-            OR: [
-              {
-                name: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                description: {
-                  contains: query.search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                business: {
-                  is: {
-                    name: {
-                      contains: query.search,
-                      mode: 'insensitive',
-                    },
-                  },
-                },
-              },
-            ],
-          }
+      ...(searchTerms?.length
+        ? { AND: searchTerms.map(searchTermFilter) }
         : {}),
       ...(query.minPrice !== undefined || query.maxPrice !== undefined
         ? {
@@ -240,14 +273,16 @@ export class ProductsService {
             : { createdAt: 'desc' },
     });
 
+    const canAccessElite = await this.eliteAccess.canAccess(userId);
     const mapped = products
       .map(toPublicProduct)
       .filter(
         (product) =>
-          query.availability === 'all' ||
-          (query.availability === 'in_stock'
-            ? product.inStock
-            : !product.inStock),
+          (canAccessElite || product.collectionTier !== 'LUXURY') &&
+          (query.availability === 'all' ||
+            (query.availability === 'in_stock'
+              ? product.inStock
+              : !product.inStock)),
       );
     const sorted =
       query.sort === 'rating'
@@ -286,7 +321,8 @@ export class ProductsService {
     });
   }
 
-  async getFeatured() {
+  async getFeatured(userId?: string) {
+    const canAccessElite = await this.eliteAccess.canAccess(userId);
     const products = await this.prisma.product.findMany({
       where: PUBLISHED_PRODUCT_FILTER,
       include: PRODUCT_INCLUDE,
@@ -294,12 +330,16 @@ export class ProductsService {
     });
     return products
       .map(toPublicProduct)
-      .filter((product) => product.inStock)
+      .filter(
+        (product) =>
+          product.inStock &&
+          (canAccessElite || product.collectionTier !== 'LUXURY'),
+      )
       .sort((a, b) => b.rating - a.rating)
       .slice(0, 12);
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, userId?: string) {
     const product = await this.prisma.product.findFirst({
       where: { id, ...PUBLISHED_PRODUCT_FILTER },
       include: PRODUCT_INCLUDE,
@@ -308,11 +348,15 @@ export class ProductsService {
     if (!product || availableQuantity(product) <= 0) {
       throw new NotFoundException('Product not found.');
     }
+    await this.eliteAccess.assertPublicProductAccess(
+      userId,
+      product.sellerMetadata,
+    );
 
     return toPublicProduct(product);
   }
 
-  async getRecommendations(id: string) {
+  async getRecommendations(id: string, userId?: string) {
     const current = await this.prisma.product.findFirst({
       where: { id, ...PUBLISHED_PRODUCT_FILTER },
       include: PRODUCT_INCLUDE,
@@ -321,6 +365,11 @@ export class ProductsService {
     if (!current || availableQuantity(current) <= 0) {
       throw new NotFoundException('Product not found.');
     }
+    await this.eliteAccess.assertPublicProductAccess(
+      userId,
+      current.sellerMetadata,
+    );
+    const canAccessElite = await this.eliteAccess.canAccess(userId);
 
     const siblingCategoryParentId =
       current.category.parentId ?? current.categoryId;
@@ -348,7 +397,10 @@ export class ProductsService {
 
     const uniqueProducts = new Map<string, ProductWithDetails>();
     for (const product of candidates) {
-      if (availableQuantity(product) > 0) {
+      if (
+        availableQuantity(product) > 0 &&
+        (canAccessElite || !isLuxuryProductMetadata(product.sellerMetadata))
+      ) {
         uniqueProducts.set(product.id, product);
       }
     }

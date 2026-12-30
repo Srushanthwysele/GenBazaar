@@ -21,6 +21,10 @@ import { Throttle } from '@nestjs/throttler';
 import type { AuthUser } from './auth/auth-user.interface';
 import { CurrentUser } from './auth/current-user.decorator';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
+import { OptionalCurrentUser } from './auth/optional-current-user.decorator';
+import { OptionalJwtAuthGuard } from './auth/optional-jwt-auth.guard';
+import { AuthModule } from './auth.module';
+import { EliteModule } from './elite.module';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ReviewsService } from './reviews.service';
 
@@ -42,8 +46,12 @@ export class ReviewsController {
   }
 
   @Get('products/:productId')
-  findByProduct(@Param('productId', new ParseUUIDPipe()) productId: string) {
-    return this.reviews.findByProduct(productId);
+  @UseGuards(OptionalJwtAuthGuard)
+  findByProduct(
+    @Param('productId', new ParseUUIDPipe()) productId: string,
+    @OptionalCurrentUser() user?: AuthUser,
+  ) {
+    return this.reviews.findByProduct(productId, user?.id);
   }
 
   @Get('products/:productId/eligible-order-items')
@@ -89,5 +97,9 @@ export class ReviewsController {
   }
 }
 
-@Module({ controllers: [ReviewsController], providers: [ReviewsService] })
+@Module({
+  imports: [AuthModule, EliteModule],
+  controllers: [ReviewsController],
+  providers: [ReviewsService],
+})
 export class ReviewsModule {}

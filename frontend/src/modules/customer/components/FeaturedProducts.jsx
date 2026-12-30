@@ -10,6 +10,7 @@ import { getDemoProductCategoryFallbackImagePath } from "../demoProductCatalog.j
 import { MarketplaceDemoContext } from "../../../marketplaceContext";
 import { getEstimatedDeliveryDate, getMockDeliveryDetails } from "../../../services/cartPricing";
 import VirtualTryOn from "./VirtualTryOn";
+import { getProductCollectionTier } from "../catalogueCollections";
 
 const demoCatalog = [
   ["Mobiles", [["Smartphone", 14999, 17999], ["Mobile power bank", 999, 1299], ["Mobile charger", 699, 899], ["Phone case", 299, 499]]],
@@ -82,7 +83,7 @@ export function createDemoFeaturedProducts(categories, sellers) {
 }
 
 function ProductPrice({ product }) {
-  const discount = product.originalPrice > product.price
+  const discount = !product.isDemoListing && !product.isDemoCollectionListing && product.originalPrice > product.price
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
     : 0;
   return (
@@ -155,10 +156,13 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
     : "Choose a location for delivery estimate";
   const hasAlternateImage = Boolean(product.hoverImage && !alternateImageFailed);
   const fallbackImage = product.isDemoListing && product.categoryId
-    ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+    ? getDemoProductCategoryFallbackImagePath(product.sourceCategoryId || product.categoryId)
     : null;
   const isOutOfStock = product.inStock === false || (Number.isFinite(product.stock) && product.stock <= 0);
   const isPurchaseRestricted = product.isPurchaseRestricted === true;
+  const collectionTier = product.isDemoCollectionListing || !product.isDemoListing
+    ? getProductCollectionTier(product)
+    : "STANDARD";
 
   useEffect(() => () => window.clearTimeout(addTimer.current), []);
   useEffect(() => {
@@ -176,13 +180,17 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
 
   function openProduct(event) {
     if (event.target.closest("button, a")) return;
-    navigate(`/product/${product.id}`);
+    navigate(`/product/${product.id}`, {
+      state: product.isDemoCollectionListing ? { demoCollectionProduct: product } : undefined,
+    });
   }
 
   function handleKeyDown(event) {
     if (event.key === "Enter" && event.target === event.currentTarget) {
       event.preventDefault();
-      navigate(`/product/${product.id}`);
+      navigate(`/product/${product.id}`, {
+        state: product.isDemoCollectionListing ? { demoCollectionProduct: product } : undefined,
+      });
     }
   }
 
@@ -205,6 +213,8 @@ export function FeaturedProductCard({ fashion, product, onAdd, isWishlisted, onT
     <article ref={cardRef} className="featured-product-card" tabIndex={0} role="link" aria-label={`View ${product.name}`} onClick={openProduct} onKeyDown={handleKeyDown}>
       <div className="featured-product-image">
         {product.isHealthcareDemo && <span className="healthcare-demo-badge">DEMO</span>}
+        {product.isDemoCollectionListing && <span className="collection-demo-badge">DEMO SAMPLE</span>}
+        {collectionTier !== "STANDARD" && <span className={`product-collection-badge tier-${collectionTier.toLowerCase()}`}>{collectionTier === "LUXURY" ? "Luxe" : "Premium"}</span>}
         <VirtualTryOn product={product} user={cartState?.user} onAdd={handleAdd} compact />
         <div className={`featured-product-media${hasAlternateImage ? " has-hover-image" : ""}`}>
           {imageSource && !imageFailed ? (

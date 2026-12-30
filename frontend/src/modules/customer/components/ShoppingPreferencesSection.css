@@ -1,0 +1,13 @@
+.shopping-mode-options { display: grid; gap: 10px; margin: 22px 0; padding: 0; border: 0; }
+.shopping-mode-options legend { margin-bottom: 10px; color: var(--deep-olive); font-size: 13px; font-weight: 800; }
+.shopping-mode-option { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fffdf8; cursor: pointer; }
+.shopping-mode-option.is-selected { border-color: var(--olive); background: #f1f4eb; }
+.shopping-mode-option:has(input:disabled) { opacity: .66; cursor: not-allowed; }
+.shopping-mode-option input { margin-top: 3px; accent-color: var(--deep-olive); }
+.shopping-mode-option span { display: grid; gap: 4px; }
+.shopping-mode-option strong { color: var(--deep-olive); }
+.shopping-mode-option small { color: var(--muted); line-height: 1.5; }
+.shopping-preferences-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.shopping-preferences-notice { padding: 12px 14px; border: 1px solid #e6dfc9; border-radius: 10px; background: #fbf7e9; color: #514a35; font-size: 13px; }
+.shopping-preferences-notice a { color: var(--deep-olive); font-weight: 800; }
+@media (min-width: 760px) { .shopping-mode-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

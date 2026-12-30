@@ -12,6 +12,14 @@ export function updateAdminCustomerStatus(customerId, status, details = {}) {
   });
 }
 
+export function updateAdminEliteMembership(customerId, status) {
+  return apiRequest(`/admin/customers/${encodeURIComponent(customerId)}/elite-membership`, {
+    method: "PATCH",
+    body: { status },
+    authenticated: true,
+  });
+}
+
 export function listAdminSellers() {
   return apiRequest("/admin/sellers", { authenticated: true });
 }
@@ -54,6 +62,14 @@ export function updateAdminProductStatus(productId, status, reason, expectedUpda
       expectedUpdatedAt,
       ...(reason ? { reason } : {}),
     },
+    authenticated: true,
+  });
+}
+
+export function updateAdminProductCollectionTier(productId, collectionTier, expectedUpdatedAt) {
+  return apiRequest(`/admin/products/${productId}/collection-tier`, {
+    method: "PATCH",
+    body: { collectionTier, expectedUpdatedAt },
     authenticated: true,
   });
 }

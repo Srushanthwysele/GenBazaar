@@ -106,6 +106,20 @@ enum ReviewStatus {
   HIDDEN
 }
 
+enum CustomerShoppingMode {
+  EVERYDAY
+  PREMIUM
+  LUXURY
+  ALL
+}
+
+enum EliteMembershipStatus {
+  NOT_ENROLLED
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+}
+
 enum VirtualTryOnStatus {
   QUEUED
   PROCESSING
@@ -178,12 +192,15 @@ model AdminProfile {
 }
 
 model CustomerProfile {
-  id     String @id @default(uuid()) @db.Uuid
-  userId String @unique @db.Uuid
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  carts  Cart[]
-  orders Order[]
-  wishlistEntries WishlistEntry[]
+  id                     String                 @id @default(uuid()) @db.Uuid
+  userId                 String                 @unique @db.Uuid
+  shoppingMode           CustomerShoppingMode   @default(EVERYDAY)
+  eliteMembershipStatus  EliteMembershipStatus @default(NOT_ENROLLED)
+  eliteActivatedAt       DateTime?
+  user                   User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  carts                  Cart[]
+  orders                 Order[]
+  wishlistEntries        WishlistEntry[]
 }
 
 model SellerProfile {

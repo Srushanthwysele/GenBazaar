@@ -7,6 +7,7 @@ import {
 import {
   BusinessActivationStatus,
   BusinessStatus,
+  EliteMembershipStatus,
   OrderStatus,
   PaymentStatus,
   ProductStatus,
@@ -418,7 +419,12 @@ export class AdminService {
         status: true,
         createdAt: true,
         customerProfile: {
-          select: { _count: { select: { orders: true } } },
+          select: {
+            shoppingMode: true,
+            eliteMembershipStatus: true,
+            eliteActivatedAt: true,
+            _count: { select: { orders: true } },
+          },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -458,6 +464,11 @@ export class AdminService {
         status: customer.status.toLowerCase(),
         registeredAt: customer.createdAt.toISOString(),
         orders: customer.customerProfile?._count.orders ?? 0,
+        shoppingMode: customer.customerProfile?.shoppingMode ?? 'EVERYDAY',
+        eliteMembershipStatus:
+          customer.customerProfile?.eliteMembershipStatus ?? 'NOT_ENROLLED',
+        eliteActivatedAt:
+          customer.customerProfile?.eliteActivatedAt?.toISOString() ?? null,
         suspension:
           customer.status === UserStatus.SUSPENDED &&
           latestAudit?.action === 'Customer suspended'
@@ -521,6 +532,48 @@ export class AdminService {
       });
     });
     return { customerId, status: input.status };
+  }
+
+  async updateEliteMembership(
+    customerId: string,
+    status: 'NOT_ENROLLED' | 'ACTIVE' | 'SUSPENDED',
+    actor: AuthUser,
+  ) {
+    const membershipStatus: Record<
+      'NOT_ENROLLED' | 'ACTIVE' | 'SUSPENDED',
+      EliteMembershipStatus
+    > = {
+      NOT_ENROLLED: EliteMembershipStatus.NOT_ENROLLED,
+      ACTIVE: EliteMembershipStatus.ACTIVE,
+      SUSPENDED: EliteMembershipStatus.SUSPENDED,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      const profile = await tx.customerProfile.findUnique({
+        where: { userId: customerId },
+        select: { id: true, eliteMembershipStatus: true },
+      });
+      if (!profile) throw new NotFoundException('Customer account not found.');
+
+      await tx.customerProfile.update({
+        where: { id: profile.id },
+        data: {
+          eliteMembershipStatus: membershipStatus[status],
+          eliteActivatedAt: status === 'ACTIVE' ? new Date() : null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'Customer Elite membership updated',
+          record: customerId,
+          details: JSON.stringify({
+            previousStatus: profile.eliteMembershipStatus,
+            status,
+          }),
+        },
+      });
+    });
+    return { customerId, status };
   }
 
   async listSellers(includeVerificationDetails = false) {
@@ -1283,6 +1336,21 @@ export class AdminService {
         id: product.id,
         name: product.name,
         updatedAt: product.updatedAt.toISOString(),
+        brand:
+          product.sellerMetadata &&
+          typeof product.sellerMetadata === 'object' &&
+          !Array.isArray(product.sellerMetadata) &&
+          typeof product.sellerMetadata.brand === 'string'
+            ? product.sellerMetadata.brand
+            : '',
+        collectionTier:
+          product.sellerMetadata &&
+          typeof product.sellerMetadata === 'object' &&
+          !Array.isArray(product.sellerMetadata) &&
+          (product.sellerMetadata.collectionTier === 'PREMIUM' ||
+            product.sellerMetadata.collectionTier === 'LUXURY')
+            ? product.sellerMetadata.collectionTier
+            : 'STANDARD',
         seller: product.business.name,
         sellerId: product.business.seller.userId,
         category: product.category.name,
@@ -1408,6 +1476,61 @@ export class AdminService {
       });
     });
     return { productId, status };
+  }
+
+  async updateProductCollectionTier(
+    productId: string,
+    collectionTier: 'STANDARD' | 'PREMIUM' | 'LUXURY',
+    actor: AuthUser,
+    expectedUpdatedAt: string,
+  ) {
+    const expectedDate = new Date(expectedUpdatedAt);
+    if (Number.isNaN(expectedDate.getTime())) {
+      throw new BadRequestException('A valid product version is required.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, updatedAt: true, sellerMetadata: true },
+      });
+      if (!product) throw new NotFoundException('Product not found.');
+      if (product.updatedAt.getTime() !== expectedDate.getTime()) {
+        throw new ConflictException(
+          'This product changed after you opened it. Refresh the review queue.',
+        );
+      }
+
+      const metadata =
+        product.sellerMetadata &&
+        typeof product.sellerMetadata === 'object' &&
+        !Array.isArray(product.sellerMetadata)
+          ? { ...product.sellerMetadata }
+          : {};
+      if (collectionTier === 'STANDARD') delete metadata.collectionTier;
+      else metadata.collectionTier = collectionTier;
+
+      const updated = await tx.product.updateMany({
+        where: { id: product.id, updatedAt: product.updatedAt },
+        data: { sellerMetadata: metadata },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'This product changed while the collection tier was being updated. Refresh the review queue.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'Product collection tier updated',
+          record: product.id,
+          details: JSON.stringify({ collectionTier }),
+        },
+      });
+    });
+
+    return { productId, collectionTier };
   }
 
   async listOrders() {

@@ -1,41 +1,57 @@
 import { getActiveSearchFacetChips, getSearchFacetOptions } from "../searchFacets";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { useState } from "react";
 
 const ratings = [4, 3, 2, 1];
 const discounts = [10, 20, 30, 50, 70];
 
-export default function SearchFilters({ products, searchParams, onChange, onClear }) {
+export default function SearchFilters({ products, searchParams, onChange, onClear, layout = "default" }) {
   const options = getSearchFacetOptions(products);
   const chips = getActiveSearchFacetChips(searchParams, options);
+  const [brandSearch, setBrandSearch] = useState("");
   const update = (key, value) => onChange((params) => {
     if (value) params.set(key, value);
     else params.delete(key);
   });
+  const toggle = (key, value, checked) => onChange((params) => {
+    const selected = params.getAll(key).filter((item) => item !== value);
+    if (checked) selected.push(value);
+    params.delete(key);
+    selected.forEach((item) => params.append(key, item));
+  });
+  const facetGroup = (key, label, values, searchable = false) => {
+    if (!values.length) return null;
+    const selected = searchParams.getAll(key);
+    const filteredValues = searchable
+      ? values.filter((value) => value.toLocaleLowerCase().includes(brandSearch.toLocaleLowerCase()))
+      : values;
+    return <details className="search-facet-group" key={key}>
+      <summary>{label}{selected.length > 0 && <span>{selected.length} selected</span>}</summary>
+      {searchable && <input className="search-facet-search" aria-label={`Search ${label.toLocaleLowerCase()}`} placeholder={`Search ${label.toLocaleLowerCase()}`} value={brandSearch} onChange={(event) => setBrandSearch(event.target.value)} />}
+      <div className="search-facet-options">
+        {filteredValues.map((value) => {
+          const item = typeof value === "string" ? { value, label: value } : value;
+          return <label key={item.value} className="search-facet-option">
+            <input type="checkbox" checked={selected.includes(item.value)} onChange={(event) => toggle(key, item.value, event.target.checked)} />
+            <span>{item.label}</span>
+          </label>;
+        })}
+      </div>
+    </details>;
+  };
 
   return (
-    <section className="search-facets" aria-label="Search filters">
-      <details>
+    <section className={`search-facets${layout === "sidebar" ? " search-facets-sidebar" : ""}`} aria-label="Search filters">
+      <details open={layout === "sidebar"}>
         <summary>Filter results{chips.length > 0 && <span>{chips.length} active</span>}</summary>
         <div className="search-facets-controls">
-          {options.categories.length > 1 && <label>Category
-            <select aria-label="Filter by category" value={searchParams.get("sf.category") || ""} onChange={(event) => update("sf.category", event.target.value)}>
-              <option value="">All categories</option>
-              {options.categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </label>}
-          {options.subcategories.length > 1 && <label>Subcategory
-            <select aria-label="Filter by subcategory" value={searchParams.get("sf.subcategory") || ""} onChange={(event) => update("sf.subcategory", event.target.value)}>
-              <option value="">All subcategories</option>
-              {options.subcategories.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>}
-          {options.brands.length > 0 && <label>Brand
-            <select aria-label="Filter by brand" value={searchParams.get("sf.brand") || ""} onChange={(event) => update("sf.brand", event.target.value)}>
-              <option value="">All brands</option>
-              {options.brands.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>}
-          <label>Minimum price<input type="number" min="0" inputMode="numeric" aria-label="Search minimum price" value={searchParams.get("sf.minPrice") || ""} onChange={(event) => update("sf.minPrice", event.target.value)} placeholder="Any" /></label>
-          <label>Maximum price<input type="number" min="0" inputMode="numeric" aria-label="Search maximum price" value={searchParams.get("sf.maxPrice") || ""} onChange={(event) => update("sf.maxPrice", event.target.value)} placeholder="Any" /></label>
+          {facetGroup("sf.category", "Category", options.categories)}
+          {facetGroup("sf.subcategory", "Subcategory", options.subcategories)}
+          {facetGroup("sf.productType", "Product type", options.productTypes)}
+          {facetGroup("sf.brand", "Brand", options.brands, true)}
+          {facetGroup("sf.collectionTier", "Collection tier", options.collectionTiers)}
+          <label>Minimum price<input type="number" min="0" max={options.maximumPrice ?? undefined} inputMode="numeric" aria-label="Search minimum price" value={searchParams.get("sf.minPrice") || ""} onChange={(event) => update("sf.minPrice", event.target.value)} placeholder={options.minimumPrice == null ? "Any" : formatCurrency(options.minimumPrice)} /></label>
+          <label>Maximum price<input type="number" min="0" max={options.maximumPrice ?? undefined} inputMode="numeric" aria-label="Search maximum price" value={searchParams.get("sf.maxPrice") || ""} onChange={(event) => update("sf.maxPrice", event.target.value)} placeholder={options.maximumPrice == null ? "Any" : formatCurrency(options.maximumPrice)} /></label>
           {options.hasRatings && <label>Customer rating
             <select aria-label="Filter by customer rating" value={searchParams.get("sf.rating") || ""} onChange={(event) => update("sf.rating", event.target.value)}>
               <option value="">Any rating</option>
@@ -56,22 +72,21 @@ export default function SearchFilters({ products, searchParams, onChange, onClea
             </select>
           </label>}
           {options.hasLocalSellers && <label className="search-facets-checkbox"><input type="checkbox" checked={searchParams.get("sf.localSeller") === "1"} onChange={(event) => update("sf.localSeller", event.target.checked ? "1" : "")} />Local sellers</label>}
-          {options.sizes.length > 0 && <label>Size
-            <select aria-label="Filter by size" value={searchParams.get("sf.size") || ""} onChange={(event) => update("sf.size", event.target.value)}>
-              <option value="">All sizes</option>
-              {options.sizes.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>}
-          {options.colors.length > 0 && <label>Colour
-            <select aria-label="Filter by colour" value={searchParams.get("sf.color") || ""} onChange={(event) => update("sf.color", event.target.value)}>
-              <option value="">All colours</option>
-              {options.colors.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>}
+          {facetGroup("sf.size", "Size", options.sizes)}
+          {facetGroup("sf.color", "Colour", options.colors)}
+          {facetGroup("sf.material", "Material", options.materials)}
+          {facetGroup("sf.pattern", "Pattern", options.patterns)}
+          {facetGroup("sf.fit", "Fit", options.fits)}
+          {facetGroup("sf.occasion", "Occasion", options.occasions)}
+          {facetGroup("sf.gender", "For", options.genders)}
         </div>
       </details>
       {chips.length > 0 && <div className="search-facet-chips" aria-label="Active search filters">
-        {chips.map((chip) => <button key={chip.key} type="button" aria-label={`Remove ${chip.label} filter`} onClick={() => update(chip.key, "")}>{chip.label} <span aria-hidden="true">×</span></button>)}
+        {chips.map((chip) => <button key={chip.id} type="button" aria-label={`Remove ${chip.label} filter`} onClick={() => onChange((params) => {
+          const remaining = params.getAll(chip.key).filter((value) => value !== chip.value);
+          params.delete(chip.key);
+          remaining.forEach((value) => params.append(chip.key, value));
+        })}>{chip.label} <span aria-hidden="true">×</span></button>)}
         <button type="button" onClick={onClear}>Clear all filters</button>
       </div>}
     </section>

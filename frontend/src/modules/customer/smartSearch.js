@@ -5,6 +5,12 @@ import {
   matchesCategoryGroupProduct,
   matchesCategorySubcategoryProduct,
 } from "./categoryNavigation.js";
+import {
+  brandSlug,
+  COLLECTION_TIERS,
+  getCatalogueBrands,
+  getProductCollectionTier,
+} from "./catalogueCollections.js";
 
 const RECENT_SEARCHES_KEY = "genbazaar:recent-searches";
 const MAX_RECENT_SEARCHES = 8;
@@ -205,11 +211,14 @@ function priceSearchProductText(product) {
     product?.gender, product?.intendedUser, product?.color, product?.colour, product?.size,
     product?.sizes, product?.material, product?.fabric, product?.pattern, product?.fit,
     product?.occasion, product?.style, product?.keywords, product?.tags, product?.attributes,
+    product?.collectionSearchTerms,
     product?.specifications, product?.variants, product?.options, product?.sizeChart,
     product?.fashionSizeChart,
   ].map((value) => flattenSearchData(value)).filter(Boolean);
   return [
     product?.name, product?.productType, product?.category, product?.categoryId, product?.brand,
+    product?.collectionTier === "PREMIUM" ? "premium collection" : "",
+    product?.collectionTier === "LUXURY" ? "luxe luxury collection" : "",
     ...attributes, productTaxonomyText(product),
   ].filter(Boolean).join(" ");
 }
@@ -599,6 +608,111 @@ export function searchCatalogue(query, { products = [], categories = [] } = {}) 
         || left.label.localeCompare(right.label);
     })
     .slice(0, MAX_SUGGESTIONS);
+}
+
+export function searchCatalogueBrands(query, { products = [], limit = 3 } = {}) {
+  const normalizedQuery = normalize(query);
+  if (!normalizedQuery) return [];
+  return getCatalogueBrands(products, { includeDemoCollectionListings: true })
+    .map((brand) => ({
+      type: "brand",
+      label: brand.name,
+      parentCategory: "Listed brand",
+      href: `/brand/${encodeURIComponent(brandSlug(brand.name))}`,
+      score: relevance(normalizedQuery, [brand.name]),
+    }))
+    .filter((brand) => brand.score > 0)
+    .sort((left, right) => right.score - left.score || left.label.localeCompare(right.label))
+    .slice(0, Math.max(0, limit))
+    .map(({ score, ...brand }) => brand);
+}
+
+export function searchCatalogueCollections(query, { products = [], limit = 2 } = {}) {
+  const text = String(query ?? "").trim();
+  const normalizedQuery = normalize(text);
+  if (!normalizedQuery) return [];
+  const tier = /\b(?:luxe|luxury)\b/i.test(text)
+    ? COLLECTION_TIERS.LUXURY
+    : /\bpremium\b/i.test(text) ? COLLECTION_TIERS.PREMIUM : "";
+  const productQuery = text
+    .replace(/\b(?:premium|luxe|luxury|designer)\b/gi, " ")
+    .replace(/\b(?:products?|items?)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const isDesignerHandbagSearch = /\bdesigner\b/i.test(text)
+    && /\b(?:handbags?|purses?|clutches?)\b/i.test(text);
+  if (!tier && !isDesignerHandbagSearch) return [];
+  const intent = parsePriceSearchQuery(productQuery, { products });
+  const baseProducts = products.filter((product) => {
+    const productTier = getProductCollectionTier(product);
+    return (productTier === COLLECTION_TIERS.PREMIUM || productTier === COLLECTION_TIERS.LUXURY)
+      && (!tier || productTier === tier)
+      && (!product?.isDemoListing || product?.isDemoCollectionListing);
+  });
+  const tierGroups = isDesignerHandbagSearch
+    ? []
+    : tier
+    ? [[tier, baseProducts]]
+    : [
+      [COLLECTION_TIERS.PREMIUM, baseProducts.filter((product) => getProductCollectionTier(product) === COLLECTION_TIERS.PREMIUM)],
+      [COLLECTION_TIERS.LUXURY, baseProducts.filter((product) => getProductCollectionTier(product) === COLLECTION_TIERS.LUXURY)],
+    ];
+  const suggestions = [];
+
+  for (const [collectionTier, collectionProducts] of tierGroups) {
+    if (!collectionProducts.length) continue;
+    const matchingProducts = intent.productQuery
+      ? collectionProducts.filter((product) => matchesSearchQuery(intent, product))
+      : collectionProducts;
+    if (!matchingProducts.length) continue;
+    const params = new URLSearchParams();
+    if (productQuery) params.set("q", productQuery);
+    if (intent.minPrice !== null) params.set("sf.minPrice", String(intent.minPrice));
+    if (intent.maxPrice !== null) params.set("sf.maxPrice", String(intent.maxPrice));
+    if (intent.sortByPrice) params.set("sort", "price-low");
+    const baseLabel = collectionTier === COLLECTION_TIERS.LUXURY ? "Luxe collection" : "Premium collection";
+    const label = intent.productQuery ? `${baseLabel}: ${intent.productQuery}` : baseLabel;
+    const path = collectionTier === COLLECTION_TIERS.LUXURY ? "/luxe" : "/premium";
+    const isDemo = matchingProducts.every((product) => product?.isDemoCollectionListing);
+    const collectionTerm = collectionTier === COLLECTION_TIERS.LUXURY
+      ? (/\bluxe\b/i.test(text) ? "luxe" : "luxury")
+      : "premium";
+    const collectionAliases = collectionTier === COLLECTION_TIERS.LUXURY ? "luxe luxury" : "premium";
+    suggestions.push({
+      type: "collection",
+      label,
+      parentCategory: `${matchingProducts.length} ${isDemo ? "demo " : ""}${matchingProducts.length === 1 ? "product" : "products"}`,
+      href: `${path}${params.size ? `?${params.toString()}` : ""}`,
+      score: relevance(`${collectionTerm} ${intent.productQuery}`.trim(), [baseLabel, collectionAliases, intent.productQuery]),
+    });
+  }
+
+  if (!tier && /\bdesigner\b/i.test(text) && /\b(?:handbags?|purses?|clutches?)\b/i.test(text)) {
+    const handbagProducts = products.filter((product) => product?.isDemoCollectionListing
+      && product?.categoryId === "handbags");
+    const matchingHandbags = intent.productQuery
+      ? handbagProducts.filter((product) => matchesSearchQuery(intent, product))
+      : handbagProducts;
+    if (matchingHandbags.length) {
+      const params = new URLSearchParams({ q: intent.productQuery || "handbags", "sf.category": "handbags" });
+      if (intent.minPrice !== null) params.set("sf.minPrice", String(intent.minPrice));
+      if (intent.maxPrice !== null) params.set("sf.maxPrice", String(intent.maxPrice));
+      if (intent.sortByPrice) params.set("sort", "price-low");
+      suggestions.push({
+        type: "collection",
+        label: "Handbags",
+        parentCategory: `${matchingHandbags.length} matching demo ${matchingHandbags.length === 1 ? "product" : "products"}`,
+        href: `/premium?${params.toString()}`,
+        score: relevance(normalizedQuery, ["designer handbags"]),
+      });
+    }
+  }
+
+  return suggestions
+    .filter((suggestion) => suggestion.score > 0)
+    .sort((left, right) => right.score - left.score || left.label.localeCompare(right.label))
+    .slice(0, Math.max(0, limit))
+    .map(({ score, ...suggestion }) => suggestion);
 }
 
 export function getRelatedSearchCategories(query, { products = [], categories = [], limit = 4 } = {}) {

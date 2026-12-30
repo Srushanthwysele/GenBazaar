@@ -140,6 +140,42 @@ describe('AdminService', () => {
     ]);
   });
 
+  it('updates a product collection tier with optimistic concurrency and an audit record', async () => {
+    const updatedAt = new Date('2026-12-01T00:00:00.000Z');
+    const productId = '00000000-0000-4000-8000-000000000020';
+    transaction.product.findUnique.mockResolvedValue({
+      id: productId,
+      updatedAt,
+      sellerMetadata: { brand: 'Listed brand', sellerNote: 'Original metadata' },
+    });
+    transaction.product.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.updateProductCollectionTier(
+      productId,
+      'PREMIUM',
+      actor,
+      updatedAt.toISOString(),
+    )).resolves.toEqual({ productId, collectionTier: 'PREMIUM' });
+
+    expect(transaction.product.updateMany).toHaveBeenCalledWith({
+      where: { id: productId, updatedAt },
+      data: {
+        sellerMetadata: {
+          brand: 'Listed brand',
+          sellerNote: 'Original metadata',
+          collectionTier: 'PREMIUM',
+        },
+      },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'Product collection tier updated',
+        actorId: actor.id,
+        details: JSON.stringify({ collectionTier: 'PREMIUM' }),
+      }),
+    }));
+  });
+
   it('revokes customer refresh tokens and audits suspension', async () => {
     transaction.user.findFirst.mockResolvedValue({
       id: '00000000-0000-4000-8000-000000000001',

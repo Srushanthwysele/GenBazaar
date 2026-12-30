@@ -41,6 +41,8 @@ test("search facet options are catalogue-backed and include available variant at
   assert.deepEqual(options.sizes, ["L", "M"]);
   assert.deepEqual(options.colors, ["Blue", "Olive"]);
   assert.equal(options.hasLocalSellers, true);
+  assert.equal(options.minimumPrice, 400);
+  assert.equal(options.maximumPrice, 600);
 });
 
 test("search facets combine category, price, brand, rating, discount and stock constraints", () => {
@@ -54,4 +56,13 @@ test("out-of-stock search facet can select unavailable products", () => {
   const params = new URLSearchParams("sf.availability=out-of-stock");
   assert.equal(matchesSearchFacets(products[0], params), false);
   assert.equal(matchesSearchFacets(products[1], params), true);
+});
+
+test("repeated facet values use OR within a facet and AND across facets", () => {
+  const params = new URLSearchParams("sf.brand=Daily+Basics&sf.brand=Everyday&sf.size=M&sf.size=L");
+  assert.equal(matchesSearchFacets(products[0], params), true);
+  assert.equal(matchesSearchFacets(products[1], params), true);
+  params.append("sf.color", "Blue");
+  assert.equal(matchesSearchFacets(products[0], params), false);
+  assert.equal(getActiveSearchFacetChips(params, getSearchFacetOptions(products)).length, 5);
 });

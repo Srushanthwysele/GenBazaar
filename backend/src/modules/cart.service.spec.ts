@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { CartService } from './cart.service';
+import { EliteAccessService } from './elite-access.service';
 
 const userId = '00000000-0000-4000-8000-000000000001';
 const customerId = '00000000-0000-4000-8000-000000000002';
@@ -92,7 +93,10 @@ function createService() {
     ),
   };
   return {
-    service: new CartService(prisma as unknown as PrismaService),
+    service: new CartService(prisma as unknown as PrismaService, {
+      canAccess: jest.fn().mockResolvedValue(true),
+      assertProductAccess: jest.fn().mockResolvedValue(undefined),
+    } as unknown as EliteAccessService),
     prisma,
     tx,
   };

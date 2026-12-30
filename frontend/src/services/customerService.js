@@ -12,6 +12,25 @@ export function updateCustomerProfile(profile) {
   });
 }
 
+export function getCustomerShoppingPreferences() {
+  return apiRequest("/customers/me/shopping-preferences", { authenticated: true });
+}
+
+export function updateCustomerShoppingPreferences(shoppingMode) {
+  return apiRequest("/customers/me/shopping-preferences", {
+    method: "PATCH",
+    body: { shoppingMode },
+    authenticated: true,
+  });
+}
+
+export function activateCustomerEliteMembership() {
+  return apiRequest("/customers/me/elite-membership", {
+    method: "POST",
+    authenticated: true,
+  });
+}
+
 export function getCustomerAddresses() {
   return apiRequest("/customers/me/addresses", { authenticated: true });
 }

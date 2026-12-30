@@ -31,7 +31,7 @@ describe('ProductsController', () => {
     productsService.findOne.mockResolvedValue(product);
 
     await expect(controller.findOne('product-id')).resolves.toBe(product);
-    expect(productsService.findOne).toHaveBeenCalledWith('product-id');
+    expect(productsService.findOne).toHaveBeenCalledWith('product-id', undefined);
   });
 
   it('returns catalogue listings from the service', async () => {
@@ -56,6 +56,7 @@ describe('ProductsController', () => {
     );
     expect(productsService.getRecommendations).toHaveBeenCalledWith(
       'product-id',
+      undefined,
     );
   });
 });

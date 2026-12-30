@@ -33,11 +33,13 @@ export function cartEntryFromApi(item) {
 
 export function cartFromApi(cart) {
   const items = Array.isArray(cart?.items) ? cart.items.map(cartEntryFromApi) : [];
+  const restrictedItemsHidden = Number(cart?.restrictedItemsHidden) || 0;
   return {
     updatedAt: cart?.updatedAt || null,
     items,
     subtotal: Number(cart?.subtotal) || 0,
     discount: Number(cart?.discount) || 0,
     total: Number(cart?.total) || 0,
+    ...(restrictedItemsHidden > 0 ? { restrictedItemsHidden } : {}),
   };
 }

@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
 import { ReviewsService } from './reviews.service';
+import { EliteAccessService } from './elite-access.service';
 
 describe('ReviewsService', () => {
   let service: ReviewsService;
@@ -23,6 +24,12 @@ describe('ReviewsService', () => {
       providers: [
         ReviewsService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: EliteAccessService,
+          useValue: {
+            assertPublicProductAccess: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
     service = module.get(ReviewsService);
@@ -52,6 +59,7 @@ describe('ReviewsService', () => {
   });
 
   it('rejects review submission when the customer has no eligible purchase', async () => {
+    prisma.product.findFirst.mockResolvedValue({ sellerMetadata: {} });
     prisma.customerProfile.findUnique.mockResolvedValue({ id: 'customer-profile' });
     prisma.orderItem.findFirst.mockResolvedValue(null);
 

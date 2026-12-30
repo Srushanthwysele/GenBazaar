@@ -77,3 +77,63 @@ export function getSimilarProducts(products, currentProduct, limit = 12) {
     .slice(0, limit)
     .map(({ product }) => product);
 }
+
+export function getPersonalizedProducts(products, signals, {
+  categories = [],
+  brands = [],
+  minPrice,
+  maxPrice,
+  shoppingMode = "EVERYDAY",
+  allowLuxury = false,
+  excludeIds = [],
+  limit = 8,
+} = {}) {
+  if (!Array.isArray(products) || !Array.isArray(signals) || limit <= 0) return [];
+
+  const categoryAffinity = new Map();
+  const brandAffinity = new Map();
+  for (const product of signals) {
+    const category = categoryKey(product);
+    const brand = normalized(product.brand);
+    if (category) categoryAffinity.set(category, (categoryAffinity.get(category) || 0) + 1);
+    if (brand) brandAffinity.set(brand, (brandAffinity.get(brand) || 0) + 1);
+  }
+
+  const selectedCategories = new Set(categories.map(normalized).filter(Boolean));
+  const selectedBrands = brands.map(normalized).filter(Boolean);
+  const excluded = new Set(excludeIds.map(String));
+  const hasMinimum = Number.isFinite(Number(minPrice));
+  const hasMaximum = Number.isFinite(Number(maxPrice));
+  const minimum = hasMinimum ? Number(minPrice) : null;
+  const maximum = hasMaximum ? Number(maxPrice) : null;
+  const mode = normalized(shoppingMode).toUpperCase();
+  const explicitBrands = new Set(selectedBrands);
+
+  return products
+    .filter((product) => {
+      if (!isAvailable(product) || excluded.has(String(product.id))) return false;
+      const tier = normalized(product.collectionTier).toUpperCase();
+      if (tier === "LUXURY" && mode === "EVERYDAY" && !allowLuxury) return false;
+      if (selectedCategories.size && !selectedCategories.has(categoryKey(product))) return false;
+      if (explicitBrands.size && !explicitBrands.has(normalized(product.brand))) return false;
+      const price = Number(product.price);
+      if (hasMinimum && (!Number.isFinite(price) || price < minimum)) return false;
+      if (hasMaximum && (!Number.isFinite(price) || price > maximum)) return false;
+      return true;
+    })
+    .map((product, index) => {
+      const category = categoryKey(product);
+      const brand = normalized(product.brand);
+      const tier = normalized(product.collectionTier).toUpperCase();
+      const tierPreference = mode === "PREMIUM" && tier === "PREMIUM"
+        || mode === "LUXURY" && tier === "LUXURY" ? 30 : 0;
+      const score = (categoryAffinity.get(category) || 0) * 100
+        + (brandAffinity.get(brand) || 0) * 75
+        + tierPreference
+        + popularity(product);
+      return { product, score, index };
+    })
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, limit)
+    .map(({ product }) => product);
+}

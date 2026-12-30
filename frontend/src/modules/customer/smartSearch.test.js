@@ -8,6 +8,8 @@ import {
   getRelatedSearchCategories,
   searchPartnerStores,
   searchCatalogue,
+  searchCatalogueBrands,
+  searchCatalogueCollections,
   searchPriceSuggestions,
   searchProducts,
 } from "./smartSearch.js";
@@ -321,4 +323,111 @@ test("partner suggestions are keyword-relevant and remain separate from product 
   assert.deepEqual(searchPartnerStores("Kisan fresh vegetables").map((partner) => partner.id), ["wysele-kisan"]);
   assert.deepEqual(searchPartnerStores("shoes under 500"), []);
   assert.deepEqual(searchPartnerStores("99"), []);
+});
+
+test("brand suggestions are derived from live catalogue listings and omit demo brands", () => {
+  const products = [
+    { id: "one", brand: "Listed Studio", isDemoListing: false },
+    { id: "two", brand: "Listed Studio", isDemoListing: false },
+    { id: "demo", brand: "Sample Brand", isDemoListing: true },
+  ];
+  assert.deepEqual(searchCatalogueBrands("listed", { products }), [{
+    type: "brand",
+    label: "Listed Studio",
+    parentCategory: "Listed brand",
+    href: "/brand/listed-studio",
+  }]);
+  assert.deepEqual(searchCatalogueBrands("sample", { products }), []);
+});
+
+test("collection suggestions require live administrator-assigned collection tiers", () => {
+  const products = [
+    { id: "premium", collectionTier: "PREMIUM", isDemoListing: false },
+    { id: "luxe", collectionTier: "LUXURY", isDemoListing: false },
+    { id: "demo", collectionTier: "PREMIUM", isDemoListing: true },
+  ];
+  assert.deepEqual(searchCatalogueCollections("premium", { products }), [{
+    type: "collection",
+    label: "Premium collection",
+    parentCategory: "1 product",
+    href: "/premium",
+  }]);
+  assert.deepEqual(searchCatalogueCollections("luxury", { products }), [{
+    type: "collection",
+    label: "Luxe collection",
+    parentCategory: "1 product",
+    href: "/luxe",
+  }]);
+  assert.deepEqual(searchCatalogueCollections("premium", { products: products.slice(2) }), []);
+});
+
+test("collection suggestions scope combined terms and prices to matching demo products", () => {
+  const products = [
+    {
+      id: "premium-shirt",
+      name: "Cotton Shirt",
+      productType: "Shirt",
+      category: "Men's Fashion",
+      categoryId: "mens-fashion",
+      price: 2500,
+      stock: 5,
+      brand: "DailyMrt Demo Atelier",
+      collectionTier: "PREMIUM",
+      isDemoListing: true,
+      isDemoCollectionListing: true,
+    },
+    {
+      id: "luxe-saree",
+      name: "Silk Saree",
+      productType: "Saree",
+      category: "Women's Fashion",
+      categoryId: "womens-fashion",
+      price: 4500,
+      stock: 5,
+      brand: "DailyMrt Demo Atelier",
+      collectionTier: "LUXURY",
+      isDemoListing: true,
+      isDemoCollectionListing: true,
+    },
+    {
+      id: "premium-shoes",
+      name: "Sports Shoes",
+      productType: "Shoes",
+      category: "Footwear",
+      categoryId: "footwear",
+      price: 3500,
+      stock: 5,
+      brand: "DailyMrt Demo Tread",
+      collectionTier: "PREMIUM",
+      isDemoListing: true,
+      isDemoCollectionListing: true,
+    },
+    {
+      id: "demo-bag",
+      name: "Handmade Jute Bag",
+      productType: "Handbag",
+      category: "Handbags",
+      categoryId: "handbags",
+      price: 1800,
+      stock: 5,
+      brand: "DailyMrt Demo Carry",
+      collectionTier: "PREMIUM",
+      collectionSearchTerms: ["designer handbags"],
+      isDemoListing: true,
+      isDemoCollectionListing: true,
+    },
+  ];
+
+  const shirts = searchCatalogueCollections("Premium shirts under 5000", { products });
+  assert.equal(shirts[0].label, "Premium collection: shirts");
+  assert.equal(shirts[0].href, "/premium?q=shirts+under+5000&sf.maxPrice=5000");
+  assert.equal(searchCatalogueCollections("Luxury sarees", { products })[0].href, "/luxe?q=sarees");
+  assert.equal(searchCatalogueCollections("Premium electronics", { products })[0], undefined);
+  assert.deepEqual(searchCatalogueCollections("Designer handbags", { products }), [{
+    type: "collection",
+    label: "Handbags",
+    parentCategory: "1 matching demo product",
+    href: "/premium?q=handbags&sf.category=handbags",
+  }]);
+  assert.equal(searchCatalogueBrands("demo tread", { products })[0].label, "DailyMrt Demo Tread");
 });

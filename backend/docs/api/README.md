@@ -11,6 +11,7 @@ Base URL: `/api/v1`
 - `GET /products`
 - `GET /products/:id`
 - `GET /products/:id/recommendations` (up to 12 in-stock, approved products from the same category or a sibling subcategory)
+- `GET /elite/policy` (`OPEN` by default; set `DAILYMRT_ELITE_ACCESS_MODE=RESTRICTED` to require an active Elite membership for Luxury-tier products)
 
 ## Authentication
 
@@ -27,6 +28,8 @@ Login/register/refresh responses include `accessToken`, `refreshToken`, `tokenTy
 ## Customer
 
 - `GET/PATCH /customers/me`
+- `GET/PATCH /customers/me/shopping-preferences` (account-persisted shopping mode and Elite membership state)
+- `POST /customers/me/elite-membership` (open mode activates immediately; restricted mode creates a pending request)
 - `GET/POST/PATCH/DELETE /customers/me/addresses`
 - `GET/POST/PATCH/DELETE /cart`
 - `POST /checkout`
@@ -77,6 +80,7 @@ The seller product editor reports image upload progress. Product image files are
 
 - `GET /admin/dashboard`
 - `GET/PATCH /admin/customers`
+- `PATCH /admin/customers/:id/elite-membership` (Super Admin or Operations Admin; set `NOT_ENROLLED`, `ACTIVE`, or `SUSPENDED`; audited)
 - `GET/PATCH /admin/sellers`
 - `GET /admin/verification` (`super_admin` and `verification_admin`)
 - `GET /admin/verification/documents/:documentId` (authorized verification Admin metadata)

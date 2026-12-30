@@ -4,9 +4,10 @@ import { VirtualTryOnController } from './virtual-try-on.controller';
 import { VirtualTryOnService } from './virtual-try-on.service';
 import { HuggingFaceTryOnProvider } from './virtual-try-on-huggingface.provider';
 import { LocalVirtualTryOnProvider } from './local-virtual-try-on.provider';
+import { EliteModule } from './elite.module';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, EliteModule],
   controllers: [VirtualTryOnController],
   providers: [VirtualTryOnService, HuggingFaceTryOnProvider, LocalVirtualTryOnProvider],
 })

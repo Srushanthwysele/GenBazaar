@@ -20,6 +20,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { PrismaService } from '../database/prisma.service';
+import { EliteAccessService } from './elite-access.service';
 
 type ReviewPhotoUpload = {
   buffer: Buffer;
@@ -72,14 +73,21 @@ function hasExpectedImageSignature(file: ReviewPhotoUpload) {
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eliteAccess: EliteAccessService,
+  ) {}
 
-  async findByProduct(productId: string) {
+  async findByProduct(productId: string, userId?: string) {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, ...PUBLIC_PRODUCT_FILTER },
-      select: { id: true },
+      select: { id: true, sellerMetadata: true },
     });
     if (!product) throw new NotFoundException('Product not found.');
+    await this.eliteAccess.assertPublicProductAccess(
+      userId,
+      product.sellerMetadata,
+    );
 
     const reviews = await this.prisma.review.findMany({
       where: {
@@ -120,6 +128,7 @@ export class ReviewsService {
   }
 
   async getEligibleOrderItems(userId: string, productId: string) {
+    await this.assertReviewProductAccess(userId, productId);
     const customer = await this.prisma.customerProfile.findUnique({
       where: { userId },
       select: { id: true },
@@ -147,9 +156,11 @@ export class ReviewsService {
     input: CreateReviewDto,
     photos: ReviewPhotoUpload[] = [],
   ) {
+    await this.assertReviewProductAccess(userId, productId);
     if (!input.text.trim()) {
       throw new BadRequestException('Write a short review before submitting.');
     }
+
     const customer = await this.prisma.customerProfile.findUnique({
       where: { userId },
       select: { id: true },
@@ -242,6 +253,18 @@ export class ReviewsService {
       }
       throw error;
     }
+  }
+
+  private async assertReviewProductAccess(userId: string, productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, ...PUBLIC_PRODUCT_FILTER },
+      select: { sellerMetadata: true },
+    });
+    if (!product) throw new NotFoundException('Product not found.');
+    await this.eliteAccess.assertPublicProductAccess(
+      userId,
+      product.sellerMetadata,
+    );
   }
 
   async getPhoto(key: string) {

@@ -87,7 +87,8 @@ import { FSSAI_DOCUMENT_ID, PRODUCT_TYPES, SELLER_TYPES, VERIFICATION_STATUSES, 
 import { sellerService } from "./services/sellerService";
 import { getOrdersForSeller } from "./modules/seller/sellerDashboardData";
 import { clearDemoSession, getDemoSession, isDevelopmentAdminLoginAvailable, registerDemoUser, restoreDemoSession, signInDemoUser, updateDemoSellerVerificationStatus } from "./services/demoAuth";
-import { changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, saveCustomerAddress, updateCustomerProfile } from "./services/customerService";
+import { activateCustomerEliteMembership, changeCustomerPassword, deactivateCustomerAccount, deleteCustomerAccount, deleteCustomerAddress, getCustomerAddresses, getCustomerProfile, getCustomerShoppingPreferences, saveCustomerAddress, updateCustomerProfile, updateCustomerShoppingPreferences } from "./services/customerService";
+import { getEliteAccessPolicy } from "./services/eliteService";
 import { apiRequest, hasApiSession, isBackendSession, resolveApiAssetUrl } from "./services/api";
 import { getEmailVerificationStatus, resetPassword } from "./services/authService";
 import { getAuthErrorMessage } from "./services/authFeedback";
@@ -139,6 +140,15 @@ import { matchesSearchFacets } from "./modules/customer/searchFacets";
 import ShopByBudget from "./modules/customer/components/ShopByBudget";
 import { getShopByBudgetLimit, getShopByBudgetUrl, SHOP_BY_BUDGET_LIMITS, isProductWithinBudget } from "./modules/customer/shopByBudget";
 import ProductRecommendations from "./modules/customer/components/ProductRecommendations";
+import BrandDiscoveryPage from "./modules/customer/pages/BrandDiscoveryPage";
+import ShoppingPreferencesSection from "./modules/customer/components/ShoppingPreferencesSection";
+import { canAccessLuxury, DEFAULT_SHOPPING_MODE, filterProductsForAccess, prioritizeProductsForMode, readShoppingMode, saveShoppingMode, SHOPPING_MODES } from "./modules/customer/shoppingPreferences";
+import {
+  brandSlug,
+  createDemoCollectionProducts,
+  getProductCollectionTier,
+  normalizeBrandName,
+} from "./modules/customer/catalogueCollections";
 import RecentlyViewedProducts from "./modules/customer/components/RecentlyViewedProducts";
 import MyOrders from "./modules/customer/pages/MyOrders";
 import ProductReviews from "./modules/customer/components/ProductReviews";
@@ -222,6 +232,8 @@ import {
   readRecentSearches,
   saveRecentSearches,
   searchCatalogue,
+  searchCatalogueBrands,
+  searchCatalogueCollections,
   searchPartnerStores,
   searchPriceSuggestions,
   searchProducts,
@@ -339,7 +351,7 @@ function ProductThumbnail({ product, placeholderClassName, imageClassName, loadi
   const [imageFailed, setImageFailed] = useState(false);
   const [imageSource, setImageSource] = useState(resolveApiAssetUrl(productImage(product)));
   const fallbackImage = product?.isDemoListing && product.categoryId
-    ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+    ? getDemoProductCategoryFallbackImagePath(product.sourceCategoryId || product.categoryId)
     : null;
 
   useEffect(() => {
@@ -1244,7 +1256,18 @@ function renderSearchHighlight(label, query) {
   </Fragment>)}</>;
 }
 
-function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPickerRequest = 0, pickerOnly = false, catalogueProducts = allProducts }) {
+function Navbar({
+  cartCount,
+  wishlistCount,
+  onMenu,
+  user,
+  onSignOut,
+  deliveryPickerRequest = 0,
+  pickerOnly = false,
+  catalogueProducts = allProducts,
+  catalogueStatus = "success",
+  demoCollectionProducts = [],
+}) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
@@ -1369,19 +1392,37 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
     const timer = window.setTimeout(() => {
       try {
         const intent = parsePriceSearchQuery(searchText, { categories });
-        const matchingProducts = searchProducts(searchText, { products: catalogueProducts, limit: 4 });
+        const normalizedSearch = normalizeBrandName(searchText);
+        const hasDemoBrandMatch = catalogueStatus === "demo" && demoCollectionProducts.some((product) => (
+          normalizeBrandName(product.brand).includes(normalizedSearch)
+        ));
+        const collectionSearch = catalogueStatus === "demo" && (
+          /\b(?:premium|luxe|luxury|designer)\b/i.test(searchText) || hasDemoBrandMatch
+        );
+        const searchCatalogueProducts = collectionSearch ? demoCollectionProducts : catalogueProducts;
+        const matchingProductsRaw = searchProducts(searchText, { products: searchCatalogueProducts, limit: 4 });
+        const matchingProducts = collectionSearch
+          ? [...new Map(matchingProductsRaw.map((product) => [String(product.id), product])).values()]
+          : matchingProductsRaw;
         const matchingPartners = searchPartnerStores(searchText);
         const recommendationIntent = parsePriceSearchQuery(searchText, { categories, products: matchingProducts });
         setProductSuggestions(matchingProducts);
         setPartnerSuggestions(matchingPartners);
+        const collectionSuggestions = searchCatalogueCollections(searchText, {
+          products: searchCatalogueProducts,
+          limit: 2,
+        });
         if (intent.hasPriceConstraint || intent.hasIncompletePriceConstraint) {
-          const priceSuggestions = searchPriceSuggestions(searchText, { products: catalogueProducts, categories, limit: 5 });
-          setPriceSuggestion(priceSuggestions[0] || null);
-          setSearchSuggestions(priceSuggestions.slice(1));
+          const priceSuggestions = searchPriceSuggestions(searchText, { products: searchCatalogueProducts, categories, limit: 5 });
+          setPriceSuggestion(collectionSuggestions[0] || priceSuggestions[0] || null);
+          setSearchSuggestions(collectionSuggestions.length
+            ? [...collectionSuggestions.slice(1), ...priceSuggestions.slice(1)].slice(0, 5)
+            : priceSuggestions.slice(1));
         } else {
-          setSearchSuggestions(intent.productQuery
-            ? searchCatalogue(intent.productQuery, { products: catalogueProducts, categories }).slice(0, 5)
-            : []);
+          const suggestionQuery = intent.productQuery || searchText;
+          const brandSuggestions = searchCatalogueBrands(suggestionQuery, { products: searchCatalogueProducts, limit: 2 });
+          const categorySuggestions = searchCatalogue(suggestionQuery, { products: searchCatalogueProducts, categories });
+          setSearchSuggestions([...brandSuggestions, ...collectionSuggestions, ...categorySuggestions].slice(0, 5));
           setPriceSuggestion(intent.isPriceSearch
             ? { type: "search", label: getPriceSearchLabel(intent), parentCategory: recommendationIntent.categoryQuery || "Suggested search" }
             : null);
@@ -1397,7 +1438,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       }
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [query, catalogueProducts]);
+  }, [query, catalogueProducts, catalogueStatus, demoCollectionProducts]);
 
   useEffect(() => {
     if (!searchOpen) return undefined;
@@ -1787,7 +1828,18 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
       updateRecentSearches(query);
       setSearchOpen(false);
       setActiveSearchIndex(-1);
-      navigate(`/product/${encodeURIComponent(String(suggestion.product.id))}`);
+      navigate(`/product/${encodeURIComponent(String(suggestion.product.id))}`, {
+        state: suggestion.product.isDemoCollectionListing
+          ? { demoCollectionProduct: suggestion.product }
+          : undefined,
+      });
+      return;
+    }
+    if (suggestion.type === "brand" || suggestion.type === "collection") {
+      updateRecentSearches(query);
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
+      navigate(suggestion.href);
       return;
     }
     if (suggestion.type === "category") {
@@ -2354,6 +2406,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
                     <Link className="profile-dropdown-item" to="/vouchers" role="menuitem" onClick={closeProfileMenu}>My Vouchers &amp; Coupons</Link>
                     <Link className="profile-dropdown-item" to="/addresses" role="menuitem" onClick={closeProfileMenu}>Saved Addresses</Link>
+                    <Link className="profile-dropdown-item" to="/shopping-preferences" role="menuitem" onClick={closeProfileMenu}>Shopping Preferences</Link>
                     <Link className="profile-dropdown-item" to={SUPPORT_ROUTE} state={createSupportState({ section: "faq" })} role="menuitem" onClick={closeProfileMenu}>Customer Support</Link>
                   </div>
                 </>
@@ -2388,6 +2441,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
                   <hr className="profile-dropdown-divider" />
                   <div className="profile-dropdown-links">
                     <Link className="profile-dropdown-item" to="/account#profile" role="menuitem" onClick={closeProfileMenu}>My Profile</Link>
+                    <Link className="profile-dropdown-item" to="/account#shopping-preferences" role="menuitem" onClick={closeProfileMenu}>Shopping Preferences</Link>
                     <Link className="profile-dropdown-item" to="/orders" role="menuitem" onClick={closeProfileMenu}>Orders</Link>
                     <Link className="profile-dropdown-item" to="/wishlist" role="menuitem" onClick={closeProfileMenu}>Wishlist</Link>
                     <Link className="profile-dropdown-item" to="/vouchers" role="menuitem" onClick={closeProfileMenu}>My Vouchers &amp; Coupons</Link>
@@ -2542,7 +2596,18 @@ function CategoryCard({ category }) {
 
 function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueStatus, catalogueDemoFallback }) {
   const marketplace = useContext(MarketplaceDemoContext);
-  const allProducts = catalogueProducts;
+  const shoppingMode = marketplace.shoppingPreferences?.shoppingMode || DEFAULT_SHOPPING_MODE;
+  const permittedProducts = filterProductsForAccess(
+    catalogueProducts,
+    marketplace.canAccessEliteCollections !== false,
+  );
+  const recommendationProducts = prioritizeProductsForMode(
+    shoppingMode === SHOPPING_MODES.EVERYDAY
+      ? permittedProducts.filter((product) => product.collectionTier !== "LUXURY")
+      : permittedProducts,
+    shoppingMode,
+  );
+  const allProducts = recommendationProducts;
   const cartState = useContext(CartQuantityContext);
   return (
     <>
@@ -2652,10 +2717,22 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
     ? demoCategories
     : marketplace.storefrontCategories;
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
-  const allProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
+  const rawProducts = Array.isArray(catalogueProducts) ? catalogueProducts : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const searchKey = searchParams.toString();
+  const searchQuery = (searchParams.get("q") ?? "").trim();
+  const shoppingMode = marketplace.shoppingPreferences?.shoppingMode || DEFAULT_SHOPPING_MODE;
+  const allowedProducts = filterProductsForAccess(
+    rawProducts,
+    marketplace.canAccessEliteCollections !== false,
+  );
+  const allProducts = useMemo(() => {
+    const productsForView = !searchQuery && shoppingMode === SHOPPING_MODES.EVERYDAY
+      ? allowedProducts.filter((product) => product.collectionTier !== "LUXURY")
+      : allowedProducts;
+    return prioritizeProductsForMode(productsForView, shoppingMode);
+  }, [allowedProducts, searchQuery, shoppingMode]);
   const [selectedSubcategory, setSelectedSubcategory] = useState(searchParams.get("subcategory") || "all");
   const requestedCategory = repairMojibakeText(searchParams.get("category") || "");
   const requestedId = searchParams.get("categoryId") || "";
@@ -2696,7 +2773,6 @@ function Shop({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProduc
       ? group.subcategories.flatMap((item) => getProductTypesForSubcategory(item, allProducts))
       : []))]
     : [];
-  const searchQuery = (searchParams.get("q") ?? "").trim();
   const searchTerm = searchQuery.toLocaleLowerCase();
   const searchIntent = parsePriceSearchQuery(searchQuery, { categories });
   const requestedMinPrice = searchParams.has("minPrice") ? Number(searchParams.get("minPrice")) : searchIntent.minPrice;
@@ -3423,7 +3499,8 @@ function Businesses() {
 
 function FashionProductDetails({ product }) {
   const [expanded, setExpanded] = useState(false);
-  const fashionCategory = ["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId);
+  const sourceCategoryId = product.sourceCategoryId || product.categoryId;
+  const fashionCategory = ["fashion-men", "fashion-women", "kids-baby"].includes(sourceCategoryId);
   const name = `${product.name || ""} ${product.productType || ""}`.toLowerCase();
   if (!fashionCategory) return null;
 
@@ -3528,7 +3605,8 @@ function FashionSizeChartModal({ product, open, onClose }) {
   if (!open) return null;
   const sizes = productSizes(product);
   const footwearLengthsCm = { "5": 23.8, "6": 24.6, "7": 25.4, "8": 26.2, "9": 27, "10": 27.8, "11": 28.6, "12": 29.4 };
-  const chart = product.fashionSizeChart || (product.categoryId === "footwear" && sizes ? {
+  const sourceCategoryId = product.sourceCategoryId || product.categoryId;
+  const chart = product.fashionSizeChart || (sourceCategoryId === "footwear" && sizes ? {
     type: "footwear",
     headers: ["UK shoe size", `Foot length (${unit})`],
     rows: sizes.values.map((size) => [size, footwearLengthsCm[size] || Number(size) * 2.54 + 9.4]),
@@ -3565,15 +3643,26 @@ function FashionSizeChartModal({ product, open, onClose }) {
             {chart.note && <p>{chart.note}</p>}
           </>
         ) : <p>Available sizes: {productSizes(product)?.values.join(", ")}. The seller has not provided measurements.</p>}
-        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>{product.categoryId === "footwear" ? "Measure both feet from heel to longest toe. Compare the longer measurement with the seller's shoe sizes." : "Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg."}</p></div>
+        <div className="fashion-how-to-measure"><strong>How to measure</strong><p>{sourceCategoryId === "footwear" ? "Measure both feet from heel to longest toe. Compare the longer measurement with the seller's shoe sizes." : "Measure over fitted clothing with a soft tape, keeping the tape level. For bust/chest and waist, wrap around the fullest or narrowest point. For inseam, measure along the inside leg."}</p></div>
       </div>
     </Modal>
   );
 }
 
-function ProductDetails({ onAdd, wishlist, onToggleWishlist, catalogueProducts = allProducts }) {
+function ProductDetails({
+  onAdd,
+  wishlist,
+  onToggleWishlist,
+  catalogueProducts = allProducts,
+  demoCollectionProducts = [],
+}) {
   const { id } = useParams();
-  const localProduct = allProducts.find((item) => String(item.id) === id);
+  const location = useLocation();
+  const locationProduct = location.state?.demoCollectionProduct;
+  const localProduct = String(locationProduct?.id) === id
+    ? locationProduct
+    : demoCollectionProducts.find((item) => String(item.id) === id)
+      || allProducts.find((item) => String(item.id) === id);
   const [apiProduct, setApiProduct] = useState(null);
   const [productLoading, setProductLoading] = useState(false);
   const [productError, setProductError] = useState(false);
@@ -3668,6 +3757,14 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
   const localRecommendations = useMemo(() => getSimilarProducts(
     product.isDemoListing ? allProducts : catalogueProducts.filter(item => !item.isDemoListing), product,
   ), [catalogueProducts, product]);
+  const sameBrandProducts = useMemo(() => product.brand && !product.isDemoListing
+    ? catalogueProducts.filter((item) => !item.isDemoListing
+      && String(item.id) !== String(product.id)
+      && normalizeBrandName(item.brand) === normalizeBrandName(product.brand))
+    : [], [catalogueProducts, product]);
+  const collectionTier = product.isDemoCollectionListing || !product.isDemoListing
+    ? getProductCollectionTier(product)
+    : "STANDARD";
   const [recommendationState, setRecommendationState] = useState({ id: "", products: [], loading: false, error: false });
   const productId = String(product.id);
   const isDatabaseId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId);
@@ -3742,7 +3839,7 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
             productName={product.name}
             onImageChange={setCurrentImage}
             fallbackImage={product.isDemoListing && product.categoryId
-              ? getDemoProductCategoryFallbackImagePath(product.categoryId)
+              ? getDemoProductCategoryFallbackImagePath(product.sourceCategoryId || product.categoryId)
               : null}
           />
           <WishlistButton product={product} isWishlisted={wishlist.includes(product.id)} onToggleWishlist={onToggleWishlist} />
@@ -3753,13 +3850,15 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
       <div className="detail-info">
         <span className="eyebrow">{product.category}</span>
         <h1>{product.name}</h1>
+        {product.isDemoCollectionListing && <p className="brand-demo-notice">Sample collection listing. The collection label and brand are fictional demonstration data, separate from live inventory.</p>}
         <p className="detail-seller"><Link to={`/business/${product.sellerSlug || product.seller.toLowerCase().replaceAll(" ", "-")}`}>{product.seller}</Link> {product.sellerVerified === true && !product.isDemoListing && <i aria-label="Verified seller">✓</i>}</p>
         <strong className="detail-price">{formatCurrency(product.price)}</strong>
         <span key={quantity} className="quantity-price" aria-live="polite">Total for {quantity}: {formatCurrency(product.price * quantity)}</span>
         {product.isHealthcareDemo && <p className="healthcare-product-notice" role="note">General health & wellness accessory listing. Medicines and prescription products are not sold on DailyMrt.</p>}
         <p className="detail-description">{product.description || "Thoughtfully selected from an independent local business. Availability and delivery details can be confirmed directly with the seller."}</p>
         {product.brand && <p className="detail-brand"><strong>Brand:</strong> {product.brand}</p>}
-        {specifications.length > 0 && !["fashion-men", "fashion-women", "kids-baby"].includes(product.categoryId) && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
+        {collectionTier !== "STANDARD" && <span className={`product-collection-badge tier-${collectionTier.toLowerCase()}`}>{collectionTier === "LUXURY" ? "Luxe collection" : "Premium collection"}</span>}
+        {specifications.length > 0 && !["fashion-men", "fashion-women", "kids-baby"].includes(product.sourceCategoryId || product.categoryId) && <dl className="product-specifications">{specifications.map(([name, value]) => <div key={name}><dt>{name.replace(/([A-Z])/g, " $1")}</dt><dd>{value}</dd></div>)}</dl>}
         {sizes && <div ref={sizeRef}>
           <SizeButtons sizes={sizes} selected={selectedSize} invalid={invalidSize} chart={chart}
             choose={value => {
@@ -3814,6 +3913,16 @@ function ProductDetailsContent({ product, catalogueProducts, onAdd, wishlist, on
         error={recommendationError}
         excludeProductId={product.id}
       />
+      {sameBrandProducts.length > 0 && <ProductRecommendations
+        title={`More from ${product.brand}`}
+        products={sameBrandProducts}
+        onAdd={onAdd}
+        wishlist={wishlist}
+        onToggleWishlist={onToggleWishlist}
+        deliveryLabel={recommendationDelivery}
+        viewAllHref={`/brand/${encodeURIComponent(brandSlug(product.brand))}`}
+        excludeProductId={product.id}
+      />}
       <ProductReviews product={product} user={cartState?.user} />
       <RecentlyViewedProducts
         products={[product, ...catalogueProducts]}
@@ -4035,7 +4144,7 @@ function suggestedProducts(catalogue, excludedIds) {
   return picked;
 }
 
-function Cart({ catalogueProducts, cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
+function Cart({ catalogueProducts, cart, setCart, savedItems, setSavedItems, wishlist, couponCode, setCouponCode, onAdd, onToggleWishlist, user, cartAvailability, onRefreshAvailability, cartSyncStatus, cartApiError, cartRestrictionNotice, onRetryCartSync, onRefreshCustomerCart, onUpdateCartItem, onRemoveCartItems, onRestoreCartItems, onMoveItemsToWishlist }) {
   const { deliveryLocation } = useContext(MarketplaceDemoContext);
   const navigate = useNavigate();
   const selectAllRef = useRef(null);
@@ -4196,6 +4305,7 @@ function Cart({ catalogueProducts, cart, setCart, savedItems, setSavedItems, wis
   return <main className={`inner-page cart-page${cart.length === 0 ? " is-empty" : ""}`}>
     {cartSyncStatus === "loading" && <p className="checkout-stock-warning" role="status">Loading your saved cart…</p>}
     {cartApiError && <p className="checkout-stock-warning" role="alert">{cartApiError} <button type="button" className="cart-text-action" onClick={onRetryCartSync}>Retry sync</button></p>}
+    {cartRestrictionNotice && <p className="checkout-stock-warning" role="status">{cartRestrictionNotice}</p>}
     {cart.length > 0 && <div className="page-heading"><div><span className="eyebrow">Your basket</span><h1>Shopping cart</h1></div><span>{cart.reduce((sum, item) => sum + item.quantity, 0)} items</span></div>}
     {cart.length === 0 ? cartSyncStatus === "loading"
       ? <section className="empty-cart" role="status"><span className="eyebrow">Saved cart</span><h2>Loading your saved cart…</h2><p>Your cart items are being synchronized.</p></section>
@@ -6397,7 +6507,7 @@ function AccountPreferencesSection({ user }) {
 
   return (
     <section className="account-section account-preferences">
-      <div className="account-section-heading"><div><span className="eyebrow">Personalise your shopping</span><h2>Shopping Preferences</h2><p>Choose favourite categories, language and notification preferences.</p></div></div>
+      <div className="account-section-heading"><div><span className="eyebrow">Account settings</span><h2>Notification Preferences</h2><p>Choose favourite categories, language and the updates you would like to receive.</p></div></div>
       <form onSubmit={savePreferences}>
         <fieldset><legend>Favourite categories</legend><div className="account-category-options">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={selectedCategories.includes(category.name)} onChange={() => toggleCategory(category.name)} />{category.name}</label>)}</div></fieldset>
         <label>Language<select value={preferences.language || "English"} onChange={(event) => { setSaved(false); setPreferences((current) => ({ ...current, language: event.target.value })); }}><option>English</option><option>Hindi</option><option>Telugu</option></select></label>
@@ -6480,7 +6590,7 @@ function AccountOverview({ user, profilePhoto, name, orders, wishlistEntries, on
     ["returns", "Returns & Refunds", "refund", "Review return and refund help"],
     ["notifications", "Notifications", "bell", "See recent account updates"],
     ["reviews", "Reviews & Ratings", "review", "Manage product feedback"],
-    ["preferences", "Shopping Preferences", "sliders", "Personalise categories and alerts"],
+    ["shopping-preferences", "Shopping Preferences", "sliders", "Choose the catalogue you want to explore"],
     ["rewards-hub", "Rewards Hub", "gift", "Explore coins, vouchers and gifts"],
   ];
   return (
@@ -6632,7 +6742,7 @@ function Account({
   const location = useLocation();
   const navigate = useNavigate();
   const normalizedEmail = email.trim().toLowerCase();
-  const accountTargets = ["overview", "profile", "addresses", "orders", "track-order", "returns", "security", "preferences", "payments-upi", "payments-cards", "refund-history", "gift-cards", "coupons", "rewards", "rewards-hub", "vouchers", "referrals", "savings", "shop-again", "reviews", "notifications", "wishlist", "recently-viewed", "local-stores", "impact", "journey", "help-center", "support", "tickets", "faqs"];
+  const accountTargets = ["overview", "profile", "addresses", "orders", "track-order", "returns", "security", "preferences", "shopping-preferences", "payments-upi", "payments-cards", "refund-history", "gift-cards", "coupons", "rewards", "rewards-hub", "vouchers", "referrals", "savings", "shop-again", "reviews", "notifications", "wishlist", "recently-viewed", "local-stores", "impact", "journey", "help-center", "support", "tickets", "faqs"];
   const activeSection = accountTargets.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 
   useEffect(() => {
@@ -6772,6 +6882,7 @@ function Account({
           {activeSection === "shop-again" && <AccountShopAgainSection orders={orders.filter((order) => order.customerId === user.id)} onAdd={onAdd} />}
           {activeSection === "impact" && <AccountImpactSection orders={orders.filter((order) => order.customerId === user.id)} />}
           {activeSection === "journey" && <AccountJourneySection orders={orders.filter((order) => order.customerId === user.id)} />}
+          {activeSection === "shopping-preferences" && <ShoppingPreferencesSection />}
           {activeSection === "preferences" && <AccountPreferencesSection user={user} />}
           {activeSection === "notifications" && <AccountNotificationsSection />}
           {activeSection === "returns" && <AccountReturnsSection orders={orders} user={user} />}
@@ -9887,6 +9998,7 @@ export default function App() {
   const [sizeRequests, setSizeRequests] = useState([]);
   const [cartSyncStatus, setCartSyncStatus] = useState("idle");
   const [cartApiError, setCartApiError] = useState("");
+  const [cartRestrictionNotice, setCartRestrictionNotice] = useState("");
   const [cartSyncRequest, setCartSyncRequest] = useState(0);
   const [cartAvailability, setCartAvailability] = useState(() => new Map());
   const [savedItems, setSavedItems, savedItemsStorageError] = usePersistentArray(SAVED_CART_STORAGE_KEY, "saved items");
@@ -9913,6 +10025,72 @@ export default function App() {
       return { user: null, error: error instanceof Error ? error.message : "Could not restore the demo session." };
     }
   });
+  const [elitePolicy, setElitePolicy] = useState({ accessMode: "RESTRICTED", loading: true });
+  const [shoppingPreferences, setShoppingPreferences] = useState({
+    shoppingMode: DEFAULT_SHOPPING_MODE,
+    eliteMembershipStatus: "NOT_ENROLLED",
+    eliteActivatedAt: null,
+    accessMode: "RESTRICTED",
+  });
+  const [shoppingPreferenceError, setShoppingPreferenceError] = useState("");
+  useEffect(() => {
+    let active = true;
+    getEliteAccessPolicy()
+      .then((policy) => {
+        if (!["OPEN", "RESTRICTED"].includes(policy?.accessMode)) {
+          throw new Error("The Elite access policy response is invalid.");
+        }
+        if (active) setElitePolicy({ accessMode: policy.accessMode, loading: false });
+      })
+      .catch(() => {
+        if (active) setElitePolicy({
+          accessMode: hasApiSession() ? "RESTRICTED" : "OPEN",
+          loading: false,
+        });
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const userId = authState.user?.id || "";
+    if (authState.user?.role === "customer" && isBackendSession()) {
+      getCustomerShoppingPreferences()
+        .then((preferences) => {
+          if (!active) return;
+          setShoppingPreferences({
+            shoppingMode: preferences.shoppingMode || DEFAULT_SHOPPING_MODE,
+            eliteMembershipStatus: preferences.eliteMembershipStatus || "NOT_ENROLLED",
+            eliteActivatedAt: preferences.eliteActivatedAt || null,
+            accessMode: preferences.accessMode || elitePolicy.accessMode,
+          });
+          setShoppingPreferenceError("");
+        })
+        .catch((error) => {
+          if (!active) return;
+          setShoppingPreferences((current) => ({ ...current, accessMode: elitePolicy.accessMode }));
+          setShoppingPreferenceError(error instanceof Error ? error.message : "Could not load shopping preferences.");
+        });
+    } else {
+      try {
+        const membershipKey = `dailymrt:elite-status:${userId || "guest"}`;
+        const localStatus = localStorage.getItem(membershipKey);
+        setShoppingPreferences({
+          shoppingMode: readShoppingMode(localStorage, userId),
+          eliteMembershipStatus: elitePolicy.accessMode === "OPEN" && localStatus === "ACTIVE"
+            ? "ACTIVE"
+            : "NOT_ENROLLED",
+          eliteActivatedAt: null,
+          accessMode: elitePolicy.accessMode,
+        });
+        setShoppingPreferenceError("");
+      } catch (error) {
+        setShoppingPreferenceError(error instanceof Error ? error.message : "Could not load shopping preferences.");
+      }
+    }
+    return () => { active = false; };
+  }, [authState.user?.id, authState.user?.role, elitePolicy.accessMode]);
+
   useEffect(() => {
     let active = true;
     getProductCategories()
@@ -9974,6 +10152,51 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  async function saveShoppingPreference(shoppingMode) {
+    setShoppingPreferenceError("");
+    if (authState.user?.role === "customer" && isBackendSession()) {
+      try {
+        const updated = await updateCustomerShoppingPreferences(shoppingMode);
+        setShoppingPreferences((current) => ({ ...current, ...updated }));
+        return updated;
+      } catch (error) {
+        setShoppingPreferenceError(error instanceof Error ? error.message : "Could not save shopping preferences.");
+        throw error;
+      }
+    }
+    try {
+      saveShoppingMode(localStorage, authState.user?.id || "", shoppingMode);
+      setShoppingPreferences((current) => ({ ...current, shoppingMode }));
+      return { shoppingMode };
+    } catch (error) {
+      setShoppingPreferenceError(error instanceof Error ? error.message : "Could not save shopping preferences.");
+      throw error;
+    }
+  }
+
+  async function activateEliteMembership() {
+    if (authState.user?.role !== "customer") {
+      throw new Error("Sign in with a customer account to join DailyMrt Elite.");
+    }
+    if (isBackendSession()) {
+      const updated = await activateCustomerEliteMembership();
+      setShoppingPreferences((current) => ({ ...current, ...updated }));
+      return updated;
+    }
+    if (elitePolicy.accessMode !== "OPEN") {
+      throw new Error("Membership requests require an authenticated backend account.");
+    }
+    localStorage.setItem(`dailymrt:elite-status:${authState.user.id}`, "ACTIVE");
+    const updated = {
+      shoppingMode: shoppingPreferences.shoppingMode,
+      eliteMembershipStatus: "ACTIVE",
+      eliteActivatedAt: new Date().toISOString(),
+      accessMode: "OPEN",
+    };
+    setShoppingPreferences(updated);
+    return updated;
+  }
+
   useEffect(() => () => window.clearTimeout(actionToastTimer.current), []);
   useEffect(() => setSizeRequests([]), [location.key]);
 
@@ -10010,6 +10233,7 @@ export default function App() {
       setBackendCart({ updatedAt: null, items: [], subtotal: 0, discount: 0, total: 0 });
       setCartSyncStatus("idle");
       setCartApiError("");
+      setCartRestrictionNotice("");
       return undefined;
     }
 
@@ -10031,6 +10255,9 @@ export default function App() {
         const updatedCart = cartFromApi(response);
         const mergedIds = new Set(mergedProductIds);
         setBackendCart(updatedCart);
+        setCartRestrictionNotice(updatedCart.restrictedItemsHidden
+          ? `${updatedCart.restrictedItemsHidden} Luxury ${updatedCart.restrictedItemsHidden === 1 ? "item was" : "items were"} hidden from your cart because your account does not currently have Elite access.`
+          : "");
         setGuestCart((items) => items.filter((item) => !mergedIds.has(String(item.id))));
         setCartSyncStatus("ready");
       })
@@ -10107,6 +10334,9 @@ export default function App() {
 
   function applyCustomerCart(response) {
     const updatedCart = cartFromApi(response);
+    setCartRestrictionNotice(updatedCart.restrictedItemsHidden
+      ? `${updatedCart.restrictedItemsHidden} Luxury ${updatedCart.restrictedItemsHidden === 1 ? "item was" : "items were"} hidden from your cart because your account does not currently have Elite access.`
+      : "");
     setBackendCart((current) => {
       const currentVersion = current.updatedAt ? new Date(current.updatedAt).getTime() : -1;
       const nextVersion = updatedCart.updatedAt ? new Date(updatedCart.updatedAt).getTime() : -1;
@@ -10532,6 +10762,21 @@ export default function App() {
   const wishlistCount = wishlistEntries.length;
   const { products: catalogueProducts, isDemoFallback } = resolveCatalogueDisplay(catalogueState, allProducts, true);
   const catalogueStatus = isDemoFallback ? "demo" : catalogueState.status;
+  const canAccessEliteCollections = canAccessLuxury(
+    shoppingPreferences.accessMode || elitePolicy.accessMode,
+    shoppingPreferences.eliteMembershipStatus,
+  );
+  const displayCatalogueProducts = filterProductsForAccess(
+    catalogueProducts,
+    canAccessEliteCollections,
+  );
+  const demoCollectionProducts = useMemo(
+    () => filterProductsForAccess(
+      createDemoCollectionProducts(catalogueProducts),
+      canAccessEliteCollections,
+    ),
+    [catalogueProducts, canAccessEliteCollections],
+  );
   const showCatalogueNotice = isDemoFallback && (
     location.pathname === "/" || CATEGORY_LANDING_PAGES.some(page => page.route === location.pathname)
     || /^\/(shop|categories|health-wellness|businesses|business|product|virtual-try-on|image-search|cart|wishlist)(\/|$)/.test(location.pathname)
@@ -10543,7 +10788,8 @@ export default function App() {
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
   const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
   const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
-  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !isCheckoutFlowPage && !menuOpen;
+  const isCartOrCheckoutRoute = /^\/(cart|checkout)(?:\/|$)/.test(location.pathname);
+  const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !isCartOrCheckoutRoute && !menuOpen;
   return (
     <MarketplaceDemoContext.Provider value={{
       categories: managedCategories,
@@ -10561,13 +10807,19 @@ export default function App() {
       deliveryLocationError: deliveryState.error,
       persistDeliveryLocation,
       requestDeliveryPicker,
+      shoppingPreferences,
+      shoppingPreferenceError,
+      elitePolicy,
+      canAccessEliteCollections,
+      saveShoppingPreference,
+      activateEliteMembership,
     }}>
     <>
       {isMarketplacePortal && catalogueState.error && !isDemoFallback && <div className="session-error" role="alert">Product catalogue request failed: {catalogueState.error} The last successful catalogue snapshot remains visible.</div>}
       {isMarketplacePortal && categoryLoadError && !displayCategories.length && <div className="session-error" role="alert">{categoryLoadError}</div>}
       {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
-        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : checkoutStep} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
-        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
+        ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : checkoutStep} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} demoCollectionProducts={demoCollectionProducts} /></>
+        : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} demoCollectionProducts={demoCollectionProducts} />}
       {!isAdminRoute && authState.error && <p className="auth-feedback" role="alert">{authState.error}</p>}
       {!isAdminRoute && persistenceErrors.map((error) => <p key={error} className="auth-feedback" role="alert">{error}</p>)}
       {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
@@ -10587,18 +10839,24 @@ export default function App() {
       )}
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
-          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} catalogueDemoFallback={isDemoFallback} />} />
+          <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} catalogueDemoFallback={isDemoFallback} />} />
           {CATEGORY_LANDING_PAGES.map((page) => (
             <Route
               key={page.route}
               path={page.route}
-              element={<CategoryLandingPage config={page} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
+              element={<CategoryLandingPage config={page} businesses={businesses} products={displayCatalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />}
             />
           ))}
-          <Route path="/handmade-products/:subcategory" element={<CategoryLandingPage config={CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products")} businesses={businesses} products={catalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-          <Route path="/image-search" element={<VisualResults products={catalogueProducts} businesses={businesses}
+          <Route path="/handmade-products/:subcategory" element={<CategoryLandingPage config={CATEGORY_LANDING_PAGES.find((page) => page.route === "/handmade-products")} businesses={businesses} products={displayCatalogueProducts} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/image-search" element={<VisualResults products={displayCatalogueProducts} businesses={businesses}
               loading={false} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-<Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
+<Route path="/shop" element={<Shop onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} />} />
+<Route path="/brands" element={<BrandDiscoveryPage mode="directory" products={displayCatalogueProducts} demoProducts={catalogueStatus === "demo" ? demoCollectionProducts : []} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+<Route path="/brand/:brandSlug" element={<BrandDiscoveryPage mode="brand" products={displayCatalogueProducts} demoProducts={catalogueStatus === "demo" ? demoCollectionProducts : []} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+<Route path="/premium" element={<BrandDiscoveryPage mode="premium" products={displayCatalogueProducts} demoProducts={catalogueStatus === "demo" ? demoCollectionProducts : []} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+<Route path="/luxe" element={<BrandDiscoveryPage mode="luxe" products={displayCatalogueProducts} demoProducts={catalogueStatus === "demo" ? demoCollectionProducts : []} catalogueStatus={catalogueStatus} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+<Route path="/elite" element={<Navigate to="/account" replace />} />
+<Route path="/shopping-preferences" element={authState.user?.role === "customer" ? <Navigate to="/account#shopping-preferences" replace /> : <ShoppingPreferencesSection />} />
 <Route path="/scratch-and-win" element={<ScratchAndWinPage user={authState.user} setCouponCode={setCouponCode} />} />
 <Route path="/rewards" element={authState.user?.role === "customer" ? <RewardsHubPage user={authState.user} onSignOut={signOut} AccountIcon={Icon} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your Rewards Hub.", returnTo: "/rewards" }} />} />
 <Route path="/reward-history" element={authState.user?.role === "customer" ? <RewardHistoryPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view your reward history.", returnTo: "/reward-history" }} />} />
@@ -10606,15 +10864,15 @@ export default function App() {
 <Route path="/exclusive-offers" element={authState.user?.role === "customer" ? <ExclusiveOffersPage user={authState.user} products={allProducts} businesses={businesses} salesSlides={salesSlides} homeCampaigns={homeCampaigns} setCouponCode={setCouponCode} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view exclusive offers.", returnTo: "/exclusive-offers" }} />} />
 <Route path="/gift-cards" element={authState.user?.role === "customer" ? <GiftCardsPage user={authState.user} onAdd={addToCart} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view demo gift cards.", returnTo: "/gift-cards" }} />} />
 <Route path="/refer-and-earn" element={authState.user?.role === "customer" ? <ReferAndEarnPage user={authState.user} /> : <Navigate to="/login/customer" replace state={{ message: "Please sign in to view Refer & Earn.", returnTo: "/refer-and-earn" }} />} />
-<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} />} />
+<Route path="/health-wellness" element={<HealthcareLandingPage onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} />} />
           <Route path="/healthcare" element={<Navigate to="/health-wellness" replace />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/businesses" element={<Businesses />} />
-          <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} user={authState.user} />} />
-          <Route path="/product/:id" element={<ProductDetails catalogueProducts={catalogueProducts} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
-          <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={catalogueProducts} user={authState.user} onAdd={addToCart} />} />
-          <Route path="/cart" element={<Cart catalogueProducts={catalogueProducts} cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
-          <Route path="/wishlist" element={<Wishlist catalogueProducts={catalogueProducts} wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/business/:slug" element={<BusinessProfile onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={displayCatalogueProducts} user={authState.user} />} />
+          <Route path="/product/:id" element={<ProductDetails catalogueProducts={displayCatalogueProducts} demoCollectionProducts={catalogueStatus === "demo" ? demoCollectionProducts : []} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} />} />
+          <Route path="/virtual-try-on/:productId" element={<VirtualTryOnPage products={displayCatalogueProducts} user={authState.user} onAdd={addToCart} />} />
+          <Route path="/cart" element={<Cart catalogueProducts={displayCatalogueProducts} cart={cart} setCart={setCart} savedItems={savedItems} setSavedItems={setSavedItems} wishlist={wishlist} couponCode={couponCode} setCouponCode={setCouponCode} onAdd={addToCart} onToggleWishlist={toggleWishlist} user={authState.user} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartSyncStatus={apiCartSession ? cartSyncStatus : "idle"} cartApiError={cartApiError} cartRestrictionNotice={cartRestrictionNotice} onRetryCartSync={retryCartSync} onRefreshCustomerCart={refreshCustomerCart} onUpdateCartItem={updateServerCartQuantity} onRemoveCartItems={removeServerCartItems} onRestoreCartItems={restoreServerCartItems} onMoveItemsToWishlist={moveCartItemsToWishlist} />} />
+          <Route path="/wishlist" element={<Wishlist catalogueProducts={displayCatalogueProducts} wishlist={wishlist} wishlistEntries={wishlistEntries} setWishlistEntries={setWishlistEntries} onAdd={addToCart} onToggleWishlist={toggleWishlist} />} />
           <Route path="/checkout" element={authState.user?.role === "customer"
             ? <Checkout cart={cart.filter((item) => item.selected !== false)} user={authState.user} couponCode={couponCode} setCouponCode={setCouponCode} onPlaceOrder={placeOrder} prescriptionRequests={prescriptionRequests} cartAvailability={cartAvailability} onRefreshAvailability={refreshCartAvailability} cartUpdatedAt={backendCart.updatedAt} isApiCustomer={apiCartSession} isPersistentCart={apiCartReady && cart.filter((item) => item.selected !== false).length > 0 && cart.filter((item) => item.selected !== false).every((item) => item.cartItemId)} cartSyncStatus={cartSyncStatus} cartSyncError={cartApiError} onRefreshCustomerCart={refreshCustomerCart} />
             : <Navigate to="/login/customer" replace state={{ message: "Please sign in to place your order", returnTo: "/checkout" }} />} />
@@ -10661,6 +10919,7 @@ export default function App() {
     </MarketplaceDemoContext.Provider>
   );
 }
+
 
 function SellerRoute({ user, onSignOut }) {
   const { view } = useParams();

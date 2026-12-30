@@ -9,6 +9,7 @@ import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service';
 import { CustomersService } from './customers.service';
+import { EliteAccessService } from './elite-access.service';
 
 describe('CustomersService', () => {
   const customer = {
@@ -104,7 +105,13 @@ describe('CustomersService', () => {
     });
     prisma.wishlistEntry.findMany.mockResolvedValue([]);
     prisma.wishlistEntry.deleteMany.mockResolvedValue({ count: 0 });
-    service = new CustomersService(prisma as unknown as PrismaService);
+    service = new CustomersService(
+      prisma as unknown as PrismaService,
+      {
+        canAccess: jest.fn().mockResolvedValue(true),
+        assertProductAccess: jest.fn().mockResolvedValue(undefined),
+      } as unknown as EliteAccessService,
+    );
   });
 
   it('returns the authenticated customer profile with API address fields', async () => {

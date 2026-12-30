@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import {
   BusinessStatus,
+  CustomerShoppingMode,
+  EliteMembershipStatus,
   Prisma,
   ProductStatus,
   UserStatus,
@@ -23,10 +25,14 @@ import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { ChangeCustomerPasswordDto } from './dto/change-customer-password.dto';
 import { PrismaService } from '../database/prisma.service';
 import { isStrongPassword } from './password-validation';
+import { getEliteAccessMode, EliteAccessService, isLuxuryProductMetadata } from './elite-access.service';
 
 @Injectable()
 export class CustomersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eliteAccess: EliteAccessService,
+  ) {}
 
   private async getCustomerProfileId(userId: string): Promise<string> {
     const profile = await this.prisma.customerProfile.findUnique({
@@ -122,7 +128,14 @@ export class CustomersService {
         },
       },
     });
-    return entries.map((entry) => this.toWishlistItem(entry));
+    const canAccessElite = await this.eliteAccess.canAccess(userId);
+    return entries
+      .filter(
+        (entry) =>
+          canAccessElite ||
+          !isLuxuryProductMetadata(entry.product.sellerMetadata),
+      )
+      .map((entry) => this.toWishlistItem(entry));
   }
 
   async addWishlistItem(userId: string, productId: string) {
@@ -162,6 +175,7 @@ export class CustomersService {
     if (!product) {
       throw new NotFoundException('Product not found or unavailable.');
     }
+    await this.eliteAccess.assertProductAccess(userId, product.sellerMetadata);
 
     try {
       const entry = await this.prisma.wishlistEntry.create({
@@ -216,6 +230,88 @@ export class CustomersService {
       throw new ForbiddenException('A customer account is required.');
     }
     return this.mapProfile(user);
+  }
+
+  async getShoppingPreferences(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      select: {
+        shoppingMode: true,
+        eliteMembershipStatus: true,
+        eliteActivatedAt: true,
+      },
+    });
+    if (!profile) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    return { ...profile, accessMode: getEliteAccessMode() };
+  }
+
+  async updateShoppingPreferences(
+    userId: string,
+    shoppingMode: CustomerShoppingMode,
+  ) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      select: { id: true, eliteMembershipStatus: true },
+    });
+    if (!profile) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    if (
+      shoppingMode === CustomerShoppingMode.LUXURY &&
+      getEliteAccessMode() === 'RESTRICTED' &&
+      profile.eliteMembershipStatus !== EliteMembershipStatus.ACTIVE
+    ) {
+      throw new ForbiddenException(
+        'Active DailyMrt Elite access is required for Luxury Shopping.',
+      );
+    }
+    const updated = await this.prisma.customerProfile.update({
+      where: { id: profile.id },
+      data: { shoppingMode },
+      select: {
+        shoppingMode: true,
+        eliteMembershipStatus: true,
+        eliteActivatedAt: true,
+      },
+    });
+    return { ...updated, accessMode: getEliteAccessMode() };
+  }
+
+  async activateEliteMembership(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      select: { id: true, eliteMembershipStatus: true },
+    });
+    if (!profile) {
+      throw new ForbiddenException('A customer account is required.');
+    }
+    if (profile.eliteMembershipStatus === EliteMembershipStatus.SUSPENDED) {
+      throw new ForbiddenException(
+        'Your DailyMrt Elite membership is suspended. Contact customer support.',
+      );
+    }
+    const status =
+      getEliteAccessMode() === 'OPEN'
+        ? EliteMembershipStatus.ACTIVE
+        : profile.eliteMembershipStatus === EliteMembershipStatus.ACTIVE
+          ? EliteMembershipStatus.ACTIVE
+          : EliteMembershipStatus.PENDING_APPROVAL;
+    const updated = await this.prisma.customerProfile.update({
+      where: { id: profile.id },
+      data: {
+        eliteMembershipStatus: status,
+        eliteActivatedAt:
+          status === EliteMembershipStatus.ACTIVE ? new Date() : null,
+      },
+      select: {
+        shoppingMode: true,
+        eliteMembershipStatus: true,
+        eliteActivatedAt: true,
+      },
+    });
+    return { ...updated, accessMode: getEliteAccessMode() };
   }
 
   async updateProfile(

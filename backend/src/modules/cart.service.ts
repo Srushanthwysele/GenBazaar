@@ -14,6 +14,10 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
 import {
+  EliteAccessService,
+  isLuxuryProductMetadata,
+} from './elite-access.service';
+import {
   CartItemDto,
   SyncCartDto,
   UpdateCartItemDto,
@@ -72,15 +76,19 @@ function isProductActive(product: CartRecord['items'][number]['product']) {
 
 @Injectable()
 export class CartService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eliteAccess: EliteAccessService,
+  ) {}
 
   async getCart(userId: string) {
     const customerId = await this.getCustomerProfileId(this.prisma, userId);
+    const canAccessElite = await this.eliteAccess.canAccess(userId);
     const cart = await this.prisma.cart.findUnique({
       where: { customerId },
       include: CART_INCLUDE,
     });
-    return cart ? this.toResponse(cart) : this.emptyResponse();
+    return cart ? this.toResponse(cart, canAccessElite) : this.emptyResponse();
   }
 
   async addItem(userId: string, input: CartItemDto) {
@@ -91,6 +99,11 @@ export class CartService {
       }
 
       const product = await this.findPurchasableProduct(tx, input.productId);
+      await this.eliteAccess.assertProductAccess(
+        userId,
+        product.sellerMetadata,
+        tx,
+      );
       const stock = availableStock(product);
       const existing = await tx.cartItem.findFirst({
         where: { cartId: cart.id, productId: input.productId, variantId: null },
@@ -115,7 +128,7 @@ export class CartService {
       }
 
       await this.touchCart(tx, cart.id, cart.updatedAt);
-      return this.getResponseInTransaction(tx, cart.id);
+      return this.getResponseInTransaction(tx, cart.id, userId);
     });
   }
 
@@ -146,6 +159,17 @@ export class CartService {
       const productsById = new Map(
         products.map((product) => [product.id, product]),
       );
+      const canAccessElite = await this.eliteAccess.canAccess(userId, tx);
+      if (
+        !canAccessElite &&
+        products.some((product) =>
+          isLuxuryProductMetadata(product.sellerMetadata),
+        )
+      ) {
+        throw new ConflictException(
+          'Active DailyMrt Elite access is required for a product in this cart.',
+        );
+      }
       const unavailableIds = productIds.filter((id) => !productsById.has(id));
       if (unavailableIds.length > 0) {
         throw new ConflictException({
@@ -192,7 +216,7 @@ export class CartService {
       }
 
       await this.touchCart(tx, cart.id, cart.updatedAt);
-      return this.getResponseInTransaction(tx, cart.id);
+      return this.getResponseInTransaction(tx, cart.id, userId);
     });
   }
 
@@ -212,6 +236,11 @@ export class CartService {
         throw new NotFoundException('Cart item not found.');
       }
       const product = await this.findPurchasableProduct(tx, item.productId);
+      await this.eliteAccess.assertProductAccess(
+        userId,
+        product.sellerMetadata,
+        tx,
+      );
       this.assertQuantityAvailable(input.quantity, availableStock(product));
 
       await tx.cartItem.update({
@@ -219,7 +248,7 @@ export class CartService {
         data: { quantity: input.quantity },
       });
       await this.touchCart(tx, cart.id, cart.updatedAt);
-      return this.getResponseInTransaction(tx, cart.id);
+      return this.getResponseInTransaction(tx, cart.id, userId);
     });
   }
 
@@ -238,7 +267,7 @@ export class CartService {
       }
       await tx.cartItem.delete({ where: { id: item.id } });
       await this.touchCart(tx, cart.id, cart.updatedAt);
-      return this.getResponseInTransaction(tx, cart.id);
+      return this.getResponseInTransaction(tx, cart.id, userId);
     });
   }
 
@@ -251,7 +280,7 @@ export class CartService {
       this.assertCartVersion(cart.updatedAt, expectedCartUpdatedAt);
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       await this.touchCart(tx, cart.id, cart.updatedAt);
-      return this.getResponseInTransaction(tx, cart.id);
+      return this.getResponseInTransaction(tx, cart.id, userId);
     });
   }
 
@@ -348,16 +377,22 @@ export class CartService {
   private async getResponseInTransaction(
     tx: Prisma.TransactionClient,
     cartId: string,
+    userId: string,
   ) {
     const cart = await tx.cart.findUniqueOrThrow({
       where: { id: cartId },
       include: CART_INCLUDE,
     });
-    return this.toResponse(cart);
+    const canAccessElite = await this.eliteAccess.canAccess(userId, tx);
+    return this.toResponse(cart, canAccessElite);
   }
 
-  private toResponse(cart: CartRecord) {
-    const items = cart.items.map((item) => {
+  private toResponse(cart: CartRecord, canAccessElite: boolean) {
+    const accessibleItems = cart.items.filter(
+      (item) =>
+        canAccessElite || !isLuxuryProductMetadata(item.product.sellerMetadata),
+    );
+    const items = accessibleItems.map((item) => {
       const product = item.product;
       const stock = availableStock(product);
       const active = isProductActive(product);
@@ -399,6 +434,7 @@ export class CartService {
     return {
       updatedAt: cart.updatedAt,
       items,
+      restrictedItemsHidden: cart.items.length - accessibleItems.length,
       subtotal: total,
       discount: 0,
       total,

@@ -15,6 +15,7 @@ import type { AuthUser } from './auth/auth-user.interface';
 import type { CreateVirtualTryOnDto, UpdateVirtualTryOnSettingsDto } from './virtual-try-on.dto';
 import { HuggingFaceTryOnProvider } from './virtual-try-on-huggingface.provider';
 import { LocalVirtualTryOnProvider } from './local-virtual-try-on.provider';
+import { EliteAccessService } from './elite-access.service';
 
 type MemoryUpload = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 type TemporaryResult = { dataUri: string; expiresAt: number };
@@ -35,6 +36,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly huggingFaceProvider: HuggingFaceTryOnProvider,
     private readonly localProvider: LocalVirtualTryOnProvider,
+    private readonly eliteAccess: EliteAccessService,
   ) {}
 
   onModuleDestroy() {
@@ -137,7 +139,7 @@ export class VirtualTryOnService implements OnModuleDestroy {
     return parsed.toString();
   }
 
-  private async resolveLiveProduct(dto: CreateVirtualTryOnDto) {
+  private async resolveLiveProduct(dto: CreateVirtualTryOnDto, userId: string) {
     if (!UUID_PATTERN.test(dto.productId)) {
       throw new BadRequestException('Live Virtual Try-On requires an approved product from the marketplace catalog.');
     }
@@ -150,6 +152,10 @@ export class VirtualTryOnService implements OnModuleDestroy {
       },
     });
     if (!product) throw new NotFoundException('The approved catalog product was not found.');
+    await this.eliteAccess.assertPublicProductAccess(
+      userId,
+      product.sellerMetadata,
+    );
 
     const categoryText = [
       product.category.slug,
@@ -235,21 +241,23 @@ export class VirtualTryOnService implements OnModuleDestroy {
       await this.localProvider.assertReady();
     }
     const apiKey = this.config.get<string>('FASHN_API_KEY', '').trim();
-    const selectedProduct = mode === 'live'
-      ? ((provider === 'huggingface' || provider === 'local') && this.config.get<string>('NODE_ENV') !== 'production' && !UUID_PATTERN.test(dto.productId)
+    const selectedProduct = UUID_PATTERN.test(dto.productId)
+      ? await this.resolveLiveProduct(dto, user.id)
+      : mode === 'live'
+        ? ((provider === 'huggingface' || provider === 'local') && this.config.get<string>('NODE_ENV') !== 'production'
         ? {
           id: dto.productId,
           name: dto.productName,
           category: dto.productCategory,
           imageUrl: this.assertProductImageUrl(dto.productImageUrl),
         }
-        : await this.resolveLiveProduct(dto))
-      : {
-        id: dto.productId,
-        name: dto.productName,
-        category: dto.productCategory,
-        imageUrl: dto.productImageUrl,
-      };
+        : await this.resolveLiveProduct(dto, user.id))
+        : {
+          id: dto.productId,
+          name: dto.productName,
+          category: dto.productCategory,
+          imageUrl: dto.productImageUrl,
+        };
 
     if (dto.idempotencyKey) {
       const existing = await this.prisma.virtualTryOnRequest.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });

@@ -5,7 +5,13 @@ function unique(values) {
 
 function readAttribute(product, names) {
   const wanted = new Set(names.map((name) => name.toLocaleLowerCase()));
-  const sources = [product?.specifications, product?.attributes, product?.options, product];
+  const sources = [
+    product?.specifications,
+    product?.attributes,
+    product?.fashionAttributes,
+    product?.options,
+    product,
+  ];
   for (const source of sources) {
     if (!source || typeof source !== "object" || Array.isArray(source)) continue;
     for (const [key, value] of Object.entries(source)) {
@@ -43,6 +49,21 @@ function productColors(product) {
   ]);
 }
 
+function productAttributeValues(product, names) {
+  return values(readAttribute(product, names));
+}
+
+function selectedFacetValues(searchParams, key) {
+  return searchParams.getAll(key);
+}
+
+function matchesSelectedValues(searchParams, key, productValues) {
+  const selected = selectedFacetValues(searchParams, key);
+  return !selected.length || selected.some((value) => productValues.some(
+    (productValue) => String(productValue).toLocaleLowerCase() === value.toLocaleLowerCase(),
+  ));
+}
+
 function isInStock(product) {
   return product?.available !== false
     && product?.isAvailable !== false
@@ -53,6 +74,8 @@ function isInStock(product) {
 
 export function getSearchFacetOptions(products = []) {
   const safeProducts = Array.isArray(products) ? products : [];
+  const prices = safeProducts.map((product) => Number(product?.price))
+    .filter((price) => Number.isFinite(price) && price >= 0);
   return {
     categories: [...new Map(safeProducts
       .filter((product) => product?.category)
@@ -61,13 +84,28 @@ export function getSearchFacetOptions(products = []) {
         label: product.category,
       }])).values()].sort((left, right) => left.label.localeCompare(right.label)),
     subcategories: unique(safeProducts.map((product) => product.subcategory)),
+    productTypes: unique(safeProducts.map((product) => product.productType)),
     brands: unique(safeProducts.map((product) => product.brand)),
+    collectionTiers: unique(safeProducts.map((product) => {
+      const tier = String(product?.collectionTier || "STANDARD").toUpperCase();
+      return ["PREMIUM", "LUXURY"].includes(tier) ? tier : "STANDARD";
+    })).map((value) => ({
+      value,
+      label: value === "LUXURY" ? "Luxury" : value === "PREMIUM" ? "Premium" : "Everyday",
+    })),
     sizes: unique(safeProducts.flatMap(productSizes)),
     colors: unique(safeProducts.flatMap(productColors)),
+    materials: unique(safeProducts.flatMap((product) => productAttributeValues(product, ["material", "materials", "fabric", "fabric type"]))),
+    patterns: unique(safeProducts.flatMap((product) => productAttributeValues(product, ["pattern", "print"]))),
+    fits: unique(safeProducts.flatMap((product) => productAttributeValues(product, ["fit", "silhouette"]))),
+    occasions: unique(safeProducts.flatMap((product) => productAttributeValues(product, ["occasion", "use case"]))),
+    genders: unique(safeProducts.flatMap((product) => productAttributeValues(product, ["gender", "intended user"]))),
     hasRatings: safeProducts.some((product) => Number(product.rating) > 0),
     hasDiscounts: safeProducts.some((product) => Number(product.originalPrice) > Number(product.price)),
     hasAvailability: safeProducts.some((product) => product.inStock != null || product.stock != null || product.availability),
     hasLocalSellers: safeProducts.some((product) => isLocalSeller(product)),
+    minimumPrice: prices.length ? prices.reduce((minimum, price) => Math.min(minimum, price), Number.POSITIVE_INFINITY) : null,
+    maximumPrice: prices.length ? prices.reduce((maximum, price) => Math.max(maximum, price), Number.NEGATIVE_INFINITY) : null,
   };
 }
 
@@ -81,14 +119,21 @@ export function isLocalSeller(product) {
 }
 
 export function matchesSearchFacets(product, searchParams) {
-  const category = searchParams.get("sf.category");
-  if (category && String(product?.categoryId || product?.category) !== category) return false;
-
-  const subcategory = searchParams.get("sf.subcategory");
-  if (subcategory && String(product?.subcategory || "") !== subcategory) return false;
-
-  const brand = searchParams.get("sf.brand");
-  if (brand && String(product?.brand || "").toLocaleLowerCase() !== brand.toLocaleLowerCase()) return false;
+  if (!matchesSelectedValues(searchParams, "sf.category", [String(product?.categoryId || product?.category || "")])) return false;
+  if (!matchesSelectedValues(searchParams, "sf.subcategory", [String(product?.subcategory || "")])) return false;
+  if (!matchesSelectedValues(searchParams, "sf.productType", [String(product?.productType || "")])) return false;
+  if (!matchesSelectedValues(searchParams, "sf.brand", [String(product?.brand || "")])) return false;
+  const collectionTier = String(product?.collectionTier || "STANDARD").toUpperCase();
+  if (!matchesSelectedValues(searchParams, "sf.collectionTier", [
+    ["PREMIUM", "LUXURY"].includes(collectionTier) ? collectionTier : "STANDARD",
+  ])) return false;
+  if (!matchesSelectedValues(searchParams, "sf.size", productSizes(product))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.color", productColors(product))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.material", productAttributeValues(product, ["material", "materials", "fabric", "fabric type"]))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.pattern", productAttributeValues(product, ["pattern", "print"]))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.fit", productAttributeValues(product, ["fit", "silhouette"]))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.occasion", productAttributeValues(product, ["occasion", "use case"]))) return false;
+  if (!matchesSelectedValues(searchParams, "sf.gender", productAttributeValues(product, ["gender", "intended user"]))) return false;
 
   const minimum = Number(searchParams.get("sf.minPrice"));
   const maximum = Number(searchParams.get("sf.maxPrice"));
@@ -113,29 +158,32 @@ export function matchesSearchFacets(product, searchParams) {
   if (availability === "out-of-stock" && isInStock(product)) return false;
   if (searchParams.get("sf.localSeller") === "1" && !isLocalSeller(product)) return false;
 
-  const size = searchParams.get("sf.size");
-  if (size && !productSizes(product).some((value) => value.toLocaleLowerCase() === size.toLocaleLowerCase())) return false;
-  const color = searchParams.get("sf.color");
-  if (color && !productColors(product).some((value) => value.toLocaleLowerCase() === color.toLocaleLowerCase())) return false;
-
   return true;
 }
 
 export function getActiveSearchFacetChips(searchParams, options) {
   const chips = [];
-  const add = (key, label) => {
-    if (searchParams.has(key)) chips.push({ key, value: searchParams.get(key), label });
+  const add = (key, label, values = searchParams.getAll(key)) => {
+    values.forEach((value) => chips.push({ key, value, id: `${key}:${value}`, label: label(value) }));
   };
-  add("sf.category", `Category: ${options.categories.find((item) => item.value === searchParams.get("sf.category"))?.label || searchParams.get("sf.category")}`);
-  add("sf.subcategory", `Subcategory: ${searchParams.get("sf.subcategory")}`);
-  add("sf.brand", `Brand: ${searchParams.get("sf.brand")}`);
-  add("sf.minPrice", `From ₹${searchParams.get("sf.minPrice")}`);
-  add("sf.maxPrice", `Up to ₹${searchParams.get("sf.maxPrice")}`);
-  add("sf.rating", `${searchParams.get("sf.rating")}★ and above`);
-  add("sf.discount", `${searchParams.get("sf.discount")}% off or more`);
-  add("sf.availability", searchParams.get("sf.availability") === "in-stock" ? "In stock" : "Out of stock");
-  add("sf.localSeller", "Local sellers only");
-  add("sf.size", `Size: ${searchParams.get("sf.size")}`);
-  add("sf.color", `Colour: ${searchParams.get("sf.color")}`);
+  const labelByValue = (items, value) => items.find((item) => item.value === value)?.label || value;
+  add("sf.category", (value) => `Category: ${labelByValue(options.categories, value)}`);
+  add("sf.subcategory", (value) => `Subcategory: ${value}`);
+  add("sf.productType", (value) => `Type: ${value}`);
+  add("sf.brand", (value) => `Brand: ${value}`);
+  add("sf.collectionTier", (value) => `Collection: ${labelByValue(options.collectionTiers, value)}`);
+  add("sf.minPrice", (value) => `From ₹${value}`);
+  add("sf.maxPrice", (value) => `Up to ₹${value}`);
+  add("sf.rating", (value) => `${value}★ and above`);
+  add("sf.discount", (value) => `${value}% off or more`);
+  add("sf.availability", (value) => value === "in-stock" ? "In stock" : "Out of stock");
+  add("sf.localSeller", () => "Local sellers only");
+  add("sf.size", (value) => `Size: ${value}`);
+  add("sf.color", (value) => `Colour: ${value}`);
+  add("sf.material", (value) => `Material: ${value}`);
+  add("sf.pattern", (value) => `Pattern: ${value}`);
+  add("sf.fit", (value) => `Fit: ${value}`);
+  add("sf.occasion", (value) => `Occasion: ${value}`);
+  add("sf.gender", (value) => `For: ${value}`);
   return chips;
 }

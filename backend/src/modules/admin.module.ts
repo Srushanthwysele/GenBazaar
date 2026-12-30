@@ -26,6 +26,8 @@ import {
 } from './dto/admin-management.dto';
 import { AdminService } from './admin.service';
 import { AdminProductStatusDto } from './dto/admin-product-status.dto';
+import { AdminProductCollectionTierDto } from './dto/admin-product-collection-tier.dto';
+import { AdminEliteMembershipDto } from './dto/admin-elite-membership.dto';
 import { VerificationModule } from './verification.module';
 import { VerificationService } from './verification.service';
 
@@ -67,6 +69,21 @@ export class AdminController {
     );
   }
 
+  @Patch('products/:id/collection-tier')
+  updateProductCollectionTier(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) productId: string,
+    @Body() input: AdminProductCollectionTierDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'operations_admin']);
+    return this.adminService.updateProductCollectionTier(
+      productId,
+      input.collectionTier,
+      user,
+      input.expectedUpdatedAt,
+    );
+  }
+
   @Get('orders')
   orders(@CurrentUser() user: AuthUser) {
     this.assertAdmin(user);
@@ -99,6 +116,16 @@ export class AdminController {
   ) {
     this.assertAdmin(user, ['super_admin', 'operations_admin']);
     return this.adminService.updateCustomerStatus(customerId, input, user);
+  }
+
+  @Patch('customers/:id/elite-membership')
+  updateCustomerEliteMembership(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) customerId: string,
+    @Body() input: AdminEliteMembershipDto,
+  ) {
+    this.assertAdmin(user, ['super_admin', 'operations_admin']);
+    return this.adminService.updateEliteMembership(customerId, input.status, user);
   }
 
   @Get('sellers')

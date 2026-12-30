@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -25,6 +26,10 @@ import { CheckoutDto } from './dto/checkout.dto';
 import { InventoryReservationService } from './inventory-reservation.service';
 import { updateParentOrderStatus } from './parent-order-status';
 import { PUBLISHED_PRODUCT_FILTER } from './published-product-filter';
+import {
+  EliteAccessService,
+  isLuxuryProductMetadata,
+} from './elite-access.service';
 
 const PRODUCT_INCLUDE = {
   business: true,
@@ -75,6 +80,7 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly deliveryService: DeliveryService,
     private readonly reservations: InventoryReservationService,
+    private readonly eliteAccess: EliteAccessService,
   ) {
     this.reservationTtlSeconds = config.get<number>(
       'INVENTORY_RESERVATION_TTL_SECONDS',
@@ -332,12 +338,21 @@ export class CheckoutService implements OnModuleInit, OnModuleDestroy {
       },
       include: PRODUCT_INCLUDE,
     });
+    const canAccessElite = await this.eliteAccess.canAccess(userId, tx);
     const productById = new Map(products.map((product) => [product.id, product]));
     const lines: CheckoutLine[] = input.items.map((item) => {
       const product = productById.get(item.productId);
       if (!product) {
         throw new NotFoundException(
           'A product in your cart is no longer available.',
+        );
+      }
+      if (
+        !canAccessElite &&
+        isLuxuryProductMetadata(product.sellerMetadata)
+      ) {
+        throw new ForbiddenException(
+          'Active DailyMrt Elite access is required for a product in this order.',
         );
       }
       const variant = item.variantId
