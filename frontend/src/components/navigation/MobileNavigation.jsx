@@ -22,6 +22,7 @@ const rewardRoutes = new Set([
 function getActiveItem(pathname) {
   if (pathname === "/") return "home";
   if (pathname === "/categories"
+    || pathname.startsWith("/product/")
     || pathname === "/shop"
     || pathname === "/health-wellness"
     || pathname === "/brands"
@@ -41,7 +42,7 @@ function getActiveItem(pathname) {
   return "";
 }
 
-export default function MobileNavigation({ cartCount = 0, user }) {
+export default function MobileNavigation({ cartCount = 0, wishlistCount = 0, user }) {
   const location = useLocation();
   const activeItem = getActiveItem(location.pathname);
   const accountTo = user?.role === "customer" ? "/account#profile" : "/login/customer";

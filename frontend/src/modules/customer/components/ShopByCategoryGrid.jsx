@@ -1,6 +1,7 @@
 import CategoryShoppingCard from "./CategoryShoppingCard";
+import { buildCategorySubcategoryUrl } from "../categoryLandingPages";
 
-export default function ShopByCategoryGrid({ section, groupId, products }) {
+export default function ShopByCategoryGrid({ section, groupId, products, landingRoute, forceLink = false }) {
   return (
     <section className="category-landing-section" aria-labelledby={`category-section-${section.id}`}>
       <div className="category-landing-section-heading">
@@ -17,6 +18,8 @@ export default function ShopByCategoryGrid({ section, groupId, products }) {
             groupId={item.groupId || section.groupId || groupId}
             defaultSubcategoryId={item.subcategoryId || section.subcategoryId || section.id}
             products={products}
+            href={landingRoute ? buildCategorySubcategoryUrl(landingRoute, item) : undefined}
+            forceLink={forceLink}
           />
         ))}
       </div>

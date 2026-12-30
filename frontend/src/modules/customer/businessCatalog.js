@@ -1,4 +1,4 @@
-import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductCategoryFallbackImagePath, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath, getLocalHandmadeProductImagePath } from "./demoProductCatalog.js";
+import { ANNAPURNA_STEEL_HOUSE_PRICES, createDemoProductDetails, DEMO_PRODUCT_CATALOG, getDemoProductCategoryFallbackImagePath, getDemoProductImagePath, getKitchenProductImagePath, getMobileProductImagePath, getElectronicsProductImagePath, getFashionMenProductImagePath, getFashionWomenProductImagePath, getKidsBabyProductImagePath, getHomeFurnitureProductImagePath, getBeautyPersonalCareProductImagePath, getFootwearProductImagePath, getSportsFitnessProductImagePath, getBooksStationeryProductImagePath, getToysGamesProductImagePath, getAutomotiveProductImagePath, getJewelleryAccessoriesProductImagePath } from "./demoProductCatalog.js";
 import { HEALTHCARE_DEMO_PRODUCTS, HEALTHCARE_SUBCATEGORIES, getHealthcareProductImagePath } from "./healthcareCatalog.js";
 import { formatCurrency } from "../../utils/formatCurrency.js";
 
@@ -19,7 +19,6 @@ const definitions = [
   ["automotive", "Automotive", "Surya Auto Accessories", ["DriveWell Auto Accessories"], "automotive", "Vehicle accessories and useful motoring essentials."],
   ["jewellery-accessories", "Jewellery & Accessories", "Kanaka Durga Jewellers", ["Kanaka Jewellery Studio"], "jewellery-accessories", "Traditional jewellery and accessories inspired by local craftsmanship."],
   ["health-wellness", "Health & Wellness", "Demo Wellness Supply Store", [], "health-wellness", "General wellness, hygiene and healthcare accessories from local storefronts."],
-  ["local-handmade-products", "Local & Handmade Products", "Shilparamam Handicrafts", ["Deccan Craft Collective"], "local-handmade-products", "Handcrafted decor, gifts and everyday pieces from local makers."],
 ];
 
 export const HYDERABAD_LOCALITIES = [

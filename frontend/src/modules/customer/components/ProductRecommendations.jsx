@@ -1,6 +1,6 @@
 import { productColors, productSizes } from "../productSizes";
 import { useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import CartQuantityControl, { useCartQuantity } from "../../../components/CartQuantityControl";
 import { formatCurrency, getDiscountPercentage } from "../../../services/cartPricing";
 import { Store } from "lucide-react";
@@ -18,9 +18,10 @@ function RecommendationSkeleton() {
   );
 }
 
-function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, deliveryLabel }) {
+function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, deliveryLabel, variant, viewedTime, onRemoveProduct }) {
   const [imageFailed, setImageFailed] = useState(false);
   const cartState = useCartQuantity();
+  const compact = variant === "recently-viewed";
   const cartItem = !productSizes(product) && productColors(product).length <= 1
     && cartState?.cart.find((item) => String(item.id) === String(product.id));
   const isWishlisted = wishlist.some((id) => String(id) === String(product.id));
@@ -34,23 +35,25 @@ function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, delive
   const productHref = `/product/${encodeURIComponent(product.id)}`;
 
   return (
-    <article className="recommendation-card">
+    <article className={`recommendation-card${compact ? " recommendation-card-recently-viewed" : ""}`}>
       <div className="recommendation-card-media">
         <Link to={productHref} className="recommendation-card-image-link" aria-label={`View ${product.name}`}>
           {product.image && !imageFailed
             ? <img src={product.image} alt={product.name} loading="lazy" onError={() => setImageFailed(true)} />
             : <span className="recommendation-image-placeholder">Image unavailable</span>}
         </Link>
-        <button
-          type="button"
-          className={`recommendation-wishlist${isWishlisted ? " is-active" : ""}`}
-          aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`}
-          aria-pressed={isWishlisted}
-          onClick={() => onToggleWishlist(product.id, product)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z" /></svg>
-        </button>
-        {discount > 0 && <span className="recommendation-discount">{discount}% OFF</span>}
+        {!compact && <>
+          <button
+            type="button"
+            className={`recommendation-wishlist${isWishlisted ? " is-active" : ""}`}
+            aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`}
+            aria-pressed={isWishlisted}
+            onClick={() => onToggleWishlist(product.id, product)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z" /></svg>
+          </button>
+          {discount > 0 && <span className="recommendation-discount">{discount}% OFF</span>}
+        </>}
       </div>
       <div className="recommendation-card-info">
         <Link to={productHref} className="recommendation-product-name">{product.name}</Link>
@@ -68,17 +71,31 @@ function RecommendationCard({ product, onAdd, wishlist, onToggleWishlist, delive
           : <span className="recommendation-rating-empty">No reviews yet</span>}
         <div className="recommendation-prices">
           <strong>{formatCurrency(price)}</strong>
-          {discount > 0 && <><del>{formatCurrency(originalPrice)}</del><span>{discount}% off</span></>}
+          {discount > 0 && <><del>{formatCurrency(originalPrice)}</del>{!compact && <span>{discount}% off</span>}</>}
         </div>
-        <p className="recommendation-delivery">{deliveryLabel}</p>
-        {isOutOfStock || isPurchaseRestricted
-          ? <button type="button" className="cart-quantity-add recommendation-add" disabled>{isPurchaseRestricted ? "Unavailable" : "Out of stock"}</button>
-          : <CartQuantityControl
-            product={product}
-            quantity={cartItem?.quantity || 0}
-            onAdd={cartState?.changeQuantity || onAdd}
-            className="recommendation-add"
-          />}
+        {compact
+          ? <>
+            <time className="recently-viewed-time">{viewedTime}</time>
+            <button
+              type="button"
+              className="recently-viewed-remove"
+              aria-label={`Remove ${product.name} from recently viewed products`}
+              onClick={() => onRemoveProduct(product.id)}
+            >
+              Remove Product
+            </button>
+          </>
+          : <>
+            <p className="recommendation-delivery">{deliveryLabel}</p>
+            {isOutOfStock || isPurchaseRestricted
+              ? <button type="button" className="cart-quantity-add recommendation-add" disabled>{isPurchaseRestricted ? "Unavailable" : "Out of stock"}</button>
+              : <CartQuantityControl
+                product={product}
+                quantity={cartItem?.quantity || 0}
+                onAdd={cartState?.changeQuantity || onAdd}
+                className="recommendation-add"
+              />}
+          </>}
       </div>
     </article>
   );
@@ -96,9 +113,24 @@ export default function ProductRecommendations({
   error = "",
   onClear,
   excludeProductId,
+  variant = "default",
+  eyebrow = "Picked for you",
+  subtitle,
+  headingIcon,
+  viewAllToggle = false,
+  clearLabel = "Clear history",
+  viewedTimeByProductId = {},
+  onRemoveProduct,
+  emptyMessage,
+  emptyActionHref,
+  emptyActionLabel,
 }) {
   const headingId = useId();
+  const trackId = useId();
   const trackRef = useRef(null);
+  const navigate = useNavigate();
+  const [showAll, setShowAll] = useState(false);
+  const compact = variant === "recently-viewed";
   const uniqueProducts = [];
   const seenProductIds = new Set([String(excludeProductId)]);
   for (const product of products || []) {
@@ -117,25 +149,30 @@ export default function ProductRecommendations({
   }
 
   return (
-    <section className="product-recommendations" aria-labelledby={headingId}>
+    <section className={`product-recommendations${compact ? " product-recommendations-recently-viewed" : ""}`} aria-labelledby={headingId}>
       <div className="recommendation-heading">
-        <div>
-          <span className="eyebrow">Picked for you</span>
-          <h2 id={headingId}>{title}</h2>
+        <div className="recommendation-heading-main">
+          {headingIcon && <span className="recommendation-heading-icon" aria-hidden="true">{headingIcon}</span>}
+          <div className="recommendation-heading-copy">
+            {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+            <h2 id={headingId}>{title}</h2>
+            {subtitle && <p className="recommendation-subtitle">{subtitle}</p>}
+          </div>
         </div>
-        {viewAllHref && <Link to={viewAllHref} className="recommendation-view-all">View All</Link>}
-        {onClear && <button type="button" className="recommendation-clear" onClick={onClear}>Clear history</button>}
-        <div className="recommendation-arrows">
+        {uniqueProducts.length > 0 && viewAllHref && <Link to={viewAllHref} className="recommendation-view-all">View All</Link>}
+        {uniqueProducts.length > 0 && viewAllToggle && <button type="button" className="recommendation-view-all" aria-controls={trackId} aria-expanded={showAll} onClick={() => setShowAll((expanded) => !expanded)}>{showAll ? "Show Less" : "View All"}</button>}
+        {uniqueProducts.length > 0 && onClear && <button type="button" className="recommendation-clear" onClick={onClear}>{clearLabel}</button>}
+        {uniqueProducts.length > 0 && !showAll && <div className="recommendation-arrows">
           <button type="button" aria-label="Scroll recommendations left" onClick={() => scroll(-1)}><span aria-hidden="true">‹</span></button>
           <button type="button" aria-label="Scroll recommendations right" onClick={() => scroll(1)}><span aria-hidden="true">›</span></button>
-        </div>
+        </div>}
       </div>
       {error && !uniqueProducts.length && !loading
         ? <p className="recommendation-message" role="status">{error}</p>
         : loading
-          ? <div className="recommendation-track recommendation-skeleton-track">{Array.from({ length: 5 }, (_, index) => <RecommendationSkeleton key={index} />)}</div>
+          ? <div id={trackId} className="recommendation-track recommendation-skeleton-track">{Array.from({ length: 5 }, (_, index) => <RecommendationSkeleton key={index} />)}</div>
           : uniqueProducts.length
-            ? <div className="recommendation-track" ref={trackRef} aria-label={title}>
+            ? <div id={trackId} className={`recommendation-track${showAll ? " is-expanded" : ""}`} ref={trackRef} aria-label={title}>
               {uniqueProducts.map((product) => (
                 <RecommendationCard
                   key={product.id}
@@ -144,10 +181,18 @@ export default function ProductRecommendations({
                   wishlist={wishlist}
                   onToggleWishlist={onToggleWishlist}
                   deliveryLabel={deliveryLabel}
+                  variant={variant}
+                  viewedTime={viewedTimeByProductId[String(product.id)]}
+                  onRemoveProduct={onRemoveProduct}
                 />
               ))}
             </div>
-            : <p className="recommendation-message">{title === "Recently Viewed" ? "Products you view will appear here." : "There are no similar in-stock products available right now."}</p>}
+            : emptyMessage
+              ? <div className="recently-viewed-empty">
+                <p>{emptyMessage}</p>
+                {emptyActionHref && emptyActionLabel && <button className="recently-viewed-explore" type="button" onClick={() => navigate(emptyActionHref)}>{emptyActionLabel}</button>}
+              </div>
+              : <p className="recommendation-message">{title === "Recently Viewed" ? "Products you view will appear here." : "There are no similar in-stock products available right now."}</p>}
     </section>
   );
 }

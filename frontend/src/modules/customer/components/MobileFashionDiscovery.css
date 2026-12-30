@@ -7,16 +7,6 @@
 .ff-drawer select {padding:10px; border:1px solid #ccc; border-radius:8px; min-width:0}
 body:has(.ff-drawer[open]) {overflow:hidden}
 @media(max-width:900px) {
-  .navbar:has(.ff-back) {display:block !important; position:sticky !important; top:0; z-index:50; background:#495d38; height:auto !important}
-  .navbar:has(.ff-back) .nav-inner {grid-template-columns:30px minmax(0,1fr) !important; grid-template-rows:38px 30px !important; gap:4px 8px !important; padding:8px 10px 5px !important; min-height:0 !important; height:auto !important}
-  .navbar:has(.ff-back) .nav-inner > :is(.brand,.menu-btn,.nav-categories,.mobile-category-navigation),
-  .navbar:has(.ff-back) .nav-right-controls > .nav-actions,
-  .navbar:has(.ff-back) .delivery-control-label {display:none !important}
-  .navbar .ff-back {display:grid; place-items:center; border:0; background:none; color:white; padding:0; height:38px}
-  .navbar:has(.ff-back) .nav-search {grid-area:1 / 2 !important; border-radius:24px !important; height:38px !important; width:100% !important}
-  .navbar:has(.ff-back) .nav-right-controls {display:contents !important}
-  .navbar:has(.ff-back) .delivery-control {grid-area:2 / 1 / 3 / -1 !important; height:30px !important; min-height:0 !important; margin:0 !important}
-  .navbar:has(.ff-back) .delivery-location-trigger {border:0 !important; height:30px !important; min-height:0 !important; padding:0 6px !important}
   main.shop-page:has(.ff-discovery) {padding:0 9px 20px; background:white}
   main.shop-page:has(.ff-discovery) > :is(.shop-breadcrumb,.auth-feedback,.page-heading),
   main.shop-page:has(.ff-discovery) .ff-heading,
@@ -66,7 +56,7 @@ body:has(.ff-drawer[open]) {overflow:hidden}
   .ff-strip.ff-selected {padding:2px 0 7px}
   .ff-strip.ff-selected button {background:#eef2e8; border-color:#cdd7c4; color:#495d38}
   .ff-strip.ff-selected .ff-clear-selected {border-color:transparent; background:transparent; color:#596b48; text-decoration:underline}
-  main.shop-page:has(.ff-discovery) .shop-product-grid {display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; align-items:stretch; gap:10px 8px}
+  main.shop-page:has(.ff-discovery) .shop-product-grid {display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:10px 8px}
   main.shop-page:has(.ff-discovery) .featured-product-card {min-width:0; border:1px solid #dee2da !important; border-radius:10px; width:100%; height:100% !important}
   main.shop-page:has(.ff-discovery) .featured-product-image {aspect-ratio:1 / 1}
   main.shop-page:has(.ff-discovery) .featured-product-info {padding:8px !important; gap:5px !important; min-height:0 !important}

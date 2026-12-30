@@ -13,9 +13,14 @@ describe('CheckoutService', () => {
   let canAccessElite: jest.Mock;
   let configValues: Record<string, string>;
   let transaction: {
+    $queryRaw: jest.Mock;
     customerProfile: { findUnique: jest.Mock };
     address: { findFirst: jest.Mock };
     product: { findMany: jest.Mock };
+    shoppingGroup: { findUnique: jest.Mock };
+    shoppingGroupMember: { findFirst: jest.Mock };
+    groupCartItem: { findMany: jest.Mock };
+    groupDiscountTier: { findFirst: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -26,6 +31,7 @@ describe('CheckoutService', () => {
       CASH_ON_DELIVERY_ENABLED: 'true',
     };
     transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'group-1' }]),
       customerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'customer-1' }) },
       address: {
         findFirst: jest.fn().mockResolvedValue({
@@ -48,6 +54,27 @@ describe('CheckoutService', () => {
         inventory: { id: 'inventory-1', quantity: 5, reserved: 1 },
         variants: [],
       }]) },
+      shoppingGroup: {
+        findUnique: jest.fn().mockResolvedValue({
+          ownerId: 'user-1',
+          status: 'ACTIVE',
+        }),
+      },
+      shoppingGroupMember: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'member-1' }),
+      },
+      groupCartItem: {
+        findMany: jest.fn().mockResolvedValue([{
+          productId: 'product-1',
+          variantId: null,
+          contributions: [{ quantity: 2 }],
+        }]),
+      },
+      groupDiscountTier: {
+        findFirst: jest.fn().mockResolvedValue({
+          discountPercent: new Prisma.Decimal(5),
+        }),
+      },
     };
     canAccessElite = jest.fn().mockResolvedValue(true);
 
@@ -115,6 +142,20 @@ describe('CheckoutService', () => {
       convenienceFee: 0,
     });
     expect(result.lines[0].unitPrice).toBe(12.5);
+  });
+
+  it('quotes the merged circle cart with a server-configured discount', async () => {
+    const result = await service.quoteGroup('user-1', 'group-1', 'address-1');
+
+    expect(result).toMatchObject({
+      subtotal: 25,
+      discount: 1.25,
+      discountPercent: 5,
+      deliveryFee: 35,
+      total: 58.75,
+    });
+    expect(transaction.groupCartItem.findMany).toHaveBeenCalled();
+    expect(transaction.groupDiscountTier.findFirst).toHaveBeenCalled();
   });
 
   it('rejects a coupon that has no server-side checkout configuration', async () => {

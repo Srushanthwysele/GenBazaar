@@ -31,6 +31,8 @@ Swagger: `http://localhost:3000/docs`
 
 Health: `http://localhost:3000/api/v1/health`
 
+For Supabase projects on IPv4-only development networks, configure `DATABASE_URL` with the project's Session Pooler connection string from the Supabase Connect panel. The direct `db.<project>.supabase.co` endpoint can resolve to IPv6 only; the API health endpoint returns HTTP 503 when PostgreSQL is unreachable. Keep the connection string and password in the backend environment only.
+
 ## Tests
 
 ```powershell
@@ -93,6 +95,16 @@ The operation preserves the customer profile tombstone and order, payment, refun
 - Seller verification requires the core schema, `20261218120000_seller_verification_application`, and `20261222160000_seller_verification_documents`. The separate `20261223120000_seller_business_profile` migration adds business fields and is applied later by timestamp. Verify migration status only against the explicitly approved target; do not infer live status from repository files or apply migrations to production without database-owner approval.
 - Seller product management requires `20261222120000_seller_product_management`. Verify migration status only against the explicitly approved target; do not infer external database state from repository files or apply migrations to production without explicit database-owner approval.
 - Other marketplace services remain scaffolded and are not yet integrated.
+
+### DailyMrt Shopping Circles
+
+Shopping Circles are an additive NestJS/Prisma feature using the existing customer, product, inventory, address, order, and payment records.
+
+- Apply the additive `20261228120000_shopping_groups` migration to the intended PostgreSQL database, then run `npm run prisma:generate` before deploying the API. The migration creates the circle, contribution, invitation, poll, tier, group-order, and group-payment tables, seeds the initial ₹1,000/2%, ₹2,000/5%, and ₹3,000/8% tiers, and enables row-level security on the new tables.
+- The RLS read policies use the Supabase JWT subject claim. Writes are performed through the authenticated NestJS API, which independently checks customer identity, active membership, ownership, and poll permissions. Do not expose the backend database credentials to the browser.
+- Customer routes are under `/api/v1/shopping-groups`: create/list circles, `discover`, `join`, circle details, invitations, shared cart, polls, recommendations, checkout, order history, and savings. Discount-tier administration is restricted to Super Admin and Operations Admin roles.
+- Group checkout recalculates catalogue prices, stock, delivery, and the active discount tier on the server, then uses the existing order and inventory-reservation flow. The current payment option remains cash on delivery; new group payments remain pending and are never marked successful by this feature.
+- Recommendations are based on circle members' delivered, paid order items. Public discovery returns an area label and aggregate progress only; it never returns members' addresses or contact details.
 
 ## AI Virtual Try-On
 

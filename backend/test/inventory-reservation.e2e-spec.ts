@@ -1,3 +1,4 @@
+import { EliteAccessService } from '../src/modules/elite-access.service';
 import { DeliveryService } from '../src/modules/delivery.service';
 import { VerificationDocumentStorageService } from '../src/modules/verification-document-storage.service';
 import { ConfigService } from '@nestjs/config';
@@ -55,6 +56,7 @@ describeWithDisposablePostgres(
         config,
         new DeliveryService(config),
         reservations,
+        new EliteAccessService(prisma as unknown as PrismaService),
       );
     });
 

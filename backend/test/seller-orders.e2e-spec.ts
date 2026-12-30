@@ -1,3 +1,4 @@
+import { EliteAccessService } from '../src/modules/elite-access.service';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
@@ -98,6 +99,7 @@ describeWithDisposablePostgres(
         config,
         new DeliveryService(config),
         reservations,
+        new EliteAccessService(prisma as unknown as PrismaService),
       );
       const orders = new OrdersService(
         prisma as unknown as PrismaService,
