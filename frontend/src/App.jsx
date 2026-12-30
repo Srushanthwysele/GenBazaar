@@ -29,6 +29,7 @@ import {
   ClipboardList,
   Clock3,
   Copy,
+  Crown,
   Eye,
   EyeOff,
   FileCheck2,
@@ -171,6 +172,7 @@ import { createBusinessCatalog, createMarketplaceBusinesses, getHyderabadLocalit
 import { getDemoProductCategoryFallbackImagePath } from "./modules/customer/demoProductCatalog.js";
 import { readFollowedStores, saveFollowedStores } from "./services/localStoreFollowService";
 import ProductFilters from "./components/product/ProductFilters";
+import EliteExperience from "./modules/elite/EliteExperience";
 import {
   FORMAL_SHIRT_FILTER_SECTIONS,
   MEN_FASHION_FILTER_KEYS,
@@ -949,100 +951,6 @@ function FeaturedSellers({ sellers, user }) {
         </div>
       </div>
       {followState.error && <p className="auth-feedback" role="alert">{followState.error}</p>}
-    </section>
-  );
-}
-
-function ShopNearMe({ user }) {
-  const { deliveryLocation, requestDeliveryPicker } = useContext(MarketplaceDemoContext);
-  const followState = useFollowedStores(user?.role === "customer" ? user.id : null);
-  const localBusinesses = deliveryLocation
-    ? businesses.filter((business) => business.pincode === deliveryLocation.pinCode)
-    : [];
-  const displayBusinesses = localBusinesses.slice(0, 6);
-  const discoveryCategories = [
-    { id: "fashion-women", label: "Fashion", image: "/images/business-categories/fashion-women.jpg", href: buildCategoryBrowseUrl(["mens-fashion", "womens-fashion"]) },
-    { id: "grocery-essentials", label: "Grocery", image: "/images/business-categories/grocery-essentials.png" },
-    { id: "electronics", label: "Electronics", image: "/images/business-categories/electronics.jpg" },
-    { id: "beauty-personal-care", label: "Beauty", image: "/images/business-categories/beauty-personal-care.jpg" },
-    { id: "footwear", label: "Footwear", image: "/images/business-categories/footwear.jpg" },
-    { id: "home-furniture", label: "Home & Kitchen", image: "/images/business-categories/home-furniture.jpg", href: buildCategoryBrowseUrl("home-kitchen-furniture") },
-  ].map((item) => {
-    const category = categories.find((entry) => entry.id === item.id);
-    return { ...item, href: item.href || getCategoryHref(category) };
-  });
-
-  return (
-    <section className="section shop-near-me-section">
-      <div className="shop-near-me-topline">
-        <div className="shop-near-me-title">
-          <span className="eyebrow">Neighbourhood discovery</span>
-          <h2>Shop Near Me</h2>
-        </div>
-      </div>
-      <div className="shop-near-me-location-card">
-        <div className="shop-near-me-location-art" aria-hidden="true">
-          <img src="/images/business-categories/market-fallback.jpg" alt="" loading="lazy" decoding="async" />
-          <span><Icon name="pin" size={19} /></span>
-        </div>
-        <div className="shop-near-me-location-copy">
-          <span className="shop-near-me-location-kicker"><Icon name="pin" size={14} /> Your neighbourhood</span>
-          <h3>{deliveryLocation ? `Shopping in ${deliveryLocation.city}` : "Discover shops around you"}</h3>
-          <p>{deliveryLocation
-            ? `Local listings for ${deliveryLocation.city}, ${deliveryLocation.pinCode}.`
-            : "Choose your delivery area to explore local shops and products."}</p>
-        </div>
-        <button type="button" className="button primary shop-near-me-location-button" onClick={requestDeliveryPicker}>
-          <Icon name="pin" size={17} /> {deliveryLocation ? "Change location" : "Choose location"}
-        </button>
-      </div>
-      <div className="shop-near-me-categories" aria-label="Shop local categories">
-        {discoveryCategories.map((category) => (
-          <Link className="shop-near-me-category" to={category.href} key={category.id}>
-            <img src={category.image} alt="" loading="lazy" decoding="async" />
-            <span>{category.label}<Icon name="arrow" size={14} /></span>
-          </Link>
-        ))}
-      </div>
-      {displayBusinesses.length ? (
-        <>
-          <div className="shop-near-me-results-heading">
-            <div><h3>Local stores</h3><span>{deliveryLocation.city} · {deliveryLocation.pinCode}</span></div>
-            <Link to="/businesses" className="shop-near-me-explore">Explore all local stores <Icon name="arrow" size={16} /></Link>
-          </div>
-          <div className="shop-near-me-grid">
-            {displayBusinesses.map((business) => {
-              const count = demoStoreCounts.get(business.id) || 0;
-              const isFollowed = followState.followed.includes(business.id);
-              return <article className="shop-near-me-card" key={business.id}>
-                <Link className="shop-near-me-card-image" to={`/business/${business.slug}`} aria-label={`Visit ${business.name}`}>
-                  <img src={business.image} alt="" loading="lazy" decoding="async" />
-                  <span>Sample store</span>
-                </Link>
-                <div className="shop-near-me-card-copy">
-                  <small>{business.categoryLabel}</small>
-                  <h4><Link to={`/business/${business.slug}`}>{business.name}</Link></h4>
-                  <p><Icon name="pin" size={13} />{business.district}, {business.pincode}</p>
-                  <span className="shop-near-me-product-count">{count} sample {count === 1 ? "product" : "products"}</span>
-                </div>
-                <div className="shop-near-me-actions">
-                  <Link className="button primary" to={`/business/${business.slug}`}>Visit shop</Link>
-                  {user?.role === "customer"
-                    ? <button type="button" className="shop-near-me-follow" aria-label={`${isFollowed ? "Unfollow" : "Follow"} ${business.name}`} onClick={() => followState.toggle(business.id)}><Icon name="heart" size={17} />{isFollowed ? "Following" : "Follow"}</button>
-                    : <Link className="shop-near-me-follow" to="/login/customer" state={{ returnTo: `/business/${business.slug}` }}>Sign in to follow</Link>}
-                </div>
-              </article>;
-            })}
-          </div>
-        </>
-      ) : deliveryLocation ? (
-        <div className="shop-near-me-empty"><Icon name="store" size={20} /><p>No sample stores are listed for this PIN code yet.</p></div>
-      ) : (
-        <div className="shop-near-me-empty"><Icon name="store" size={20} /><p>Choose your location to see local store listings.</p></div>
-      )}
-      {followState.error && <p className="auth-feedback" role="alert">{followState.error}</p>}
-      <p className="shop-near-me-demo-note">Store listings shown here are samples.</p>
-      {!displayBusinesses.length && <Link className="shop-near-me-explore" to="/businesses">Explore all local stores <Icon name="arrow" size={16} /></Link>}
     </section>
   );
 }
@@ -2276,6 +2184,7 @@ function Navbar({ cartCount, wishlistCount, onMenu, user, onSignOut, deliveryPic
           </div>}
         </form>
         <div className="nav-right-controls">
+          <Link className="dailymrt-elite-entry" to="/elite" aria-label="Enter DailyMrt Elite"><Crown size={13} strokeWidth={1.8} /><b>ELITE</b></Link>
         <div className="delivery-control"><span className="delivery-control-label">DELIVERY</span><div className="delivery-location" ref={deliveryRef}>
           <button
             ref={deliveryTriggerRef}
@@ -2607,6 +2516,7 @@ function Drawer({ open, onClose }) {
         <div className="drawer-head"><Logo /><button className="icon-btn" onClick={onClose} aria-label="Close menu">×</button></div>
         <nav>
           <NavLink to="/" onClick={onClose}>Home</NavLink>
+          <NavLink className="drawer-elite-link" to="/elite" onClick={onClose}>◆ DailyMrt ELITE</NavLink>
           <NavLink to="/shop" onClick={onClose}>Shop</NavLink>
           <NavLink to="/categories" onClick={onClose}>Categories</NavLink>
           <NavLink to="/businesses" onClick={onClose}>Local businesses</NavLink>
@@ -2661,7 +2571,6 @@ function Home({ onAdd, wishlist, onToggleWishlist, catalogueProducts, catalogueS
         <Reveal><RecentlyViewedProducts products={allProducts} userId={cartState?.user?.id} onAdd={onAdd} wishlist={wishlist} onToggleWishlist={onToggleWishlist} /></Reveal>
 
         <Reveal><FeaturedSellers sellers={demoFeaturedSellers} user={cartState?.user} /></Reveal>
-        <Reveal><ShopNearMe user={cartState?.user} /></Reveal>
 
         {catalogueStatus === "error" && !allProducts.length ? <CatalogueError />
           : catalogueStatus === "success" && !allProducts.length ? <EmptyCatalogue />
@@ -10642,7 +10551,8 @@ export default function App() {
   const isCheckoutFlowPage = location.pathname === "/checkout" || (location.pathname === "/cart" && cart.length > 0);
   const isAdminRoute = /^\/admin(?:\/|$)/.test(location.pathname);
   const isSellerRoute = /^\/seller(?:\/|$)/.test(location.pathname);
-  const isMarketplacePortal = !/^\/(seller|admin)(\/|$)/.test(location.pathname);
+  const isEliteRoute = /^\/elite(?:\/|$)/.test(location.pathname);
+  const isMarketplacePortal = !/^\/(seller|admin|elite)(\/|$)/.test(location.pathname);
   const isVirtualTryOnRoute = /^\/virtual-try-on(?:\/|$)/.test(location.pathname);
   const showMobileBottomNav = isMarketplacePortal && !isVirtualTryOnRoute && !menuOpen;
   return (
@@ -10666,13 +10576,13 @@ export default function App() {
     <>
       {isMarketplacePortal && catalogueState.error && !isDemoFallback && <div className="session-error" role="alert">Product catalogue request failed: {catalogueState.error} The last successful catalogue snapshot remains visible.</div>}
       {isMarketplacePortal && categoryLoadError && !displayCategories.length && <div className="session-error" role="alert">{categoryLoadError}</div>}
-      {isAdminRoute || isSellerRoute ? null : isCheckoutFlowPage
+      {isAdminRoute || isSellerRoute || isEliteRoute ? null : isCheckoutFlowPage
         ? <><CheckoutHeader activeStep={location.pathname === "/cart" ? "Bag" : checkoutStep} /><Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} pickerOnly catalogueProducts={catalogueProducts} /></>
         : <Navbar cartCount={cartCount} wishlistCount={wishlistCount} onMenu={() => setMenuOpen(true)} user={authState.user} onSignOut={signOut} deliveryPickerRequest={deliveryPickerRequest} catalogueProducts={catalogueProducts} />}
       {!isAdminRoute && authState.error && <p className="auth-feedback" role="alert">{authState.error}</p>}
       {!isAdminRoute && persistenceErrors.map((error) => <p key={error} className="auth-feedback" role="alert">{error}</p>)}
-      {!isAdminRoute && !isSellerRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
-      {!isAdminRoute && !isSellerRoute && <IntroSplash />}
+      {!isAdminRoute && !isSellerRoute && !isEliteRoute && !isCheckoutFlowPage && <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} />}
+      {!isAdminRoute && !isSellerRoute && !isEliteRoute && <IntroSplash />}
       {actionToast && <div className="action-toast" role="status" aria-live="polite"><span aria-hidden="true"><CheckCircle2 size={14} /></span>{actionToast}</div>}
       {pendingSize && <SizeDialog key={productVariantKey(pendingSize.product)} product={pendingSize.product}
         onClose={() => setSizeRequests([])}
@@ -10683,6 +10593,16 @@ export default function App() {
       <CartQuantityContext.Provider value={{ cart, changeQuantity: changeCartQuantity, user: authState.user }}>
       <div key={location.pathname} className={`route-transition${isCheckoutFlowPage ? " checkout-flow-transition" : ""}`}>
         <Routes location={location}>
+          {isEliteRoute && <Route path="/elite/*" element={
+            <EliteExperience
+              catalogueProducts={catalogueProducts}
+              onAdd={addToCart}
+              wishlist={wishlist}
+              onToggleWishlist={toggleWishlist}
+              user={authState.user}
+              cartCount={cartCount}
+            />
+          } />}
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={catalogueProducts} catalogueStatus={catalogueStatus} catalogueDemoFallback={isDemoFallback} />} />
           {CATEGORY_LANDING_PAGES.map((page) => (
             <Route

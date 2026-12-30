@@ -197,24 +197,23 @@
   .route-transition:has(.product-purchase-actions,.hc-chat-launcher) { animation: none; }
   .route-transition :is(main,article,section,aside,fieldset,form) { min-width: 0; }
   .route-transition :is(h1,h2,h3,h4,p,dd,label,legend) { overflow-wrap: anywhere; }
-  .route-transition .section:is(.categories-section,.shop-budget-section,.seller-spotlight-section,.shop-near-me-section,.featured-products-section) {
+  .route-transition .section:is(.categories-section,.shop-budget-section,.seller-spotlight-section,.featured-products-section) {
     padding-block: 14px; padding-inline: var(--shop-gutter);
   }
-  .section :is(.section-head,.shop-near-me-topline,.shop-near-me-results-heading,.seller-spotlight-actions) {
+  .section :is(.section-head,.seller-spotlight-actions) {
     flex-wrap: wrap; gap: 10px; min-width: 0;
   }
-  .section .section-head h2, .shop-near-me-title h2 { font-size: clamp(21px,5.8vw,30px); line-height: 1.18; }
+  .section .section-head h2 { font-size: clamp(21px,5.8vw,30px); line-height: 1.18; }
   .categories-section :is(.categories-section-partners,.categories-section-aside,.categories-section-partner-list,.categories-section-partner) {
     min-width: 0; max-width: 100%;
   }
   .categories-section .categories-section-partner img { max-width: 100%; object-fit: contain; }
   .sales-carousel-stage, .sales-carousel-banner { width: 100%; max-width: 100%; }
   .shop-budget-row, .seller-spotlight-lane, .featured-filter-track, .recommendation-track,
-  .product-gallery-thumbnails, .shop-near-me-grid { overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  .product-gallery-thumbnails { overscroll-behavior-inline: contain; scrollbar-width: thin; }
   .shop-budget-row { display: flex; overflow-x: auto; gap: 10px; padding-block: 3px 8px; scroll-snap-type: inline proximity; }
   .shop-budget-row .shop-budget-card { flex: 0 0 clamp(118px,32vw,154px); scroll-snap-align: start; padding: 12px; min-height: 86px; }
   .shop-budget-card strong { font-size: clamp(22px,6vw,27px); }
-  .shop-near-me-section .shop-near-me-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .category-landing-page .category-landing-content { width: calc(100% - 2 * var(--shop-gutter)); gap: 28px; }
   .category-landing-page .category-hero-banner { min-height: 0; }
   .category-landing-page .category-shopping-copy { min-height: 62px; }
@@ -286,10 +285,6 @@
   .categories-section .categories-section-partner-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .categories-section .categories-section-partner { width: 100%; }
   .sales-carousel .sales-carousel-mobile-cta { min-height: 34px; }
-  .shop-near-me-section .shop-near-me-grid {
-    display: flex; width: 100%; overflow-x: auto; scroll-snap-type: inline proximity; gap: 12px; padding-bottom: 8px;
-  }
-  .shop-near-me-grid .shop-near-me-card { flex: 0 0 min(84%,300px); scroll-snap-align: start; }
   .route-transition :is(.shop-product-grid,.healthcare-product-grid,.featured-products-grid,.store-product-grid,.category-product-grid,.category-shopping-grid,.page-categories,.product-grid) {
     grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 8px;
   }
@@ -303,7 +298,7 @@
   .product-detail .detail-info { order: -1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.mobile-category-navigation,.shop-budget-row,.shop-near-me-grid,.featured-filter-track,.recommendation-track) { scroll-behavior: smooth; }
+  :is(.mobile-category-navigation,.shop-budget-row,.featured-filter-track,.recommendation-track) { scroll-behavior: smooth; }
 }
 
 /* Account, forms and checkout use the same viewport and safe-area allowance. */

@@ -1,8 +1,13 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { History } from "lucide-react";
 import ProductRecommendations from "./ProductRecommendations";
-import { clearRecentlyViewed, getRecentlyViewedIds, RECENTLY_VIEWED_EVENT } from "../recentlyViewed";
-import { MarketplaceDemoContext } from "../../../marketplaceContext";
-import { getEstimatedDeliveryDate, getMockDeliveryDetails } from "../../../services/cartPricing";
+import {
+  clearRecentlyViewed,
+  formatRecentlyViewedTime,
+  getRecentlyViewedEntries,
+  RECENTLY_VIEWED_EVENT,
+  removeRecentlyViewed,
+} from "../recentlyViewed";
 
 export default function RecentlyViewedProducts({
   products = [],
@@ -13,40 +18,57 @@ export default function RecentlyViewedProducts({
   onToggleWishlist,
 }) {
   const activeUserId = userId || "guest";
-  const marketplace = useContext(MarketplaceDemoContext);
-  const [productIds, setProductIds] = useState(() => getRecentlyViewedIds(activeUserId));
-  const deliveryLabel = marketplace?.deliveryLocation
-    ? `Delivery by ${getEstimatedDeliveryDate(getMockDeliveryDetails(marketplace.deliveryLocation.pinCode).deliveryDays)}`
-    : "Choose a location for delivery estimate";
+  const [history, setHistory] = useState(() => ({
+    userId: activeUserId,
+    entries: getRecentlyViewedEntries(activeUserId),
+  }));
+  const entries = history.userId === activeUserId
+    ? history.entries
+    : getRecentlyViewedEntries(activeUserId);
 
   useEffect(() => {
     const refresh = (event) => {
       if (!event.detail || event.detail.userId === String(activeUserId)) {
-        setProductIds(getRecentlyViewedIds(activeUserId));
+        setHistory({ userId: activeUserId, entries: getRecentlyViewedEntries(activeUserId) });
       }
     };
+    setHistory({ userId: activeUserId, entries: getRecentlyViewedEntries(activeUserId) });
     window.addEventListener(RECENTLY_VIEWED_EVENT, refresh);
     return () => window.removeEventListener(RECENTLY_VIEWED_EVENT, refresh);
   }, [activeUserId]);
 
   const recentlyViewedProducts = useMemo(() => {
     const byId = new Map(products.map((product) => [String(product.id), product]));
-    return productIds
-      .filter((id) => id !== String(excludeId))
-      .map((id) => byId.get(id))
-      .filter(Boolean);
-  }, [excludeId, productIds, products]);
+    return entries.flatMap(({ productId, viewedAt }) => {
+      if (productId === String(excludeId)) return [];
+      const product = byId.get(productId);
+      return product ? [{ ...product, recentlyViewedAt: viewedAt }] : [];
+    });
+  }, [entries, excludeId, products]);
 
-  if (!recentlyViewedProducts.length) return null;
+  if (excludeId !== undefined && !recentlyViewedProducts.length) return null;
 
   return (
     <ProductRecommendations
-      title="Recently Viewed"
+      title="Recently Viewed Products"
+      subtitle={recentlyViewedProducts.length ? "Pick up where you left off." : undefined}
+      eyebrow=""
+      headingIcon={<History size={22} strokeWidth={1.8} />}
       products={recentlyViewedProducts}
       onAdd={onAdd}
       wishlist={wishlist}
       onToggleWishlist={onToggleWishlist}
-      deliveryLabel={deliveryLabel}
+      variant="recently-viewed"
+      viewAllToggle
+      clearLabel="Clear History"
+      emptyMessage="Products you view will appear here."
+      emptyActionHref="/shop"
+      emptyActionLabel="Explore Products"
+      viewedTimeByProductId={Object.fromEntries(recentlyViewedProducts.map((product) => [
+        String(product.id),
+        formatRecentlyViewedTime(product.recentlyViewedAt),
+      ]))}
+      onRemoveProduct={(productId) => removeRecentlyViewed(productId, activeUserId)}
       onClear={() => clearRecentlyViewed(activeUserId)}
     />
   );
