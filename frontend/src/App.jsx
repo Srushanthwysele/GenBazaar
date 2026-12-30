@@ -10182,6 +10182,7 @@ export default function App() {
     eliteActivatedAt: null,
     accessMode: "RESTRICTED",
   });
+  const [shoppingPreferencesLoading, setShoppingPreferencesLoading] = useState(true);
   const [shoppingPreferenceError, setShoppingPreferenceError] = useState("");
   useEffect(() => {
     let active = true;
@@ -10204,6 +10205,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const userId = authState.user?.id || "";
+    setShoppingPreferencesLoading(true);
     if (authState.user?.role === "customer" && isBackendSession()) {
       getCustomerShoppingPreferences()
         .then((preferences) => {
@@ -10220,6 +10222,9 @@ export default function App() {
           if (!active) return;
           setShoppingPreferences((current) => ({ ...current, accessMode: elitePolicy.accessMode }));
           setShoppingPreferenceError(error instanceof Error ? error.message : "Could not load shopping preferences.");
+        })
+        .finally(() => {
+          if (active) setShoppingPreferencesLoading(false);
         });
     } else {
       try {
@@ -10234,8 +10239,10 @@ export default function App() {
           accessMode: elitePolicy.accessMode,
         });
         setShoppingPreferenceError("");
+        setShoppingPreferencesLoading(false);
       } catch (error) {
         setShoppingPreferenceError(error instanceof Error ? error.message : "Could not load shopping preferences.");
+        setShoppingPreferencesLoading(false);
       }
     }
     return () => { active = false; };
@@ -11008,6 +11015,8 @@ export default function App() {
               onToggleWishlist={toggleWishlist}
               user={authState.user}
               cartCount={cartCount}
+              canAccessEliteCollections={canAccessEliteCollections}
+              eliteAccessLoading={elitePolicy.loading || shoppingPreferencesLoading}
             />
           } />}
           <Route path="/" element={<Home onAdd={addToCart} wishlist={wishlist} onToggleWishlist={toggleWishlist} catalogueProducts={displayCatalogueProducts} catalogueStatus={catalogueStatus} catalogueDemoFallback={isDemoFallback} />} />

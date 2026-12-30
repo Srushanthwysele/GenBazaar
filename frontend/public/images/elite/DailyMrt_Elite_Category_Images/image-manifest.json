@@ -1,0 +1,178 @@
+{
+  "categories": {
+    "mens-designer-fashion": [
+      {
+        "path": "categories/mens-designer-fashion/01.jpg",
+        "original_filename": "mens f 1.jpg"
+      },
+      {
+        "path": "categories/mens-designer-fashion/02.jpg",
+        "original_filename": "m f 2.jpg"
+      },
+      {
+        "path": "categories/mens-designer-fashion/03.jpg",
+        "original_filename": "mf 3.jpg"
+      }
+    ],
+    "womens-designer-fashion": [
+      {
+        "path": "categories/womens-designer-fashion/01.jpg",
+        "original_filename": "F.jpg"
+      },
+      {
+        "path": "categories/womens-designer-fashion/02.jpg",
+        "original_filename": "fashion 1.jpg"
+      },
+      {
+        "path": "categories/womens-designer-fashion/03.jpg",
+        "original_filename": "fashion.jpg"
+      }
+    ],
+    "indian-couture": [
+      {
+        "path": "categories/indian-couture/01.jpg",
+        "original_filename": "indian couture.jpg"
+      },
+      {
+        "path": "categories/indian-couture/02.jpg",
+        "original_filename": "Indian 2.jpg"
+      },
+      {
+        "path": "categories/indian-couture/03.png",
+        "original_filename": "indian 3.png"
+      }
+    ],
+    "bridal-luxury": [
+      {
+        "path": "categories/bridal-luxury/01.jpg",
+        "original_filename": "jew.jpg"
+      },
+      {
+        "path": "categories/bridal-luxury/02.jpg",
+        "original_filename": "j 2.jpg"
+      },
+      {
+        "path": "categories/bridal-luxury/03.jpg",
+        "original_filename": "je 4.jpg"
+      }
+    ],
+    "luxury-watches": [
+      {
+        "path": "categories/luxury-watches/01.jpg",
+        "original_filename": "watch.jpg"
+      },
+      {
+        "path": "categories/luxury-watches/02.jpg",
+        "original_filename": "watch 2.jpg"
+      },
+      {
+        "path": "categories/luxury-watches/03.jpg",
+        "original_filename": "watch 3.jpg"
+      }
+    ],
+    "fine-jewellery": [
+      {
+        "path": "categories/fine-jewellery/01.jpg",
+        "original_filename": "fn  j 1.jpg"
+      },
+      {
+        "path": "categories/fine-jewellery/02.jpg",
+        "original_filename": "fn jw 2.jpg"
+      },
+      {
+        "path": "categories/fine-jewellery/03.jpg",
+        "original_filename": "fn 3.jpg"
+      }
+    ],
+    "designer-handbags": [
+      {
+        "path": "categories/designer-handbags/01.jpg",
+        "original_filename": "hb 3.jpg"
+      },
+      {
+        "path": "categories/designer-handbags/02.jpg",
+        "original_filename": "hand bag.jpg"
+      },
+      {
+        "path": "categories/designer-handbags/03.jpg",
+        "original_filename": "h b 2.jpg"
+      }
+    ],
+    "premium-footwear": [
+      {
+        "path": "categories/premium-footwear/01.jpg",
+        "original_filename": "footwear.jpg"
+      },
+      {
+        "path": "categories/premium-footwear/02.jpg",
+        "original_filename": "Footwear 2.jpg"
+      },
+      {
+        "path": "categories/premium-footwear/03.jpg",
+        "original_filename": "Footwear 3.jpg"
+      }
+    ],
+    "luxury-fragrances": [
+      {
+        "path": "categories/luxury-fragrances/01.jpg",
+        "original_filename": "perfumes 2.jpg"
+      },
+      {
+        "path": "categories/luxury-fragrances/02.jpg",
+        "original_filename": "pf 3.jpg"
+      },
+      {
+        "path": "categories/luxury-fragrances/03.jpg",
+        "original_filename": "pf 4.jpg"
+      }
+    ],
+    "designer-eyewear": [
+      {
+        "path": "categories/designer-eyewear/01.jpg",
+        "original_filename": "ey 4.jpg"
+      },
+      {
+        "path": "categories/designer-eyewear/02.jpg",
+        "original_filename": "e w 2.jpg"
+      },
+      {
+        "path": "categories/designer-eyewear/03.jpg",
+        "original_filename": "e w 3.jpg"
+      }
+    ],
+    "luxury-accessories": [
+      {
+        "path": "categories/luxury-accessories/01.jpg",
+        "original_filename": "l a.jpg"
+      },
+      {
+        "path": "categories/luxury-accessories/02.jpg",
+        "original_filename": "la 3.jpg"
+      },
+      {
+        "path": "categories/luxury-accessories/03.jpg",
+        "original_filename": "la 4.jpg"
+      }
+    ],
+    "exclusive-gifts": [
+      {
+        "path": "categories/exclusive-gifts/01.jpg",
+        "original_filename": "e g 3.jpg"
+      },
+      {
+        "path": "categories/exclusive-gifts/02.jpg",
+        "original_filename": "e g 32.jpg"
+      },
+      {
+        "path": "categories/exclusive-gifts/03.jpg",
+        "original_filename": "e g1.jpg"
+      }
+    ]
+  },
+  "review_notes": {
+    "bridal-luxury": "Provisional jewellery-led imagery, not three dedicated bridal fashion photographs. Replace with approved bridal campaign images when available.",
+    "luxury-accessories": "Provisional beauty and fragrance flat-lays. Replace with approved accessory-focused images such as belts, wallets, scarves or other accessories if desired.",
+    "designer-handbags": "One image is a surreal oversized handbag campaign and another has a visible text overlay. Review before use."
+  },
+  "rights": "Image usage permission, accuracy and brand affiliation are unverified. Confirm commercial usage rights before public deployment."
+}

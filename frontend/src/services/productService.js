@@ -1,7 +1,7 @@
 import { apiRequest } from "./api.js";
 import { mapDatabaseProduct } from "./catalogueMapper.js";
 
-export function getProducts(params = {}) {
+export function getProducts(params = {}, { authenticated = false } = {}) {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "") {
@@ -9,7 +9,7 @@ export function getProducts(params = {}) {
     }
   });
   const query = searchParams.toString();
-  return apiRequest(`/products${query ? `?${query}` : ""}`);
+  return apiRequest(`/products${query ? `?${query}` : ""}`, { authenticated });
 }
 
 export async function getCatalogue(load = getProducts) {

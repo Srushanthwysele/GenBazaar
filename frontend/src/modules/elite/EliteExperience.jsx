@@ -5,10 +5,9 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
-  Crown,
-  Eye,
   Heart,
   Menu,
+  Pause,
   Play,
   Search,
   ShieldCheck,
@@ -18,72 +17,188 @@ import {
   X,
 } from "lucide-react";
 import { formatCurrency } from "../../utils/formatCurrency";
+import { getCatalogue, getProducts } from "../../services/productService.js";
+import { filterProductsForAccess } from "../customer/shoppingPreferences.js";
 import { filterEliteProducts } from "./eliteCatalog";
+import EliteCategorySlideshow from "./EliteCategorySlideshow.jsx";
+import EliteMembershipCard from "./EliteMembershipCard.jsx";
+import EliteMembershipBenefitSlideshow from "./EliteMembershipBenefitSlideshow.jsx";
 
 const RECENT_STORAGE_KEY = "dailymrt-elite-recently-viewed";
 
 const categories = [
-  ["Men's Designer Fashion", "fashion-men", "01", "ATELIER / M"],
-  ["Women's Designer Fashion", "fashion-women", "02", "ATELIER / F"],
-  ["Indian Couture", "indian-couture", "03", "COUTURE"],
-  ["Bridal Luxury", "bridal-luxury", "04", "MAISON / BRIDAL"],
-  ["Luxury Watches", "luxury-watches", "05", "HOROLOGY"],
-  ["Fine Jewellery", "fine-jewellery", "06", "OBJECTS OF DESIRE"],
-  ["Designer Handbags", "designer-handbags", "07", "THE BAG EDIT"],
-  ["Premium Footwear", "premium-footwear", "08", "MADE TO MOVE"],
-  ["Luxury Fragrances", "luxury-fragrances", "09", "SCENT / MEMORY"],
-  ["Designer Eyewear", "designer-eyewear", "10", "THE FRAME"],
-  ["Luxury Accessories", "luxury-accessories", "11", "FINISHING TOUCHES"],
-  ["Exclusive Gifts", "exclusive-gifts", "12", "GIFTED"],
+  ["Men's Designer Fashion", "fashion-men", "ATELIER / M", "ink"],
+  ["Women's Designer Fashion", "fashion-women", "ATELIER / F", "wine"],
+  ["Indian Couture", "indian-couture", "COUTURE", "stone"],
+  ["Bridal Luxury", "bridal-luxury", "MAISON / BRIDAL", "rose"],
+  ["Luxury Watches", "luxury-watches", "HOROLOGY", "ink"],
+  ["Fine Jewellery", "fine-jewellery", "OBJECTS OF DESIRE", "wine"],
+  ["Designer Handbags", "designer-handbags", "THE BAG EDIT", "stone"],
+  ["Designer Eyewear", "designer-eyewear", "THE FRAME", "wine"],
+  ["Premium Footwear", "premium-footwear", "MADE TO MOVE", "rose"],
+  ["Luxury Fragrances", "luxury-fragrances", "SCENT / MEMORY", "ink"],
+  ["Luxury Accessories", "luxury-accessories", "FINISHING TOUCHES", "stone"],
+  ["Exclusive Gifts", "exclusive-gifts", "GIFTED", "rose"],
 ];
+const categoryTabs = [
+  {
+    id: "fashion-couture",
+    label: "Fashion & Couture",
+    categoryIds: ["fashion-men", "fashion-women", "indian-couture", "bridal-luxury"],
+  },
+  {
+    id: "jewellery-accessories",
+    label: "Jewellery & Accessories",
+    categoryIds: ["luxury-watches", "fine-jewellery", "designer-handbags", "designer-eyewear"],
+  },
+  {
+    id: "lifestyle-gifts",
+    label: "Lifestyle & Gifts",
+    categoryIds: ["premium-footwear", "luxury-fragrances", "luxury-accessories", "exclusive-gifts"],
+  },
+];
+
+const categoryImageRoot = "/images/elite/DailyMrt_Elite_Category_Images/categories";
+const categoryImageFolders = {
+  "fashion-men": "mens-designer-fashion",
+  "fashion-women": "womens-designer-fashion",
+  "indian-couture": "indian-couture",
+  "bridal-luxury": "bridal-luxury",
+  "luxury-watches": "luxury-watches",
+  "fine-jewellery": "fine-jewellery",
+  "designer-handbags": "designer-handbags",
+  "premium-footwear": "premium-footwear",
+  "luxury-fragrances": "luxury-fragrances",
+  "designer-eyewear": "designer-eyewear",
+  "luxury-accessories": "luxury-accessories",
+  "exclusive-gifts": "exclusive-gifts",
+};
+const categoryImageExtensions = {
+  "indian-couture": ["jpg", "jpg", "png"],
+};
+const categoryImagePositions = {
+  "fashion-men": "center 12%",
+  "fashion-women": "center 4%",
+  "indian-couture": "center 10%",
+  "bridal-luxury": "center 8%",
+  "luxury-watches": "center 50%",
+  "fine-jewellery": "center 40%",
+  "designer-handbags": "center 50%",
+  "premium-footwear": "center 52%",
+  "luxury-fragrances": "center 50%",
+  "designer-eyewear": "center 28%",
+  "luxury-accessories": "center 48%",
+  "exclusive-gifts": "center 50%",
+};
+const categoryImagePaths = Object.fromEntries(
+  Object.entries(categoryImageFolders).map(([categoryId, folder]) => [
+    categoryId,
+    [1, 2, 3].map((number, imageIndex) => (
+      `${categoryImageRoot}/${folder}/${String(number).padStart(2, "0")}.${categoryImageExtensions[categoryId]?.[imageIndex] || "jpg"}`
+    )),
+  ]),
+);
+
+const bridalDetails = /\b(?:bridal|brides?|weddings?|grooms?|sherwanis?|lehengas?|shaadi|baraat)\b/i;
 
 const collections = [
   {
     id: "the-modern-gentleman",
     title: "The Gentleman",
-    note: "A study in precision, proportion and quiet confidence.",
+    note: "Discover refined tailoring, sophisticated accessories and timeless menswear.",
     label: "TAILORING / FORM",
-    categoryIds: ["fashion-men"],
+    image: "/images/elite/collections/elite-menswear.webp",
+    imageAlt: "A portrait of a man in refined evening tailoring",
+    imagePosition: "center 16%",
+    categoryIds: ["fashion-men", "luxury-watches", "premium-footwear", "luxury-accessories", "luxury-fragrances"],
+    refine: {
+      "premium-footwear": /\b(?:leather|loafers?|oxfords?|brogues?|derby)\b/i,
+      "luxury-accessories": /\b(?:cufflinks?|ties?|pocket squares?|belts?)\b/i,
+      "fashion-men": /\b(?:suits?|blazers?|shirts?|trousers?|tuxedos?|tailored)\b/i,
+    },
     tone: "ink",
   },
   {
     id: "the-art-of-elegance",
     title: "The Muse",
-    note: "Fluid silhouettes and considered details, composed for the evening.",
+    note: "Express individuality through elegant silhouettes, designer fashion and refined accessories.",
     label: "SILHOUETTE / MOVEMENT",
-    categoryIds: ["fashion-women"],
+    image: "/images/elite/campaigns/elite-accessories.webp",
+    imageAlt: "A woman in an ivory gown with a refined handbag and jewellery",
+    imagePosition: "center 42%",
+    categoryIds: ["fashion-women", "designer-handbags", "premium-footwear", "fine-jewellery", "luxury-accessories"],
+    refine: {
+      "fashion-women": /\b(?:dresses|dress|gowns?|skirts?|silk|couture|blouses?|jumpsuits?)\b/i,
+      "premium-footwear": /\b(?:heels?|pumps?|stilettos?)\b/i,
+    },
     tone: "wine",
   },
   {
     id: "royal-heritage",
     title: "Royal Heritage",
-    note: "A contemporary conversation with Indian couture and craft.",
+    note: "Celebrate Indian craftsmanship through traditional luxury and contemporary couture.",
     label: "COUTURE / INDIA",
-    categoryIds: ["indian-couture", "fashion-women", "fashion-men"],
+    image: "/images/elite/campaigns/elite-royal-couture.webp",
+    imageAlt: "An embroidered ivory and gold couture ensemble in a palace setting",
+    imagePosition: "center 48%",
+    categoryIds: ["indian-couture", "fashion-women", "fashion-men", "fine-jewellery"],
+    refine: {
+      "fashion-women": /\b(?:sarees?|saris?|lehengas?|embroidered|anarkalis?)\b/i,
+      "fashion-men": /\b(?:sherwanis?|bandhgalas?|embroidered|kurtas?)\b/i,
+      "fine-jewellery": /\b(?:kundan|polki|temple|meenakari|handcrafted|jadau)\b/i,
+    },
     tone: "saffron",
   },
   {
     id: "the-bridal-edit",
     title: "The Bridal Edit",
-    note: "Ceremonial dressing, heirloom jewellery and enduring keepsakes.",
+    note: "Discover exceptional ensembles and treasured details for unforgettable wedding celebrations.",
     label: "BRIDAL / HEIRLOOM",
-    categoryIds: ["bridal-luxury", "fine-jewellery"],
+    image: "/images/elite/DailyMrt_Elite_Category_Images/categories/bridal-luxury/02.jpg",
+    imageAlt: "An ornate bridal necklace and matching earrings on dark velvet",
+    imagePosition: "center center",
+    categoryIds: ["bridal-luxury", "indian-couture", "fashion-men", "fine-jewellery", "premium-footwear", "luxury-accessories", "exclusive-gifts"],
+    refine: {
+      "indian-couture": bridalDetails,
+      "fashion-men": bridalDetails,
+      "fine-jewellery": bridalDetails,
+      "premium-footwear": bridalDetails,
+      "luxury-accessories": bridalDetails,
+      "exclusive-gifts": bridalDetails,
+    },
     tone: "rose",
   },
   {
     id: "timeless-treasures",
     title: "Timeless Treasures",
-    note: "Objects designed to be worn, kept and remembered.",
+    note: "Discover enduring pieces defined by precision, craftsmanship and elegance.",
     label: "HOROLOGY / JEWELS",
-    categoryIds: ["luxury-watches", "fine-jewellery"],
+    image: "/images/elite/campaigns/elite-timepieces.webp",
+    imageAlt: "A tailored evening look with a classic wristwatch",
+    imagePosition: "center 48%",
+    categoryIds: ["luxury-watches", "fine-jewellery", "luxury-accessories"],
+    refine: {
+      "luxury-accessories": /\b(?:collectible|heirloom|bracelets?|necklaces?|watches|timepieces?)\b/i,
+    },
     tone: "stone",
   },
   {
     id: "after-dark",
     title: "After Dark",
-    note: "A final gesture of glamour, from first light to last dance.",
+    note: "Discover sophisticated eveningwear and statement accessories for extraordinary occasions.",
     label: "EVENING / RITUAL",
-    categoryIds: ["fashion-women", "fashion-men", "luxury-fragrances", "luxury-accessories"],
+    image: "/images/elite/campaigns/elite-fragrances.webp",
+    imageAlt: "An eveningwear look with a perfume bottle and statement jewellery",
+    imagePosition: "center 42%",
+    categoryIds: ["fashion-women", "fashion-men", "fine-jewellery", "designer-handbags", "premium-footwear", "luxury-fragrances", "luxury-accessories"],
+    refine: {
+      "fashion-women": /\b(?:evening|cocktail|gowns?|sequins?|sequined)\b/i,
+      "fashion-men": /\b(?:tuxedos?|evening|dinner jacket|black tie)\b/i,
+      "fine-jewellery": /\b(?:statement|chandelier|cocktail)\b/i,
+      "designer-handbags": /\b(?:clutches|clutch|evening)\b/i,
+      "premium-footwear": /\b(?:heels?|stilettos?|pumps?)\b/i,
+      "luxury-accessories": /\b(?:clutch|evening|bow tie)\b/i,
+    },
     tone: "midnight",
   },
 ];
@@ -141,6 +256,7 @@ const looks = [
     title: "The evening silhouette",
     label: "LOOK 01 / FORMAL",
     tone: "wine",
+    collectionId: "after-dark",
     images: [
       { src: "/images/elite/shop-the-look/formal 13.jpg", position: "50% 43%", alt: "Couple in matching beige and navy formal evening coats" },
       { src: "/images/elite/shop-the-look/formal 12.jpg", position: "50% 48%", alt: "Couple in coordinated black formal evening outfits" },
@@ -151,6 +267,7 @@ const looks = [
     title: "A study in ivory",
     label: "LOOK 02 / COUTURE",
     tone: "stone",
+    collectionId: "the-art-of-elegance",
     images: [
       { src: "/images/elite/shop-the-look/couture 2.jpg", position: "50% 24%", alt: "Couple in a luxury evening couture setting" },
       { src: "/images/elite/shop-the-look/coture.jpg", position: "50% 22%", alt: "Couple in sculpted black and ivory couture" },
@@ -161,6 +278,7 @@ const looks = [
     title: "Heritage, reimagined",
     label: "LOOK 03 / INDIA",
     tone: "saffron",
+    collectionId: "royal-heritage",
     images: [
       { src: "/images/elite/shop-the-look/indain 2.jpg", position: "50% 42%", alt: "Indian couple in a sherwani and embroidered red bridal lehenga" },
       { src: "/images/elite/shop-the-look/indian additional.jpg", position: "50% 43%", alt: "Indian bride and groom in ivory and red wedding couture" },
@@ -230,7 +348,17 @@ function getBrands(products = []) {
 }
 
 function findCatalogueBrand(products, brand) {
-  return getBrands(products).find((candidate) => candidate.toLowerCase() === brand.toLowerCase()) || "";
+  const normalizedBrand = normalizeBrandName(brand);
+  return getBrands(products).find((candidate) => normalizeBrandName(candidate) === normalizedBrand) || "";
+}
+
+function normalizeBrandName(brand) {
+  return String(brand ?? "")
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019\u02bc\uff07]/g, "'")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 }
 
 function getRecentProductIds() {
@@ -249,7 +377,30 @@ function recordRecentProduct(productId) {
 }
 
 function collectionProducts(collection, products) {
-  return products.filter((product) => collection.categoryIds.includes(product.categoryId));
+  return products.filter((product) => {
+    if (!collection.categoryIds.includes(product.categoryId)) return false;
+    const rule = collection.refine?.[product.categoryId];
+    return !rule || rule.test([product.name, product.subcategory, product.productType].join(" "));
+  });
+}
+
+function getProductAvailabilityLabel(product) {
+  const stock = product?.stock;
+  if (product?.availability === "unavailable") return "Unavailable";
+  if (product?.availability === "out_of_stock" || product?.inStock === false
+      || (Number.isFinite(stock) && stock <= 0)) return "Out of stock";
+  if (product?.availability === "in_stock" || product?.inStock === true
+      || Number.isFinite(stock)) {
+    return Number.isFinite(stock) && stock <= 2 ? `Only ${stock} left` : "In stock";
+  }
+  return "Availability not confirmed";
+}
+
+function isProductUnavailable(product) {
+  return product?.availability === "unavailable"
+    || product?.availability === "out_of_stock"
+    || product?.inStock === false
+    || (Number.isFinite(product?.stock) && product.stock <= 0);
 }
 
 export default function EliteExperience({
@@ -259,8 +410,12 @@ export default function EliteExperience({
   onToggleWishlist,
   user,
   cartCount = 0,
+  canAccessEliteCollections = true,
+  eliteAccessLoading = false,
 }) {
   const location = useLocation();
+  const isBrandPage = location.pathname.startsWith("/elite/brands/");
+  const isMembershipPage = location.pathname.replace(/\/+$/, "") === "/elite/membership";
   const products = useMemo(() => filterEliteProducts(catalogueProducts), [catalogueProducts]);
   const [introVisible, setIntroVisible] = useState(() => (
     sessionStorage.getItem("dailymrt-elite-intro-seen") !== "1"
@@ -383,7 +538,7 @@ export default function EliteExperience({
   }
 
   return (
-    <div className="elite-shell">
+    <div className={`elite-shell${isBrandPage ? " is-brand-page" : ""}${isMembershipPage ? " is-membership-page" : ""}`}>
       <EliteHeader
         cartCount={cartCount}
         wishlistCount={wishlist.length}
@@ -398,6 +553,8 @@ export default function EliteExperience({
           wishlist={wishlist}
           onToggleWishlist={onToggleWishlist}
           onAdd={onAdd}
+          canAccessEliteCollections={canAccessEliteCollections}
+          eliteAccessLoading={eliteAccessLoading}
         />
       </div>
       <EliteFooter />
@@ -510,7 +667,14 @@ function EliteHeader({ cartCount, wishlistCount, drawerOpen, setDrawerOpen, scro
   );
 }
 
-function EliteRouteContent({ products, wishlist, onToggleWishlist, onAdd }) {
+function EliteRouteContent({
+  products,
+  wishlist,
+  onToggleWishlist,
+  onAdd,
+  canAccessEliteCollections,
+  eliteAccessLoading,
+}) {
   const location = useLocation();
   const path = location.pathname.replace(/^\/elite\/?/, "");
   const [section, rawId] = path.split("/");
@@ -520,12 +684,27 @@ function EliteRouteContent({ products, wishlist, onToggleWishlist, onAdd }) {
   if (section === "collections") {
     const collection = collections.find((item) => item.id === id);
     return collection
-      ? <EliteCollectionPage collection={collection} products={products} wishlist={wishlist} onToggleWishlist={onToggleWishlist} onAdd={onAdd} />
+      ? <EliteCollectionPage
+          collection={collection}
+          products={products}
+          wishlist={wishlist}
+          onToggleWishlist={onToggleWishlist}
+          onAdd={onAdd}
+          canAccessEliteCollections={canAccessEliteCollections}
+          eliteAccessLoading={eliteAccessLoading}
+        />
       : <CollectionsIndex />;
   }
   if (section === "brands") {
     return id
-      ? <BrandPage brand={id} products={products} wishlist={wishlist} onToggleWishlist={onToggleWishlist} onAdd={onAdd} />
+      ? <BrandPage
+          brand={id}
+          wishlist={wishlist}
+          onToggleWishlist={onToggleWishlist}
+          onAdd={onAdd}
+          canAccessEliteCollections={canAccessEliteCollections}
+          eliteAccessLoading={eliteAccessLoading}
+        />
       : <BrandsPage products={products} />;
   }
   if (section === "products") {
@@ -547,10 +726,10 @@ function EliteHome({ products, wishlist, onToggleWishlist, onAdd }) {
   return (
     <main className="elite-home">
       <FashionHero />
-      <BrandsSection products={products} />
+      <BrandsSection />
       <CampaignPair />
       <CategoriesSection />
-      <ShopTheLook />
+      <ShopTheLook products={products} />
       {products.length > 0 && (
         <ProductSection
           eyebrow="THE DESIGNER EDIT"
@@ -731,7 +910,7 @@ function FashionHero() {
   );
 }
 
-function BrandsSection({ products }) {
+function BrandsSection() {
   const [isMarqueePaused, setIsMarqueePaused] = useState(false);
   const [isMarqueeInView, setIsMarqueeInView] = useState(false);
   const marqueesRef = useRef(null);
@@ -755,24 +934,21 @@ function BrandsSection({ products }) {
   }, [motionAllowed]);
 
   function renderBrand(brand, duplicate = false) {
-    const catalogueBrand = findCatalogueBrand(products, brand.name);
     const mark = brand.logo
       ? <img className="elite-brand-logo" src={`/images/elite/brands/${brand.logo}`} alt={brand.name} loading="lazy" decoding="async" />
       : <span className={`elite-brand-wordmark is-${brand.wordmark}`}>{brand.name}</span>;
     const key = `${brand.name}${duplicate ? "-duplicate" : ""}`;
 
-    if (catalogueBrand && !duplicate) {
-      return (
-        <Link className="elite-marquee-item is-shoppable" key={key} to={`/elite/brands/${encodeURIComponent(catalogueBrand)}`} aria-label={`Browse ${brand.name} catalogue`}>
-          {mark}
-        </Link>
-      );
-    }
-
     return (
-      <span className="elite-marquee-item" key={key}>
+      <Link
+        className="elite-marquee-item is-shoppable"
+        key={key}
+        to={`/elite/brands/${encodeURIComponent(brand.name)}`}
+        aria-label={`Browse ${brand.name} Elite products`}
+        tabIndex={duplicate ? -1 : undefined}
+      >
         {mark}
-      </span>
+      </Link>
     );
   }
 
@@ -877,6 +1053,25 @@ function CampaignPanel({ className, label, title, text, action, to, image, image
 }
 
 function CategoriesSection() {
+  const [selectedTabId, setSelectedTabId] = useState(categoryTabs[0].id);
+  const tabButtonsRef = useRef([]);
+  const selectedTabIndex = categoryTabs.findIndex(({ id }) => id === selectedTabId);
+  const selectedTab = categoryTabs[selectedTabIndex] || categoryTabs[0];
+  const visibleCategories = categories.filter(([, id]) => selectedTab.categoryIds.includes(id));
+
+  function handleTabKeyDown(event, index) {
+    let nextIndex;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % categoryTabs.length;
+    if (event.key === "ArrowLeft") nextIndex = (index - 1 + categoryTabs.length) % categoryTabs.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = categoryTabs.length - 1;
+    if (nextIndex === undefined) return;
+
+    event.preventDefault();
+    tabButtonsRef.current[nextIndex]?.focus();
+    setSelectedTabId(categoryTabs[nextIndex].id);
+  }
+
   return (
     <section className="elite-categories-section elite-reveal elite-ambient">
       <div className="elite-section-heading">
@@ -884,33 +1079,95 @@ function CategoriesSection() {
         <h2>Enter your world.</h2>
         <p>Twelve considered expressions of personal style.</p>
       </div>
-      <div className="elite-category-grid">
-        {categories.map(([name, id, index, label], cardIndex) => (
-          <Link
-            className={`elite-category-card tone-${["ink", "wine", "stone", "rose"][cardIndex % 4]}${id === "luxury-fragrances" ? " is-fragrance" : ""}${id === "exclusive-gifts" ? " is-gift" : ""}`}
-            to={`/elite/products?category=${encodeURIComponent(id)}`}
+      <div className="elite-category-tabs" role="tablist" aria-label="Elite product categories">
+        {categoryTabs.map(({ id, label }, index) => (
+          <button
+            className={`elite-category-tab${id === selectedTab.id ? " is-active" : ""}`}
+            id={`elite-category-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={id === selectedTab.id}
+            aria-controls="elite-category-panel"
+            tabIndex={id === selectedTab.id ? 0 : -1}
             key={id}
+            ref={(element) => { tabButtonsRef.current[index] = element; }}
+            onClick={() => setSelectedTabId(id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
-            {id === "luxury-fragrances" && (
-              <span className="elite-fragrance-petals" aria-hidden="true"><i /><i /><i /></span>
-            )}
-            {id === "exclusive-gifts" && <span className="elite-gift-ribbon" aria-hidden="true" />}
-            <span className="elite-category-number">{index}</span>
-            <span className="elite-category-artword">{label}</span>
-            <span className="elite-category-name">{name}<ArrowUpRight size={17} /></span>
-          </Link>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="elite-category-grid"
+        id="elite-category-panel"
+        role="tabpanel"
+        aria-labelledby={`elite-category-tab-${selectedTab.id}`}
+        tabIndex={0}
+      >
+        {visibleCategories.map(([name, id, label, tone], cardIndex) => (
+          <EliteCategoryCard
+            key={id}
+            name={name}
+            id={id}
+            label={label}
+            tone={tone}
+            cardIndex={cardIndex}
+          />
         ))}
       </div>
     </section>
   );
 }
 
-function ShopTheLookCard({ look, index }) {
+function EliteCategoryCard({ name, id, label, tone, cardIndex }) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [hasSlideshowImage, setHasSlideshowImage] = useState(false);
+
+  return (
+    <Link
+      className="elite-category-card"
+      to={`/elite/products?category=${encodeURIComponent(id)}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false);
+      }}
+    >
+      <div className={`elite-category-media tone-${tone}${id === "luxury-fragrances" ? " is-fragrance" : ""}${id === "exclusive-gifts" ? " is-gift" : ""}${hasSlideshowImage ? " has-slideshow-image" : ""}`}>
+        <EliteCategorySlideshow
+          images={categoryImagePaths[id] || []}
+          paused={isHovered || isFocused}
+          staggerMs={cardIndex * 120}
+          objectPosition={categoryImagePositions[id]}
+          onImageVisibilityChange={setHasSlideshowImage}
+        />
+        {id === "luxury-fragrances" && (
+          <span className="elite-fragrance-petals" aria-hidden="true"><i /><i /><i /></span>
+        )}
+        {id === "exclusive-gifts" && <span className="elite-gift-ribbon" aria-hidden="true" />}
+        <span className="elite-category-artword">{label}</span>
+      </div>
+      <div className="elite-category-caption">
+        <span className="elite-category-name">
+          <span className="elite-category-title">{name}</span>
+          <ArrowUpRight size={17} aria-hidden="true" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+function ShopTheLookCard({ look, index, products }) {
   const [activeImage, setActiveImage] = useState(0);
   const [isVisible, setIsVisible] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const artRef = useRef(null);
   const intervalRef = useRef(null);
+  const collection = collections.find((item) => item.id === look.collectionId);
+  const hasProducts = collectionProducts(collection, products).length > 0;
   const isThirdCard = index === 2;
 
   useEffect(() => {
@@ -1079,13 +1336,15 @@ function ShopTheLookCard({ look, index }) {
       </div>
       <div className="elite-look-caption">
         <div><small>{look.label}</small><h3>{look.title}</h3></div>
-        <span className="elite-look-unavailable"><Eye size={14} /> Concept only · no verified product links</span>
+        <Link className="elite-look-cta" to={`/elite/collections/${collection.id}`}>
+          {hasProducts ? "Explore the Look" : "Style inspiration"} <ArrowRight size={15} />
+        </Link>
       </div>
     </article>
   );
 }
 
-function ShopTheLook() {
+function ShopTheLook({ products }) {
   return (
     <section className="elite-look-section elite-reveal">
       <div className="elite-look-heading">
@@ -1094,7 +1353,7 @@ function ShopTheLook() {
       </div>
       <div className="elite-look-grid">
         {looks.map((look, index) => (
-          <ShopTheLookCard look={look} index={index} key={look.title} />
+          <ShopTheLookCard look={look} products={products} index={index} key={look.title} />
         ))}
       </div>
     </section>
@@ -1162,10 +1421,10 @@ function FilmCard({ film }) {
   );
 }
 
-function EditorialCollection({ collection }) {
+function EditorialCollection({ collection, photographic = false }) {
   return (
     <section className={`elite-feature-collection tone-${collection.tone} elite-reveal`}>
-      {collection.id === "royal-heritage" ? (
+      {!photographic && collection.id === "royal-heritage" ? (
         <div className="elite-feature-art elite-feature-art--royal">
           <img
             src="/images/elite/campaigns/royal-heritage-couture-editorial.png"
@@ -1175,18 +1434,29 @@ function EditorialCollection({ collection }) {
           />
         </div>
       ) : (
-        <div className="elite-feature-art">
-          <span>{collection.label}</span>
-          <b>R<br />H</b>
-          <small>ROYAL<br />HERITAGE</small>
+        <div className="elite-feature-art has-photography">
+          <img
+            src={collection.image}
+            alt={collection.imageAlt}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            style={{ objectPosition: collection.imagePosition }}
+          />
         </div>
       )}
       <div className="elite-feature-copy">
-        <span className="elite-eyebrow">INDIA / COUTURE / CRAFT</span>
-        <h2>{collection.title}</h2>
+        <span className="elite-eyebrow">{collection.label}</span>
+        {photographic ? <h1>{collection.title}</h1> : <h2>{collection.title}</h2>}
         <p>{collection.note}</p>
-        <span className="elite-concept-label">A STUDY IN INDIAN COUTURE</span>
-        <Link className={`elite-button ${collection.id === "royal-heritage" ? "elite-button-royal" : "elite-button-light"}`} to={`/elite/collections/${collection.id}`}>Explore the collection <ArrowRight size={16} /></Link>
+        {photographic ? (
+          <a className="elite-button elite-button-light" href="#collection-products">Explore this edit <ArrowRight size={16} /></a>
+        ) : (
+          <>
+            <span className="elite-concept-label">A STUDY IN INDIAN COUTURE</span>
+            <Link className={`elite-button ${collection.id === "royal-heritage" ? "elite-button-royal" : "elite-button-light"}`} to={`/elite/collections/${collection.id}`}>Explore the collection <ArrowRight size={16} /></Link>
+          </>
+        )}
       </div>
     </section>
   );
@@ -1194,43 +1464,71 @@ function EditorialCollection({ collection }) {
 
 function WatchAndJewellery() {
   return (
-    <section className="elite-object-section elite-reveal elite-ambient">
+    <section className="elite-object-section elite-reveal">
       <div className="elite-section-heading">
         <span className="elite-eyebrow">OBJECTS WITH A POINT OF VIEW</span>
         <h2>Time. Light. Legacy.</h2>
       </div>
       <div className="elite-object-grid">
-        <Link to="/elite/products?category=luxury-watches" className="elite-object-card tone-stone">
-          <span>HOROLOGY / 01</span><b>TIMELESS<br />TREASURES</b><small>Explore watches</small><ArrowUpRight size={20} />
-        </Link>
-        <Link to="/elite/products?category=fine-jewellery" className="elite-object-card tone-wine">
-          <span>JEWELS / 02</span><b>LIGHT,<br />HELD CLOSE</b><small>Explore jewellery</small><ArrowUpRight size={20} />
-        </Link>
+        <article className="elite-object-card tone-stone">
+          <img
+            className="elite-object-image"
+            src="/images/elite/DailyMrt_Elite_Category_Images/categories/luxury-watches/01.jpg"
+            alt="A gold-toned designer timepiece presented in a watch case"
+            loading="lazy"
+            decoding="async"
+          />
+          <div className="elite-object-copy">
+            <span>HOROLOGY</span>
+            <h3>Timeless Treasures</h3>
+            <p>Fine watches and designer timepieces, selected for precision and enduring craft.</p>
+            <Link className="elite-object-cta" to="/elite/products?category=luxury-watches">Explore Watches <ArrowUpRight size={17} /></Link>
+          </div>
+        </article>
+        <article className="elite-object-card tone-wine">
+          <img
+            className="elite-object-image"
+            src="/images/elite/DailyMrt_Elite_Category_Images/categories/fine-jewellery/01.jpg"
+            alt="Layered gold necklaces, rings and earrings"
+            loading="lazy"
+            decoding="async"
+          />
+          <div className="elite-object-copy">
+            <span>FINE JEWELLERY</span>
+            <h3>Light, Held Close</h3>
+            <p>Necklaces, bracelets, rings and earrings shaped by considered detail.</p>
+            <Link className="elite-object-cta" to="/elite/products?category=fine-jewellery">Explore Jewellery <ArrowUpRight size={17} /></Link>
+          </div>
+        </article>
       </div>
     </section>
   );
 }
 
 function CollectionsIndex({ compact = false }) {
-  const items = compact ? collections.slice(0, 6) : collections;
   return (
     <section className={`elite-collections-section elite-reveal${compact ? " is-home" : ""}`}>
       <div className="elite-section-heading">
         <span className="elite-eyebrow">THE ELITE EDITIONS / CONCEPT COLLECTIONS</span>
         <h2>{compact ? "A wardrobe of worlds." : "Collections, considered."}</h2>
-        <p>Editorial concepts, not claims of designer partnership or available inventory.</p>
       </div>
       <div className="elite-collection-list">
-        {items.map((collection, index) => (
+        {collections.map((collection, index) => (
           <Link className={`elite-collection-row tone-${collection.tone}${index % 2 ? " is-reversed" : ""}`} to={`/elite/collections/${collection.id}`} key={collection.id}>
             <div className="elite-collection-art">
-              <span>{collection.label}</span><b>{String(index + 1).padStart(2, "0")}</b><i>{collection.title.split(" ").slice(-1)[0]}</i>
+              <img
+                src={collection.image}
+                alt={collection.imageAlt}
+                loading="lazy"
+                decoding="async"
+                style={{ objectPosition: collection.imagePosition }}
+              />
             </div>
             <div className="elite-collection-copy">
-              <span>CONCEPT / {String(index + 1).padStart(2, "0")}</span>
+              <span>{collection.label}</span>
               <h3>{collection.title}</h3>
               <p>{collection.note}</p>
-              <b>Discover the story <ArrowRight size={16} /></b>
+              <b>Discover the Story <ArrowRight size={16} /></b>
             </div>
           </Link>
         ))}
@@ -1239,26 +1537,123 @@ function CollectionsIndex({ compact = false }) {
   );
 }
 
-function EliteCollectionPage({ collection, products, wishlist, onToggleWishlist, onAdd }) {
-  const availableProducts = collectionProducts(collection, products);
+function EliteCollectionPage({
+  collection,
+  products,
+  wishlist,
+  onToggleWishlist,
+  onAdd,
+  canAccessEliteCollections,
+  eliteAccessLoading,
+}) {
+  const availableProducts = useMemo(
+    () => collectionProducts(collection, products),
+    [collection, products],
+  );
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("featured");
+  const availableCategoryIds = collection.categoryIds.filter((categoryId) => (
+    availableProducts.some((product) => product.categoryId === categoryId)
+  ));
+  const visibleProducts = useMemo(() => {
+    const filtered = categoryFilter === "all"
+      ? [...availableProducts]
+      : availableProducts.filter((product) => product.categoryId === categoryFilter);
+    if (sortOrder === "price-low-high") filtered.sort((left, right) => left.price - right.price);
+    if (sortOrder === "price-high-low") filtered.sort((left, right) => right.price - left.price);
+    if (sortOrder === "name") filtered.sort((left, right) => left.name.localeCompare(right.name));
+    return filtered;
+  }, [availableProducts, categoryFilter, sortOrder]);
+  const relatedCollections = collections
+    .filter((other) => other.id !== collection.id
+      && other.categoryIds.some((categoryId) => collection.categoryIds.includes(categoryId)))
+    .slice(0, 3);
+
+  useEffect(() => {
+    setCategoryFilter("all");
+    setSortOrder("featured");
+  }, [collection.id]);
+
   return (
-    <main className="elite-inner-page">
-      <EditorialCollection collection={collection} />
-      <div className="elite-inner-heading">
-        <span className="elite-eyebrow">EDITORIAL CONCEPT / NOT A BRAND PARTNERSHIP</span>
-        <h1>{collection.title}</h1>
-        <p>{collection.note}</p>
-      </div>
-      {availableProducts.length > 0 && (
-        <ProductSection
-          eyebrow="VERIFIED ELITE CATALOGUE"
-          title="Pieces within this edit."
-          products={availableProducts}
-          wishlist={wishlist}
-          onToggleWishlist={onToggleWishlist}
-          onAdd={onAdd}
-          light
-        />
+    <main className="elite-inner-page elite-collection-page">
+      <nav className="elite-breadcrumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><Link to="/elite">Elite</Link></li>
+          <li><Link to="/elite/collections">Collections</Link></li>
+          <li aria-current="page">{collection.title}</li>
+        </ol>
+      </nav>
+      <EditorialCollection collection={collection} photographic />
+      <section className="elite-collection-catalog" id="collection-products" aria-labelledby="collection-products-title">
+        <div className="elite-collection-catalog-heading">
+          <span className="elite-eyebrow">VERIFIED ELITE CATALOGUE</span>
+          <h2 id="collection-products-title">Pieces within this edit.</h2>
+        </div>
+        {availableProducts.length > 0 ? (
+          <>
+            <div className="elite-collection-controls">
+              <label>
+                <span>Category</span>
+                <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                  <option value="all">All categories</option>
+                  {availableCategoryIds.map((categoryId) => (
+                    <option value={categoryId} key={categoryId}>
+                      {categories.find(([, id]) => id === categoryId)?.[0] || categoryId}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Sort by</span>
+                <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+                  <option value="featured">Featured</option>
+                  <option value="name">Name A–Z</option>
+                  <option value="price-low-high">Price: Low to High</option>
+                  <option value="price-high-low">Price: High to Low</option>
+                </select>
+              </label>
+            </div>
+            {visibleProducts.length > 0 ? (
+              <ProductSection
+                eyebrow="VERIFIED ELITE CATALOGUE"
+                title="Pieces within this edit."
+                products={visibleProducts}
+                wishlist={wishlist}
+                onToggleWishlist={onToggleWishlist}
+                onAdd={onAdd}
+                light
+                collectionEdit
+                showAvailability
+              />
+            ) : (
+              <p className="elite-no-results">No eligible pieces are currently available in this category.</p>
+            )}
+          </>
+        ) : (
+          <div className="elite-collection-empty" role={eliteAccessLoading ? "status" : "note"}>
+            <p>{eliteAccessLoading
+              ? "Checking catalogue eligibility…"
+              : "No eligible catalogue pieces are currently available in this edit."}</p>
+            {!eliteAccessLoading && !canAccessEliteCollections && (
+              <small>Some luxury catalogue pieces require active DailyMrt Elite access.</small>
+            )}
+            {!eliteAccessLoading && <Link to="/elite/collections">Explore other collections <ArrowRight size={15} /></Link>}
+          </div>
+        )}
+      </section>
+      {relatedCollections.length > 0 && (
+        <section className="elite-related-collections" aria-labelledby="related-collections-title">
+          <span className="elite-eyebrow">CONTINUE EXPLORING</span>
+          <h2 id="related-collections-title">Related collections.</h2>
+          <div>
+            {relatedCollections.map((related) => (
+              <Link to={`/elite/collections/${related.id}`} key={related.id}>
+                <span>{related.label}</span>
+                <b>{related.title}<ArrowRight size={16} /></b>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );
@@ -1275,29 +1670,120 @@ function BrandsPage({ products }) {
       <div className="elite-brand-grid elite-brand-grid-page">
         {illustrativeBrands.map((brand) => {
           const catalogueBrand = findCatalogueBrand(products, brand);
-          return catalogueBrand
-            ? <Link className="elite-brand-name is-shoppable" key={brand} to={`/elite/brands/${encodeURIComponent(catalogueBrand)}`}>{brand}<small>VIEW CATALOGUE</small></Link>
-            : <span className="elite-brand-name" key={brand}>{brand}<small>ILLUSTRATIVE / NOT PARTNERED</small></span>;
+          const routeBrand = catalogueBrand || brand;
+          return (
+            <Link
+              className="elite-brand-name is-shoppable"
+              key={brand}
+              to={`/elite/brands/${encodeURIComponent(routeBrand)}`}
+            >
+              {brand}<small>{catalogueBrand ? "VIEW CATALOGUE" : "ILLUSTRATIVE / NOT PARTNERED"}</small>
+            </Link>
+          );
         })}
       </div>
     </main>
   );
 }
 
-function BrandPage({ brand, products, wishlist, onToggleWishlist, onAdd }) {
-  const availableProducts = products.filter((product) => String(product.brand || "").toLowerCase() === brand.toLowerCase());
+function BrandPage({
+  brand,
+  wishlist,
+  onToggleWishlist,
+  onAdd,
+  canAccessEliteCollections,
+  eliteAccessLoading,
+}) {
+  const [catalogueState, setCatalogueState] = useState({ status: "loading", products: [], error: null });
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setCatalogueState({ status: "loading", products: [], error: null });
+    const normalizedBrand = normalizeBrandName(brand);
+
+    getCatalogue(({ page, limit }) => getProducts(
+      { page, limit, search: brand },
+      { authenticated: true },
+    ))
+      .then((catalogueProducts) => {
+        if (!active) return;
+        const matchingProducts = catalogueProducts.filter(
+          (product) => normalizeBrandName(product.brand) === normalizedBrand,
+        );
+        setCatalogueState({
+          status: "success",
+          products: filterProductsForAccess(matchingProducts, canAccessEliteCollections),
+          error: null,
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCatalogueState({ status: "error", products: [], error });
+      });
+
+    return () => { active = false; };
+  }, [brand, canAccessEliteCollections, retryCount]);
+
+  const availableProducts = useMemo(
+    () => filterEliteProducts(
+      filterProductsForAccess(catalogueState.products, canAccessEliteCollections),
+    ),
+    [catalogueState.products, canAccessEliteCollections],
+  );
+  const isAccessError = catalogueState.error?.status === 401 || catalogueState.error?.status === 403;
+  const accessLimited = !eliteAccessLoading && !canAccessEliteCollections;
+
   return (
-    <main className="elite-inner-page">
+    <main className="elite-inner-page elite-brand-page">
       <div className="elite-inner-heading">
         <span className="elite-eyebrow">ILLUSTRATIVE BRAND SHOWCASE</span>
         <h1>{brand}</h1>
         <p>Not an official partnership. Products appear here only when present and eligible in the verified catalogue.</p>
       </div>
-      {availableProducts.length > 0 && (
+      {(catalogueState.status === "loading" || (catalogueState.status === "success" && eliteAccessLoading)) && (
+        <BrandPageStatus message={`Loading verified products from ${brand}…`} />
+      )}
+      {catalogueState.status === "error" && (
+        <BrandPageStatus
+          role="alert"
+          message={isAccessError
+            ? "Your current account cannot access this brand's catalogue. Sign in with an eligible Elite account to view restricted products."
+            : `We couldn't load ${brand} products right now. Please try again.`}
+          onRetry={isAccessError ? null : () => setRetryCount((count) => count + 1)}
+        />
+      )}
+      {catalogueState.status === "success" && !eliteAccessLoading && availableProducts.length > 0 && (
         <ProductSection eyebrow="VERIFIED CATALOGUE" title={brand} products={availableProducts} wishlist={wishlist} onToggleWishlist={onToggleWishlist} onAdd={onAdd} light />
       )}
-      {!availableProducts.length && <p className="elite-no-results">No verified Elite catalogue products are available for this brand.</p>}
+      {catalogueState.status === "success" && !eliteAccessLoading && availableProducts.length === 0 && (
+        <BrandPageStatus
+          message={accessLimited
+            ? `No eligible ${brand} products are available under your current access.`
+            : `No eligible products from ${brand} are currently available.`}
+          accessNote={accessLimited ? "Some Luxury listings require active DailyMrt Elite access." : ""}
+        />
+      )}
     </main>
+  );
+}
+
+function BrandPageStatus({ message, accessNote = "", role = "status", onRetry }) {
+  return (
+    <div className="elite-brand-state" role={role}>
+      <p>{message}</p>
+      {accessNote && <p className="elite-brand-access-note">{accessNote}</p>}
+      <div className="elite-brand-state-actions">
+        {onRetry && (
+          <button type="button" className="elite-button elite-button-outline-dark" onClick={onRetry}>
+            Try Again
+          </button>
+        )}
+        <Link className="elite-button elite-button-outline-dark" to="/elite/brands">
+          Explore Other Brands <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -1305,6 +1791,7 @@ function EliteProductIndex({ products, wishlist, onToggleWishlist, onAdd }) {
   const [params] = useSearchParams();
   const query = (params.get("q") || "").trim().toLowerCase();
   const category = params.get("category") || "";
+  const categoryTitle = categories.find(([, id]) => id === category)?.[0];
   const filtered = products.filter((product) => {
     const searchable = `${product.name || ""} ${product.brand || ""} ${product.categoryId || ""}`.toLowerCase();
     return (!query || searchable.includes(query))
@@ -1314,7 +1801,7 @@ function EliteProductIndex({ products, wishlist, onToggleWishlist, onAdd }) {
     <main className="elite-inner-page">
       <div className="elite-inner-heading">
         <span className="elite-eyebrow">VERIFIED ELITE CATALOGUE</span>
-        <h1>Exceptional pieces.</h1>
+        <h1>{categoryTitle || "Exceptional pieces."}</h1>
         <p>Only explicitly approved, non-demo premium products appear here.</p>
       </div>
       {filtered.length > 0
@@ -1324,10 +1811,20 @@ function EliteProductIndex({ products, wishlist, onToggleWishlist, onAdd }) {
   );
 }
 
-function ProductSection({ eyebrow, title, products, wishlist, onToggleWishlist, onAdd, light = false }) {
+function ProductSection({
+  eyebrow,
+  title,
+  products,
+  wishlist,
+  onToggleWishlist,
+  onAdd,
+  light = false,
+  collectionEdit = false,
+  showAvailability = false,
+}) {
   if (!products.length) return null;
   return (
-    <section className={`elite-product-section elite-reveal${light ? " is-light" : ""}`}>
+    <section className={`elite-product-section elite-reveal${light ? " is-light" : ""}${collectionEdit ? " is-collection-products" : ""}`}>
       <div className="elite-section-heading">
         <span className="elite-eyebrow">{eyebrow}</span>
         <h2>{title}</h2>
@@ -1340,6 +1837,7 @@ function ProductSection({ eyebrow, title, products, wishlist, onToggleWishlist, 
             wishlisted={wishlist.includes(product.id)}
             onToggleWishlist={onToggleWishlist}
             onAdd={onAdd}
+            showAvailability={showAvailability}
           />
         ))}
       </div>
@@ -1347,7 +1845,7 @@ function ProductSection({ eyebrow, title, products, wishlist, onToggleWishlist, 
   );
 }
 
-function EliteProductCard({ product, wishlisted, onToggleWishlist, onAdd }) {
+function EliteProductCard({ product, wishlisted, onToggleWishlist, onAdd, showAvailability = false }) {
   const navigate = useNavigate();
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const image = product.image || product.hoverImage;
@@ -1369,6 +1867,11 @@ function EliteProductCard({ product, wishlisted, onToggleWishlist, onAdd }) {
           {product.brand && <span>{product.brand}</span>}
           <h3>{product.name}</h3>
           <strong>{formatCurrency(product.price)}</strong>
+          {showAvailability && (
+            <small className={`elite-product-availability${isProductUnavailable(product) ? " is-unavailable" : ""}`}>
+              {getProductAvailabilityLabel(product)}
+            </small>
+          )}
           {(product.sizes || product.availableSizes) && <small>Sizes: {(product.sizes || product.availableSizes).join(" · ")}</small>}
           <div className="elite-product-actions">
             <button type="button" onClick={() => setQuickViewOpen(true)}>Quick view</button>
@@ -1382,7 +1885,12 @@ function EliteProductCard({ product, wishlisted, onToggleWishlist, onAdd }) {
             <button type="button" className="elite-modal-close" onClick={() => setQuickViewOpen(false)} aria-label="Close quick view"><X size={22} /></button>
             {image && <img src={image} alt={product.name} />}
             <div><span>{product.brand}</span><h2>{product.name}</h2><strong>{formatCurrency(product.price)}</strong><p>{product.description || "Details as provided by the catalogue."}</p>
-              <button type="button" className="elite-button elite-button-gold" onClick={() => { onAdd?.(product, 1); setQuickViewOpen(false); }}>Add to bag <ShoppingBag size={16} /></button>
+              <button
+                type="button"
+                className="elite-button elite-button-gold"
+                disabled={showAvailability && isProductUnavailable(product)}
+                onClick={() => { onAdd?.(product, 1); setQuickViewOpen(false); }}
+              >{showAvailability && isProductUnavailable(product) ? "Unavailable" : "Add to bag"} <ShoppingBag size={16} /></button>
               <button type="button" className="elite-text-button" onClick={() => { setQuickViewOpen(false); navigate(`/elite/products/${encodeURIComponent(product.id)}`); }}>View complete details <ArrowRight size={15} /></button>
             </div>
           </section>
@@ -1441,26 +1949,141 @@ function EliteProductDetail({ productId, products, wishlist, onToggleWishlist, o
   );
 }
 
-function MembershipBanner() {
+function MembershipBanner({ isMembershipPage = false, onExploreBenefits }) {
   return (
     <section className="elite-membership-banner elite-reveal elite-ambient">
-      <div className="elite-membership-card"><Crown size={19} /><span>DAILYMRT / ELITE</span><b>PRIVILEGE</b><small>Membership concept</small></div>
+      <EliteMembershipCard />
       <div>
         <span className="elite-eyebrow">AN EXPERIENCE IN ITS OWN RIGHT</span>
         <h2>Privilege,<br /><i>redefined.</i></h2>
         <p>Early access, considered service and personal discovery are proposed benefits—not active subscriptions.</p>
-        <Link className="elite-button elite-button-gold" to="/elite/membership">Explore membership <ArrowRight size={16} /></Link>
+        {isMembershipPage
+          ? <button className="elite-button elite-button-gold" type="button" onClick={onExploreBenefits}>Explore Benefits <ArrowRight size={16} /></button>
+          : <Link className="elite-button elite-button-gold" to="/elite/membership">Explore Membership <ArrowRight size={16} /></Link>}
       </div>
     </section>
   );
 }
 
+const proposedMembershipBenefits = [
+  {
+    id: "early-access",
+    title: "Early access to selected collections",
+    description: "A proposed first look at seasonal edits and considered new arrivals.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/early-access/0${number}.webp`),
+    imagePosition: "center 24%",
+  },
+  {
+    id: "personal-shopping",
+    title: "Personalized shopping assistance",
+    description: "Thoughtful guidance shaped around individual style and gifting preferences.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/personal-shopping/0${number}.webp`),
+    imagePosition: "center 24%",
+  },
+  {
+    id: "exclusive-experiences",
+    title: "Exclusive member experiences",
+    description: "Potential invitations to curated experiences and private collection previews.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/exclusive-experiences/0${number}.webp`),
+    imagePosition: "center 24%",
+  },
+  {
+    id: "priority-assistance",
+    title: "Priority customer assistance",
+    description: "A proposed, more personal route to help with shopping and service questions.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/priority-assistance/0${number}.webp`),
+    imagePosition: "center 24%",
+  },
+  {
+    id: "members-only-collections",
+    title: "Members-only collections",
+    description: "A future edit that could be reserved for eligible members if the service launches.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/members-only-collections/0${number}.webp`),
+    imagePosition: "center",
+  },
+  {
+    id: "private-invitations",
+    title: "Private invitations",
+    description: "Potential invitations to launches, seasonal moments and considered gifting edits.",
+    images: [1, 2, 3].map((number) => `/images/elite/membership-benefits/private-invitations/0${number}.webp`),
+    imagePosition: "center",
+  },
+];
+
 function MembershipPage() {
+  function scrollToBenefits() {
+    const benefits = document.getElementById("elite-membership-benefits");
+    if (!benefits) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    benefits.scrollIntoView({ behavior, block: "start" });
+  }
+
   return (
-    <main className="elite-inner-page">
-      <MembershipBanner />
-      <div className="elite-inner-heading"><span className="elite-eyebrow">PROPOSED BENEFITS</span><h1>Privilege, considered.</h1><p>These are concepts only; membership is not available for purchase or activation.</p></div>
+    <main className="elite-inner-page elite-membership-page">
+      <MembershipBanner isMembershipPage onExploreBenefits={scrollToBenefits} />
+      <MembershipBenefitsSection />
     </main>
+  );
+}
+
+function MembershipBenefitsSection() {
+  const [slidesPaused, setSlidesPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setReducedMotion(mediaQuery.matches);
+    updatePreference();
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", updatePreference);
+      return () => mediaQuery.removeEventListener("change", updatePreference);
+    }
+    mediaQuery.addListener(updatePreference);
+    return () => mediaQuery.removeListener(updatePreference);
+  }, []);
+
+  return (
+      <section className="elite-membership-benefits" id="elite-membership-benefits" aria-labelledby="elite-membership-benefits-title">
+        <div className="elite-inner-heading">
+          <span className="elite-eyebrow">PROPOSED BENEFITS</span>
+          <h1 id="elite-membership-benefits-title">Privilege, considered.</h1>
+          <p>Membership has not launched. These ideas are not active benefits and cannot be purchased or activated.</p>
+        </div>
+        <button
+          type="button"
+          className="elite-membership-benefit-pause"
+          onClick={() => setSlidesPaused((paused) => !paused)}
+          disabled={reducedMotion}
+          aria-controls="elite-membership-benefit-grid"
+          aria-pressed={slidesPaused || reducedMotion}
+          aria-label={reducedMotion
+            ? "Membership benefit slideshows are paused due to reduced motion settings"
+            : slidesPaused
+              ? "Resume membership benefit slideshows"
+              : "Pause membership benefit slideshows"}
+        >
+          {slidesPaused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+        </button>
+        <div className="elite-membership-benefit-grid" id="elite-membership-benefit-grid">
+          {proposedMembershipBenefits.map((benefit, index) => (
+            <article className="elite-membership-benefit" key={benefit.title}>
+              <EliteMembershipBenefitSlideshow
+                images={benefit.images}
+                objectPosition={benefit.imagePosition}
+                staggerMs={index * 100}
+                paused={slidesPaused}
+                reducedMotion={reducedMotion}
+              />
+              <div className="elite-membership-benefit-copy">
+                <h2>{benefit.title}</h2>
+                <p>{benefit.description}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
   );
 }
 
